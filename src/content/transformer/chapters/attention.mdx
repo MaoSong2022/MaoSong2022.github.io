@@ -113,7 +113,7 @@ class GroupedQueryAttention(nn.Module):
 
 <Note title="延伸阅读：Attention 变体与硬件加速" emoji="🔗" variant="info">
 
-- **算法与架构演进**：[Attention 机制演进综述](/blog/attention/) 系统对比了 MHA / MQA / [GQA](/blog/attention/#grouped-query-attention-gqa) / MLA 的 KV Cache 压缩路线，以及滑动窗口（SWA）、原生稀疏注意力（NSA）、Attention Sink、线性注意力与混合注意力（Hybrid Attention）。
+- **算法与架构演进**：[Softmax Attention 机制演进综述](/blog/attention/) 系统对比了 MHA / MQA / [GQA](/blog/attention/#grouped-query-attention-gqa) / MLA 的 KV Cache 压缩路线，以及滑动窗口（SWA）、原生稀疏注意力（NSA）、Attention Sink 与门控机制；次二次线性注意力与混合架构详见 [Linear Attention 专题](/blog/linear-attention/) 与 [Hybrid Attention 专题](/blog/hybrid-attention/)。
 - **显存 IO 与内核优化**：上面的教学代码会显式物化 $O(s^2)$ 的 `scores` 矩阵；实际训练与推理如何通过分块与 Online Softmax 避免读写 HBM，详见 [FlashAttention 系列详解](/blog/flash-attention/) [@FlashAttention]。
 
 </Note>

@@ -85,6 +85,8 @@ export const ARTICLE_EDITORIAL: Record<string, Editorial> = {
   "tech-reports-2026-q4": report(),
   "deepseek-r1": report("outline"),
   attention: topic(),
+  "linear-attention": topic(),
+  "hybrid-attention": topic("outline"),
   "long-context": topic(),
   moe: topic(),
   "on-policy-distillation": topic(),

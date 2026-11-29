@@ -27,7 +27,7 @@ import Note from "../../../components/Note.astro";
 | 方向 | 本文覆盖范围 | 深入阅读专题 |
 | --- | --- | --- |
 | **上游输入** | 从 `input_ids` 进入 Embedding 开始 | [Tokenizer 原理与实践](/blog/tokenizer/) |
-| **Attention** | Scaled Dot-Product、Causal Mask 与 GQA 基线 | [Attention 机制演进综述](/blog/attention/)（MQA/GQA/MLA/稀疏/线性/混合）<br/>[FlashAttention 系列详解](/blog/flash-attention/)（IO 感知与硬件优化） |
+| **Attention** | Scaled Dot-Product、Causal Mask 与 GQA 基线 | [Softmax Attention 综述](/blog/attention/)（MQA/GQA/MLA/稀疏/门控）<br/>[Linear Attention](/blog/linear-attention/) & [Hybrid Attention](/blog/hybrid-attention/)<br/>[FlashAttention 系列详解](/blog/flash-attention/)（IO 感知与硬件优化） |
 | **Position Encoding** | 置换不变性动机与标准 RoPE 实现 | [Position Encoding 专题综述](/blog/position-encoding/)（绝对/RoPE/ALiBi/NoPE）<br/>[Long Context 专题](/blog/long-context/)（上下文外推与长窗口） |
 | **FFN / MoE** | SwiGLU 基线与参数容量直觉 | [MoE 架构详解](/blog/moe/)（路由机制、负载均衡与大规模训练） |
 | **Normalization** | RMSNorm 与 Pre-Norm 残差拓扑 | QK-Norm 见 [Attention 专题](/blog/attention/#qk-norm)；深层稳定与残差扩展见文末宏观设计 |
