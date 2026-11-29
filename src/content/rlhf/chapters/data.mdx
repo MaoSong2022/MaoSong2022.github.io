@@ -22,11 +22,11 @@
 ### Representative Datasets
 
 - HelpSteer 2 / HelpSteer 3 [@HelpSteer3]
-- Anthropic HH-RLHF
+- Anthropic HH-RLHF [@HHRLHF]
 - UltraFeedback
-- OpenAssistant / LMSYS Chatbot Arena
+- OpenAssistant / LMSYS Chatbot Arena [@ArenaHumanPreference]
 
-数据集对比如下
+Rufus-Air 使用 Skywork-Reward-V2-Qwen3-8B 作为 reward model, 对数据集进行了分析，结果如下
 
 | Dataset                | #Original | #Valid | Avg. Chosen Score | Avg. Rejected Score | Avg. Chosen Tokens | Avg. Rejected Tokens |
 | ---------------------- | --------: | -----: | ----------------: | ------------------: | -----------------: | -------------------: |
@@ -34,5 +34,8 @@
 | HelpSteer3             |    38,459 | 29,506 |              9.60 |                2.95 |              439.1 |                373.2 |
 | HH-RLHF                |   112,052 | 75,815 |             -4.23 |               -8.41 |               78.8 |                 72.9 |
 
+实验结果发现：
 
-
+1. 在未经过滤的 HH-RLHF 数据集上训练会损害模型的其他能力
+2. HelpSteer3 数据比较困难，reward 上升比较慢
+3. instruction following 和 agentic prompts 不适合这个阶段。
