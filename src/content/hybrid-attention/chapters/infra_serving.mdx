@@ -1,0 +1,11 @@
+### 训练与并行挑战（待补充）
+
+- **异构并行编排**：Pipeline Parallelism（PP）中不同 stage 包含异构层带来的负载均衡问题；Context Parallelism（CP）中 Softmax 层（Ring/Ulysses）与 Linear 层（LASP / 分块状态传递）的混合并行。
+- **低精度训练敏感度差异**：不同层（如 Mamba Output Projection、SSM Cache 与 Softmax 层）对 FP8 / FP4 量化的不同容忍度。
+- **训练路径**：从头预训练 vs 从全注意力基座进行 Uptraining / 稀疏适配 / 蒸馏转换。
+
+### 推理系统与状态管理（待补充）
+
+- **异构内存管理**：Full 层的动态 Paged KV Cache、SWA 的滑动窗口 Ring Buffer / Eviction，以及 Linear/SSM 的固定大小 State Cache 如何在 Serving 引擎中统一管理（参考 DeepSeek-V4、Nemotron-3 等工程实践）。
+- **Prefix Caching 与 Speculative Decoding（MTP）**：Linear/SSM 状态不可任意按 token 切片带来的前缀复用与草稿拒绝回滚（State Snapshot / Checkpoint）问题。
+- **定制 Kernel Co-design**：混合注意力算子的融合与调度（FlashInfer / TileLang / FLA）。

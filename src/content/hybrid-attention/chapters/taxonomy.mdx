@@ -1,0 +1,15 @@
+### 按组件组合范式划分（待补充）
+
+- **Softmax 内部混合（Local + Global/Sparse）**：
+  - `SWA + GQA`、`SWA + MLA`、`SWA + Sparse/DSA`
+  - 多级压缩与稀疏混合（如 DeepSeek-V4 的 CSA + HCA + SWA）
+- **异构范式混合（Linear/SSM/Conv + Softmax）**：
+  - `Lightning Attention + Softmax`、`Gated DeltaNet + Gated Attention`、`KDA + MLA`、`Mamba-2 + GQA`、`Gated Short Conv + GQA`
+- **跨层 KV 共享混合**：
+  - CLA、YOCO、跨层/跨 loop KV Cache 复用（如 Gemma 4、GLM-5）
+
+### 按混合拓扑结构划分（待补充）
+
+- 区分 token 访问模式（local / global）、序列建模范式（softmax / linear / SSM）与 KV head 共享方式的正交组合关系。
+- **层间交替（Inter-layer Hybrid）**：按固定周期交替排布局部/线性层与全局层（如 `3:1`、`4:1`、`5:1`、`7:1`）。
+- **层内多分支与头间混合（Intra-layer / Head-wise Hybrid）**：同一层内并行多分支再门控融合（如 NSA、Hymba），或按 head 划分 local 与 global。

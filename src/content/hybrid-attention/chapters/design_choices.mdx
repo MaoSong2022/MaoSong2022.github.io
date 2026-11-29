@@ -1,0 +1,6 @@
+### 核心超参数与排布策略（待补充）
+
+- **Local : Global 配比**：说明局部层／全局层比例的统计口径，分析行业为何常见 `3:1 ~ 5:1`（及 `7:1`）配比，以及比例对 NIAH、长程推理与 KV 节省的定量影响。
+- **Window Size 与 State Capacity**：极小窗口（128 / 512）vs 中等窗口（1024）vs 大窗口（4096）的取舍；Linear 分支 State Size 对模型效果的影响。
+- **首尾层特殊策略**：首层与最后几层固定采用 Full Attention（或 Dense FFN）的常见做法与动机。
+- **异构维度与头数配置**：Local 层与 Global 层使用不同 KV heads 数或 head dimension 的权衡。

@@ -1,0 +1,15 @@
+### 与位置编码的协同（待补充）
+
+- **双基频 RoPE**：局部层采用小 base、全局层采用大 base（如 Gemma 3）。
+- **RNoPE-SWA / Global NoPE**：局部层使用 RoPE、全局层使用 NoPE 以改善长度外推（参见 [Position Encoding 专题中的 RNoPE-SWA](/blog/position-encoding/#rnope-swa)）。
+- **Partial RoPE**：仅对部分维度施加 RoPE（如 MLA、MiniMax-01、IQuest-Q1）。
+
+### 与稳定性、门控及 Sink 的协同（待补充）
+
+- Gated Attention / Gated SWA 与 Attention Sink 的关系。
+- 异构层之间的激活与 Logits 尺度对齐（QK-Norm、Split Norm）。
+
+### 与 MoE 及 MTP 的协同（待补充）
+
+- Hybrid Attention + MoE 的双重效率卸载逻辑（KV 带宽瓶颈 + FFN 计算瓶颈）。
+- MTP（Multi-Token Prediction）草稿层在 SWA 与 Full Attention 之间的选择。

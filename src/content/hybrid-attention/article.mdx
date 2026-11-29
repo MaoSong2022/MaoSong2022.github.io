@@ -1,0 +1,50 @@
+---
+title: "Hybrid Attention 专题综述：设计空间、跨模块协同与训推系统"
+description: "系统梳理大语言模型中的 Hybrid Attention 架构：从动机与分类学、配比与窗口超参、与位置编码/门控/MoE 的协同设计，到训练并行、异构状态推理管理与主流模型图谱。"
+authors:
+  - name: "Mao Song"
+    url: "https://maosong.website/"
+published: "2026-11-29 13:00:00+08:00"
+modified: "2026-11-29 13:00:00+08:00"
+tags:
+  - "Hybrid Attention"
+  - "Attention"
+  - "KV Cache"
+categories:
+  - "LLM"
+  - "Tutorial"
+tableOfContentsAutoCollapse: true
+pdfProOnly: false
+showPdf: false
+---
+
+import Motivation from "./chapters/motivation.mdx";
+import Taxonomy from "./chapters/taxonomy.mdx";
+import DesignChoices from "./chapters/design_choices.mdx";
+import CoDesign from "./chapters/co_design.mdx";
+import InfraServing from "./chapters/infra_serving.mdx";
+import Landscape from "./chapters/landscape.mdx";
+
+## Why Hybrid：效率与能力的帕累托前沿
+
+<Motivation />
+
+## 设计空间与分类学
+
+<Taxonomy />
+
+## 关键超参数与架构决策
+
+<DesignChoices />
+
+## 跨模块协同设计
+
+<CoDesign />
+
+## 训练、并行与推理系统
+
+<InfraServing />
+
+## 主流模型图谱与选型指南
+
+<Landscape />

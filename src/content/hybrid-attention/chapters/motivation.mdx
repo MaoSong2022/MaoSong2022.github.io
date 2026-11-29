@@ -1,0 +1,7 @@
+### 问题背景与动机（待补充）
+
+- 承接 [Softmax Attention 专题](/blog/attention/) 与 [Linear Attention 专题](/blog/linear-attention/) 的核心结论：
+  - Full Softmax Attention 具备全局精确检索（Retrieval / Induction Heads）能力，但 Prefill 计算 $\mathcal{O}(L^2)$、Decode 阶段 KV Cache 容量与带宽开销 $\mathcal{O}(L)$。
+  - Local（SWA）、Sparse 与 Linear/SSM 机制可将大部分层的开销压低至 $\mathcal{O}(W)$ 或 $\mathcal{O}(1)$，但受限于感受野或固定状态的信息容量上限。
+- 实证观察：大模型并不需要每一层都执行全局精确检索，少量全局层即可承担长程检索与全局路由职责。
+- 统一评估口径：明确 KV Cache / State 存储量、Prefill 与 Decode 吞吐、以及 Retrieval / Multi-hop / ICL 能力的权衡。

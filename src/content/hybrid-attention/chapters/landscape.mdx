@@ -1,13 +1,6 @@
-### 组合方式（待补充）
-
-- 区分 token 访问模式（local/global）与 KV head 的共享方式，说明各维度如何组合。
-- 区分层间交替与层内多分支组合。
-- 说明局部层／全局层的排列、窗口大小与比例的统计口径。
-- 补充与[前文 Linear Attention](#linear-attention) 的衔接，讨论 softmax attention 与线性注意力的组合方式。
-
 ### 模型案例
 
-> 待整理：保留现有记录，后续明确局部层配置、全局层配置、层比例、窗口大小与来源。
+> 待整理：保留现有记录，后续按范式分组并补充局部层配置、全局层配置、层比例、窗口/状态大小、位置编码策略与站内报告链接。
 
 | Models                                    | local attention | global attention | ratio |
 | ----------------------------------------- | --------------- | ---------------- | ----- |
@@ -21,7 +14,13 @@
 | Ling-3.0-Flash                            | KDA             | MLA              | 5:1   |
 | Ripple 65B [@Ripple-65B]                  | SWA             | GQA              | 4:1   |
 | IQuest-Q1 [@IQuest-Q1]                    | SWA             | GQA              | 3:1   |
-| Hunyuan-4-Flash [@Hy4Flash]               |                 |                  |       |
+| Hunyuan-4-Flash [@Hy4Flash]               | SWA             | MLA              | 3:1   |
 | MAI Base 2 [@MAI-Base-2]                  | SWA             |                  | 5:1   |
 
-待补充模型：GLM-5.3 Flash。
+待补充模型：GLM-5.3 Flash、Gemma 3/4、MiMo-V2、MiniMax-01、Nemotron-3、DeepSeek-V4、Qwen3-Next / Qwen3.5、Marin 535B、LFM-2.5。
+
+### 场景选型指南（待补充）
+
+- 端侧低显存 / 高吞吐场景（SWA + GQA / 跨层 KV 复用）。
+- 超长上下文与 Agent 场景（Linear/SSM + Softmax vs SWA + Sparse/DSA）。
+- 强检索与复杂推理场景下的全局层下限与配比建议。
