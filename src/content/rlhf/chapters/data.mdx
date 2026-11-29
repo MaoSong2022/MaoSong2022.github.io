@@ -21,7 +21,18 @@
 
 ### Representative Datasets
 
-- HelpSteer 2 / HelpSteer 3
+- HelpSteer 2 / HelpSteer 3 [@HelpSteer3]
 - Anthropic HH-RLHF
 - UltraFeedback
 - OpenAssistant / LMSYS Chatbot Arena
+
+数据集对比如下
+
+| Dataset                | #Original | #Valid | Avg. Chosen Score | Avg. Rejected Score | Avg. Chosen Tokens | Avg. Rejected Tokens |
+| ---------------------- | --------: | -----: | ----------------: | ------------------: | -----------------: | -------------------: |
+| Arena Human Preference |    84,402 | 53,502 |             17.06 |               12.08 |            1,055.1 |                623.7 |
+| HelpSteer3             |    38,459 | 29,506 |              9.60 |                2.95 |              439.1 |                373.2 |
+| HH-RLHF                |   112,052 | 75,815 |             -4.23 |               -8.41 |               78.8 |                 72.9 |
+
+
+
