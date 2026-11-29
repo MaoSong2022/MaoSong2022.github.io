@@ -1,27 +1,166 @@
-/* Algorithm boxes (MDX <Algorithm> wrapper) — readable on web; KaTeX does not render \\begin{algorithm}. */
+/* ============================================================================
+ * Academic Algorithm Blocks (MDX <Algorithm> wrapper)
+ * Classic LaTeX booktabs / algorithm2e ruled layout — zero JS, KaTeX-native.
+ * ============================================================================ */
 
-.content-grid > main .article-algorithm,
-.site-page .article-algorithm {
-  margin: var(--spacing-4) 0 var(--block-spacing-y);
-  padding: var(--spacing-4) var(--spacing-5);
-  border: 1px solid var(--border-color);
-  border-radius: calc(var(--button-radius) * 1.25);
-  background: var(--surface-bg);
+:root {
+  --alg-rule-strong: rgba(17, 24, 39, 0.78);
+  --alg-rule-mid: rgba(17, 24, 39, 0.16);
+  --alg-guide-color: rgba(17, 24, 39, 0.16);
+  --alg-bg: color-mix(in oklab, var(--surface-bg) 65%, var(--page-bg));
+  --alg-header-bg: color-mix(in oklab, var(--surface-bg) 92%, var(--page-bg));
 }
+
+[data-theme="dark"] {
+  --alg-rule-strong: rgba(255, 255, 255, 0.55);
+  --alg-rule-mid: rgba(255, 255, 255, 0.16);
+  --alg-guide-color: rgba(255, 255, 255, 0.18);
+  --alg-bg: color-mix(in oklab, var(--surface-bg) 55%, var(--page-bg));
+  --alg-header-bg: color-mix(in oklab, var(--surface-bg) 90%, var(--page-bg));
+}
+
+.site-page {
+  counter-reset: algorithm;
+}
+
+.article-algorithm {
+  position: relative;
+  margin: var(--spacing-4) 0 var(--block-spacing-y);
+  padding: 0;
+  border-top: 2px solid var(--alg-rule-strong);
+  border-bottom: 2px solid var(--alg-rule-strong);
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+  background: var(--alg-bg);
+  text-align: left;
+  scroll-margin-top: 5rem;
+}
+
+.article-algorithm[data-numbered="auto"] {
+  counter-increment: algorithm;
+}
+
+/* ----------------------------------------------------------------------------
+ * Header (figcaption)
+ * ---------------------------------------------------------------------------- */
 
 .article-algorithm__title {
-  margin: 0 0 var(--spacing-4);
-  padding-bottom: var(--spacing-2);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin: 0;
+  padding: 0.65rem 1.05rem;
   font-size: 0.95rem;
-  font-weight: 600;
+  line-height: 1.45;
   color: var(--text-color);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--alg-header-bg);
+  border-bottom: 1px solid var(--alg-rule-mid);
+  text-align: left;
 }
 
-.article-algorithm__body {
-  font-size: 0.9375rem;
-  line-height: 1.65;
+.article-algorithm__label {
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: var(--text-color);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.article-algorithm[data-numbered="auto"] .article-algorithm__label::after {
+  content: " " counter(algorithm);
+}
+
+.article-algorithm__name {
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.article-algorithm__name::before {
+  content: "·";
+  margin-right: 0.45em;
+  color: var(--muted-color);
+  font-weight: 400;
+}
+
+/* Permalink anchor (#) — overrides .content-grid main a styling */
+.content-grid main .article-algorithm__anchor,
+.article-algorithm__anchor {
+  margin-left: auto;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-color);
+  background: none;
+  border-bottom: none;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+.article-algorithm:hover .article-algorithm__anchor,
+.article-algorithm:focus-within .article-algorithm__anchor {
+  opacity: 0.7;
+}
+
+.content-grid main .article-algorithm__anchor:hover,
+.content-grid main .article-algorithm__anchor:focus-visible,
+.article-algorithm__anchor:hover,
+.article-algorithm__anchor:focus-visible {
+  opacity: 1;
+  color: var(--primary-color);
+  background: none;
+  border-bottom: none;
+}
+
+/* ----------------------------------------------------------------------------
+ * Optional Input / Output metadata block (named slots)
+ * ---------------------------------------------------------------------------- */
+
+.article-algorithm__io {
+  padding: 0.6rem 1.05rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-color);
+  border-bottom: 1px dashed var(--alg-rule-mid);
+}
+
+.article-algorithm__io-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: baseline;
+}
+
+.article-algorithm__io-row + .article-algorithm__io-row {
+  margin-top: 0.3rem;
+}
+
+.article-algorithm__io-key {
+  font-weight: 700;
+  color: var(--text-color);
+  white-space: nowrap;
+}
+
+.article-algorithm__io-val > :first-child {
+  margin-top: 0;
+}
+
+.article-algorithm__io-val > :last-child {
+  margin-bottom: 0;
+}
+
+/* ----------------------------------------------------------------------------
+ * Pseudocode Body
+ * ---------------------------------------------------------------------------- */
+
+.article-algorithm__body {
+  padding: 0.85rem 1.05rem 0.95rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--text-color);
+  min-width: 0;
 }
 
 .article-algorithm__body > :first-child {
@@ -32,20 +171,153 @@
   margin-bottom: 0;
 }
 
-.article-algorithm__body ol,
-.article-algorithm__body ul {
-  margin: var(--spacing-2) 0 var(--spacing-3);
-  padding-left: 1.35rem;
+.article-algorithm .article-algorithm__body p {
+  margin: 0 0 0.45rem;
 }
 
-.article-algorithm__body li {
-  margin-bottom: var(--spacing-2);
+.article-algorithm .article-algorithm__body strong {
+  font-weight: 650;
 }
 
-.article-algorithm__body li:last-child {
+.article-algorithm .article-algorithm__body code {
+  font-size: 0.86em;
+  padding: 0.06em 0.35em;
+  background: color-mix(in oklab, var(--code-bg) 80%, transparent);
+}
+
+/* Top-level ordered steps */
+.article-algorithm .article-algorithm__body > ol {
+  margin: 0.3rem 0 0.55rem;
+  padding-left: 1.55rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.article-algorithm .article-algorithm__body > ol:first-child {
+  margin-top: 0;
+}
+
+.article-algorithm .article-algorithm__body > ol:last-child {
   margin-bottom: 0;
 }
 
-.article-algorithm__body .katex-display {
-  margin: var(--spacing-3) 0;
+/* Leading unordered list (commonly used for Input / Initialize headers) */
+.article-algorithm .article-algorithm__body > ul:first-child:not(:last-child) {
+  list-style: none;
+  margin: 0 0 0.7rem;
+  padding: 0 0 0.6rem;
+  border-bottom: 1px dashed var(--alg-rule-mid);
+}
+
+/* Top-level unordered block following a control-flow line (For / While / function) */
+.article-algorithm .article-algorithm__body > ul:not(:first-child),
+.article-algorithm .article-algorithm__body > ul:only-child {
+  list-style: none;
+  margin: 0.25rem 0 0.6rem 0.4rem;
+  padding-left: 1rem;
+  border-left: 1.5px solid var(--alg-guide-color);
+}
+
+/* Nested blocks: algorithm2e vertical guide lines */
+.article-algorithm .article-algorithm__body li > ul {
+  list-style: none;
+  margin: 0.3rem 0 0.2rem 0.2rem;
+  padding-left: 1rem;
+  border-left: 1.5px solid var(--alg-guide-color);
+}
+
+.article-algorithm .article-algorithm__body li > ol {
+  margin: 0.3rem 0 0.2rem 0.2rem;
+  padding-left: 1.5rem;
+  border-left: 1.5px solid var(--alg-guide-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.article-algorithm .article-algorithm__body li {
+  margin-bottom: 0.35rem;
+}
+
+.article-algorithm .article-algorithm__body li:last-child {
+  margin-bottom: 0;
+}
+
+/* Keep loose Markdown lists compact inside algorithms */
+.article-algorithm .article-algorithm__body li > p {
+  margin: 0 0 0.25rem;
+}
+
+.article-algorithm .article-algorithm__body li > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Muted tabular step markers for ordered lists */
+.article-algorithm .article-algorithm__body ol > li::marker {
+  color: var(--muted-color);
+  font-size: 0.86em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Display math: prevent wide equations from overflowing the algorithm frame */
+.article-algorithm .article-algorithm__body .katex-display {
+  margin: 0.5rem 0;
+  padding: 0.15rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+/* ----------------------------------------------------------------------------
+ * Optional Footer (complexity notes, remarks)
+ * ---------------------------------------------------------------------------- */
+
+.article-algorithm__footer {
+  padding: 0.55rem 1.05rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted-color);
+  border-top: 1px solid var(--alg-rule-mid);
+}
+
+.article-algorithm__footer > :first-child {
+  margin-top: 0;
+}
+
+.article-algorithm__footer > :last-child {
+  margin-bottom: 0;
+}
+
+/* ----------------------------------------------------------------------------
+ * Mobile / Narrow Viewports
+ * ---------------------------------------------------------------------------- */
+
+@media (--bp-sm) {
+  .article-algorithm__title {
+    padding: 0.55rem 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .article-algorithm__io,
+  .article-algorithm__footer {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .article-algorithm__body {
+    padding: 0.7rem 0.75rem 0.8rem;
+    font-size: 0.885rem;
+  }
+
+  .article-algorithm .article-algorithm__body > ol {
+    padding-left: 1.3rem;
+  }
+
+  .article-algorithm .article-algorithm__body li > ol {
+    padding-left: 1.3rem;
+  }
+
+  .article-algorithm .article-algorithm__body > ul:not(:first-child),
+  .article-algorithm .article-algorithm__body > ul:only-child,
+  .article-algorithm .article-algorithm__body li > ul {
+    padding-left: 0.8rem;
+  }
 }

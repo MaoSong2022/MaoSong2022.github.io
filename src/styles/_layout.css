@@ -117,7 +117,7 @@
     linear-gradient(to bottom, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%);
 }
 
-.full-width figure figcaption {
+.full-width figure:not(.article-algorithm) figcaption {
   text-align: center !important;
 }
 
@@ -251,7 +251,7 @@
 /* ============================================================================ */
 
 .content-grid > main {
-  counter-reset: figure;
+  counter-reset: figure algorithm;
 }
 
 /* Increment on every figure-like component */
@@ -350,7 +350,7 @@
 /* ---- No figure numbering ---- */
 
 [data-template="paper"] .content-grid > main {
-  counter-reset: none;
+  counter-reset: algorithm;
 }
 
 [data-template="paper"] .content-grid > main .reference-wrapper .reference__caption::before,

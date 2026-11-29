@@ -535,6 +535,35 @@
     font-weight: 700;
   }
 
+  /* Keep academic algorithm blocks left-aligned with crisp booktabs rules */
+  figure.article-algorithm {
+    text-align: left;
+    margin: 6mm 0;
+    background: #fff;
+    border-top: 1.5pt solid #1a1a1a;
+    border-bottom: 1.5pt solid #1a1a1a;
+  }
+
+  figure.article-algorithm figcaption.article-algorithm__title {
+    margin-top: 0;
+    padding: 2mm 2.5mm;
+    font-size: 9.5pt;
+    color: #1a1a1a;
+    background: #fff;
+    border-bottom: 0.6pt solid #999;
+    text-align: left;
+  }
+
+  figure.article-algorithm .article-algorithm__anchor {
+    display: none !important;
+  }
+
+  figure.article-algorithm .article-algorithm__body {
+    padding: 2.5mm;
+    font-size: 9pt;
+    line-height: 1.5;
+  }
+
   /* ========================================================================
      TABLES
      ======================================================================== */

@@ -93,6 +93,75 @@ function mdxToMarkdown(content) {
     /<Note[^>]*>([\s\S]*?)<\/Note>/g,
     (_, inner) => `\n> ${inner.trim()}\n`,
   );
+  // Preserve Algorithm title and optional named slots (input / output / footer)
+  out = out.replace(
+    /<Algorithm([^>]*)>([\s\S]*?)<\/Algorithm>/g,
+    (_, attrs, inner) => {
+      const titleMatch = attrs.match(/\btitle=(?:"([^"]*)"|'([^']*)')/);
+      const labelMatch = attrs.match(/\blabel=(?:"([^"]*)"|'([^']*)')/);
+      const numberMatch = attrs.match(/\bnumber=(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/);
+      const title = titleMatch ? (titleMatch[1] ?? titleMatch[2]) : "";
+      const label = labelMatch ? (labelMatch[1] ?? labelMatch[2]) : "Algorithm";
+      const numRaw = numberMatch
+        ? (numberMatch[1] ?? numberMatch[2] ?? numberMatch[3] ?? "").trim()
+        : "";
+      const numSuffix =
+        numRaw && numRaw !== "true" && numRaw !== "false" ? ` ${numRaw}` : "";
+
+      let body = inner;
+      const parts = [];
+      if (title) parts.push(`**${label}${numSuffix}: ${title}**`);
+
+      const inputMatch = body.match(
+        /<Fragment\s+slot=["']input["'][^>]*>([\s\S]*?)<\/Fragment>/,
+      );
+      if (inputMatch) {
+        parts.push(`**Input**: ${inputMatch[1].trim()}`);
+        body = body.replace(inputMatch[0], "");
+      }
+      const outputMatch = body.match(
+        /<Fragment\s+slot=["']output["'][^>]*>([\s\S]*?)<\/Fragment>/,
+      );
+      if (outputMatch) {
+        parts.push(`**Output**: ${outputMatch[1].trim()}`);
+        body = body.replace(outputMatch[0], "");
+      }
+      const footerMatch = body.match(
+        /<Fragment\s+slot=["']footer["'][^>]*>([\s\S]*?)<\/Fragment>/,
+      );
+      if (footerMatch) {
+        body = body.replace(footerMatch[0], "");
+      }
+
+      if (body.trim()) parts.push(body.trim());
+      if (footerMatch && footerMatch[1].trim()) {
+        parts.push(footerMatch[1].trim());
+      }
+      return `\n\n${parts.join("\n\n")}\n\n`;
+    },
+  );
+  out = out.replace(
+    /<Definition([^>]*)>([\s\S]*?)<\/Definition>/g,
+    (_, attrs, inner) => {
+      const termMatch = attrs.match(/\bterm=(?:"([^"]*)"|'([^']*)')/);
+      const term = termMatch ? (termMatch[1] ?? termMatch[2]) : "";
+      return term
+        ? `\n\n**Definition: ${term}**\n\n${inner.trim()}\n\n`
+        : `\n\n${inner.trim()}\n\n`;
+    },
+  );
+  out = out.replace(
+    /<Theorem([^>]*)>([\s\S]*?)<\/Theorem>/g,
+    (_, attrs, inner) => {
+      const titleMatch = attrs.match(/\btitle=(?:"([^"]*)"|'([^']*)')/);
+      const variantMatch = attrs.match(/\bvariant=(?:"([^"]*)"|'([^']*)')/);
+      const title = titleMatch ? (titleMatch[1] ?? titleMatch[2]) : "";
+      const variant = variantMatch ? (variantMatch[1] ?? variantMatch[2]) : "theorem";
+      const heading = variant.charAt(0).toUpperCase() + variant.slice(1);
+      const header = title ? `**${heading}: ${title}**` : `**${heading}**`;
+      return `\n\n${header}\n\n${inner.trim()}\n\n`;
+    },
+  );
   out = out.replace(/<(Wide|FullWidth)>([\s\S]*?)<\/\1>/g, "$2");
   out = out.replace(
     /<HtmlEmbed\s+[^>]*src="([^"]*)"[^>]*\/>/g,

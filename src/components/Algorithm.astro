@@ -1,18 +1,84 @@
 ---
 /**
- * Renders a titled algorithm block. Put normal MDX/markdown in the default slot
- * so inline and display math ($...$, $$...$$) still runs through remark-math.
+ * Renders a titled academic algorithm block (LaTeX booktabs / algorithm2e style).
+ * Put normal MDX/markdown in the default slot (and optional named slots `input`,
+ * `output`, `footer`) so inline and display math ($...$, $$...$$) still runs
+ * through remark-math and rehype-katex.
  */
 interface Props {
   title: string;
+  id?: string;
+  /** Prefix label shown before the algorithm number (default: "Algorithm"). */
+  label?: string;
+  /** Auto-number via CSS counter by default; pass false to disable or a string/number to override. */
+  number?: boolean | number | string;
 }
 
-const { title } = Astro.props;
+const { title, id, label = "Algorithm", number = true } = Astro.props;
+
+const numberingMode =
+  number === true ? "auto" : number === false ? "none" : "manual";
+const labelText =
+  numberingMode === "manual" ? `${label} ${number}` : label;
+
+const hasInput = Astro.slots.has("input");
+const hasOutput = Astro.slots.has("output");
+const hasFooter = Astro.slots.has("footer");
+const titleId = id ? `${id}-title` : undefined;
 ---
 
-<figure class="article-algorithm">
-  <figcaption class="article-algorithm__title">Algorithm: {title}</figcaption>
+<figure
+  class="article-algorithm"
+  id={id}
+  data-numbered={numberingMode}
+  aria-labelledby={titleId}
+>
+  <figcaption class="article-algorithm__title" id={titleId}>
+    <span class="article-algorithm__label">{labelText}</span>
+    <span class="article-algorithm__name">{title}</span>
+    {
+      id && (
+        <a
+          class="article-algorithm__anchor"
+          href={`#${id}`}
+          aria-label={`Link to ${labelText}: ${title}`}
+          title="Permalink to algorithm"
+        >
+          #
+        </a>
+      )
+    }
+  </figcaption>
+  {
+    (hasInput || hasOutput) && (
+      <div class="article-algorithm__io">
+        {hasInput && (
+          <div class="article-algorithm__io-row">
+            <span class="article-algorithm__io-key">Input:</span>
+            <div class="article-algorithm__io-val">
+              <slot name="input" />
+            </div>
+          </div>
+        )}
+        {hasOutput && (
+          <div class="article-algorithm__io-row">
+            <span class="article-algorithm__io-key">Output:</span>
+            <div class="article-algorithm__io-val">
+              <slot name="output" />
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
   <div class="article-algorithm__body">
     <slot />
   </div>
+  {
+    hasFooter && (
+      <div class="article-algorithm__footer">
+        <slot name="footer" />
+      </div>
+    )
+  }
 </figure>

@@ -43,8 +43,17 @@
   }
 
   /* Small icon labels not needed when printing */
-  .code-lang-chip {
+  .code-lang-chip,
+  .article-algorithm__anchor {
     display: none !important;
+  }
+
+  .article-algorithm {
+    --alg-rule-strong: #111;
+    --alg-rule-mid: rgba(0, 0, 0, 0.25);
+    --alg-guide-color: rgba(0, 0, 0, 0.22);
+    --alg-bg: #fff;
+    --alg-header-bg: #fff;
   }
 
   /* Adjust more contrasty colors for print */
