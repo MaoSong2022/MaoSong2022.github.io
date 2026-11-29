@@ -1,0 +1,10 @@
+### 概览与阅读顺序
+
+本文聚焦去掉 Softmax 后的线性注意力与次二次序列建模路线，依次介绍数学形式与三种计算视图、早期演进与数值稳定（Linear Transformer、TransNormer、Lightning Attention）、在线记忆与状态更新规则（Decay/SSM/Gated DeltaNet）、Chunkwise 并行实现，最后分析固定状态的能力边界，并衔接 [Hybrid Attention 专题](/blog/hybrid-attention/)。
+
+#### 计算形式与递归状态（待补充）
+
+- 从 [Softmax Attention](/blog/attention/) 过渡到核函数形式与矩阵乘法重排。
+- 说明 causal 场景中的递归状态及其更新过程（Parallel / Recurrent / Chunkwise Parallel 三种视图）。
+- 分别比较训练、prefill 与 decode 的时间和空间成本，对照动态 KV Cache（$\mathcal{O}(Ld)$）与固定递归状态（$\mathcal{O}(d_k d_v)$）。
+- 区分线性注意力、状态空间模型（SSM）及相关混合架构的范围与联系。

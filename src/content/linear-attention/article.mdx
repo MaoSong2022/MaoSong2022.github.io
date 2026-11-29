@@ -1,0 +1,51 @@
+---
+title: "Linear Attention 专题综述：从核函数、递归状态到 Delta Rule"
+description: "梳理 Linear Attention 与次二次序列建模的演进脉络：涵盖数学形式与三种计算视图、Linear Transformer、TransNormer、Lightning Attention、Gated DeltaNet、状态更新规则演进及能力边界分析。"
+authors:
+  - name: "Mao Song"
+    url: "https://maosong.website/"
+published: "2026-11-29 13:00:00+08:00"
+modified: "2026-11-29 13:00:00+08:00"
+tags:
+  - "Linear Attention"
+  - "Attention"
+  - "SSM"
+categories:
+  - "LLM"
+  - "Tutorial"
+tableOfContentsAutoCollapse: true
+pdfProOnly: false
+showPdf: false
+---
+
+import Introduction from "./chapters/introduction.mdx";
+import LinearTransformer from "./chapters/linear_transformer.mdx";
+import TransNormer from "./chapters/transnormer.mdx";
+import LightningAttention from "./chapters/lightning_attention.mdx";
+import StateUpdate from "./chapters/state_update.mdx";
+import GatedDeltaNet from "./chapters/Gated_DeltaNet.mdx";
+import ChunkwiseParallel from "./chapters/chunkwise_parallel.mdx";
+import Analysis from "./chapters/analysis.mdx";
+
+## 数学基础与计算视图
+
+<Introduction />
+
+## 早期演进与数值稳定
+
+<LinearTransformer />
+<TransNormer />
+<LightningAttention />
+
+## 在线记忆与状态更新的演进
+
+<StateUpdate />
+<GatedDeltaNet />
+
+## Chunkwise 并行与硬件实现
+
+<ChunkwiseParallel />
+
+## 能力边界与瓶颈分析
+
+<Analysis />

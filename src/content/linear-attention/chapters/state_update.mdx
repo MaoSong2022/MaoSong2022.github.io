@@ -1,0 +1,14 @@
+### 状态更新规则演进（待补充）
+
+- **累加式记忆（Additive State）**：$S_t = S_{t-1} + k_t v_t^\top$（Linear Transformer），无遗忘机制导致记忆容量迅速饱和。
+- **衰减与门控遗忘（Decay / Gated State）**：$S_t = \alpha_t S_{t-1} + k_t v_t^\top$（RetNet、Lightning Attention、GLA），以及与状态空间模型（SSM / Mamba-2）的矩阵对偶关系。
+- **Delta Rule（擦除-写入更新）**：$S_t = \alpha_t (I - \beta_t k_t k_t^\top) S_{t-1} + \beta_t k_t v_t^\top$（DeltaNet → Gated DeltaNet → KDA / Kimi Delta Attention）。
+
+#### 相关架构与模型记录
+
+| Attention | Models          |
+| --------- | --------------- |
+| Mamba-2   | Nemotron-3 Nano / Super / Ultra |
+| Lightning Attention | MiniMax-01 |
+| Gated DeltaNet | Qwen3-Next / Qwen3.5 / Qwen3.8-Max |
+| KDA | Ling-3.0-Flash |
