@@ -13,11 +13,10 @@ categories:
 tableOfContentsAutoCollapse: true
 ---
 
+import Algorithm from "../../components/Algorithm.astro";
 import Image from "../../components/Image.astro";
 import Note from "../../components/Note.astro";
 import tokenization_pipeline from "../../assets/image/tokenization_pipeline.png";
-import bpe_algorithm from "../../assets/image/bpe_algorithm.png";
-import unigram from "../../assets/image/unigram.png";
 
 <Note title="TL;DR" emoji="💡" variant="info">
 
@@ -296,9 +295,29 @@ BPE 算法包括以下几个步骤:
    2. 计算出现频率最高的 pair, 使用一个新的 token 来表示这个 pair
    3. 将新的 token 和其对应的 `token_id` 加入到 `vocab` 中，并更新单词的分割表示
 
-算法如下图所示 [@BPE]
+算法流程如下 [@BPE]：
 
-<Image src={bpe_algorithm} alt="BPE algorithm" />
+<Algorithm title="Byte Pair Encoding Algorithm">
+
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f_w)\}$ (each word $w$ initialized as a sequence of base symbols, e.g. characters or bytes), 词表大小 $V$.
+- **Output**: Ordered list of merge operations $\mathcal{M}$ and 词表 $\mathcal{V}$.
+
+1. 将基本符号如 ASCII 表加入到 $\mathcal{V}$, 令 ordered merge pair 为 $\mathcal{M} \gets []$.
+2. **While** $|\mathcal{V}| < V$:
+   1. Count frequencies of all adjacent symbol pairs across $D$:
+      - Initialize $\mathrm{pairs}[a, b] \gets 0$ for all symbol pairs.
+      - **For** each $(w, f_w) \in D$, where $w = (s_1, s_2, \dots, s_m)$:
+        - **For** $i = 1, \dots, m - 1$:
+          - $\mathrm{pairs}[s_i, s_{i+1}] \gets \mathrm{pairs}[s_i, s_{i+1}] + f_w$
+   2. Select the most frequent pair:
+      $$
+      (a^*, b^*) = \arg\max_{(a, b)} \mathrm{pairs}[a, b]
+      $$
+   3. Merge all occurrences of $(a^*, b^*)$ into a new symbol $c^* = a^* b^*$ across every word $w \in D$.
+   4. Update $\mathcal{V} \gets \mathcal{V} \cup \{c^*\}$ and append $(a^*, b^*) \to c^*$ to $\mathcal{M}$.
+3. **Return** $\mathcal{M}, \mathcal{V}$.
+
+</Algorithm>
 
 > 注意：实际上，我们实现的是 BBPE (byte BPE算法)，BBPE 与 BPE 的区别在于我们的最小单元是character 还是 bytes, 本质上原理是一致的
 
@@ -403,9 +422,21 @@ Unigram [@Unigram] 也是由 Google 提出来的 tokenizer，与 BPE 和 WordPie
 初始的 vocab 可以基于 BPE 算法或者使用 prefix subword 来构建。
 并且，初始 vocab 还包含所有的 base characters 来保证所有的 word 都可以被 tokenize.
 
-算法的描述如下:
+算法的描述如下 [@Unigram]：
 
-<Image src={unigram} alt="Unigram algorithm" />
+<Algorithm title="Unigram Language Model Training">
+
+- **Input**: Training corpus $\mathcal{D}$, desired vocabulary size $V_{\mathrm{target}}$, retention ratio $\eta\%$ (e.g. $\eta = 80$).
+- **Output**: Final vocabulary $\mathcal{V}$ and subword probabilities $\{p(x)\}_{x \in \mathcal{V}}$.
+
+1. Heuristically construct a reasonably large seed vocabulary $\mathcal{V}$ from the training corpus $\mathcal{D}$ (including all single base characters).
+2. **While** $|\mathcal{V}| > V_{\mathrm{target}}$:
+   1. Fixing the current vocabulary $\mathcal{V}$, optimize the unigram probabilities $p(x)$ with the EM algorithm to maximize the corpus log-likelihood $\mathcal{L}$.
+   2. Compute $\mathrm{loss}_i$ for each subword $x_i \in \mathcal{V}$, measuring how much the likelihood $\mathcal{L}$ is reduced when $x_i$ is removed from $\mathcal{V}$.
+   3. Sort symbols in $\mathcal{V}$ by $\mathrm{loss}_i$ in descending order and keep the top $\eta\%$ of subwords (always keeping all single-character subwords to avoid out-of-vocabulary).
+3. **Return** $\mathcal{V}$ and $\{p(x)\}_{x \in \mathcal{V}}$.
+
+</Algorithm>
 
 我们来看一下算法的细节，首先对于一个 word, 我们有多种切割方式，比如`'bug'`可以被切分为如下三种形式:
 
