@@ -1,45 +1,52 @@
-### DecodeLayer
+### DecoderLayer：Pre-Norm 残差块
 
-`DecodeLayer` 就是 transformer 的核心部分，里面包含四个模块：
+`DecoderLayer` 是 Transformer 的基本重复单元，由**两条带前置归一化的残差分支**串联而成：
 
-1. Pre-Normalization：一般是 RMSNorm 或者 LayerNorm
-2. Attention：self-attention
-3. Post-Normalization：与 Pre-Normalization 一致
-4. MLP：FFN，SwiGLU 或者 MoE
+$$
+h' = h + \mathrm{SelfAttn}\big(\mathrm{RMSNorm}_1(h)\big), \qquad
+h_{\text{out}} = h' + \mathrm{MLP}\big(\mathrm{RMSNorm}_2(h')\big)
+$$
 
-`DecodeLayer` 还会使用 residual connection 来防止梯度消失
+注意命名上容易产生误解的一点：在 HuggingFace 与 Qwen3 代码中，第二处归一化常命名为 `post_attention_layernorm`（表示位于 Attention 之后、MLP 之前），它依然属于 **Pre-Norm**（对子模块输入做归一化，而非像原始 Transformer 那样包裹在残差加法之外的 Post-Norm）。
 
-`DecodeLayer` 部分的代码
+```python
+class DecoderLayer(nn.Module):
+    def __init__(self, config: ModelConfig, layer_idx: int):
+        super().__init__()
+        self.input_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.self_attn = GroupedQueryAttention(config, layer_idx)
+        self.post_attention_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.mlp = SwiGLUMLP(config.hidden_size, config.intermediate_size)
 
-```python line_numbers
-class DecodeLayer(nn.Module):
-    def __init__(self, config, layer_idx):
-        self.attn = Attention(config, layer_idx)
-        self.mlp = MLP(config)
-        self.pre_norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-        self.post_norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-
-    def forward(self, hidden_states, position_ids, position_embeddings):
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        attention_mask: torch.Tensor | None = None,
+        kv_cache: "KVCache | None" = None,
+    ) -> torch.Tensor:
+        # 分支 1：跨 token 信息聚合（Attention）
         residual = hidden_states
-        hidden_states = self.pre_norm(hidden_states)
-        hidden_states = self.attn(hidden_states, position_ids, position_embeddings)
-        # residual
-        hidden_states = hidden_states + residual
+        hidden_states = self.input_layernorm(hidden_states)
+        hidden_states = self.self_attn(
+            hidden_states, cos=cos, sin=sin, attention_mask=attention_mask, kv_cache=kv_cache
+        )
+        hidden_states = residual + hidden_states
 
+        # 分支 2：逐 token 非线性变换（FFN / MoE）
         residual = hidden_states
-        hidden_states = self.post_norm(hidden_states)
+        hidden_states = self.post_attention_layernorm(hidden_states)
         hidden_states = self.mlp(hidden_states)
-        # residual
-        hidden_states = hidden_states + residual
+        hidden_states = residual + hidden_states
 
         return hidden_states
 ```
 
-我们接下来按照
+把残差流展开到 $L$ 层，输出可以写成初始嵌入与所有子模块增量的直接求和：
 
-1. Normalization
-2. MLP
-3. Attention
-4. Position embedding
+$$
+h^{(L)} = h^{(0)} + \sum_{l=1}^{L} \Big(\Delta h_{\mathrm{attn}}^{(l)} + \Delta h_{\mathrm{mlp}}^{(l)}\Big)
+$$
 
-的顺序来介绍
+这种“加法高速路”不仅让反向传播时的梯度能够无损直达浅层，也为后续的可解释性分析（残差流读写视角）和深层稳定性设计奠定了基础。接下来我们逐一拆解层内的四个最小基线模块。

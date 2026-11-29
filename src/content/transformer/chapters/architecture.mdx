@@ -1,18 +1,58 @@
-import Image from '../../../components/Image.astro';
-import transformer_architecture from '../../../assets/image/transformer_architecture.png';
+import Image from "../../../components/Image.astro";
+import transformer_architecture from "../../../assets/image/transformer_architecture.png";
 
-## 架构
+## 整体架构与端到端数据流
 
-Transformer [@vaswani2017attention] 由 attention、前馈网络、残差连接和 normalization 等模块组成。下图给出整体结构，后文聚焦用于自回归语言建模的 decoder-only 路线。
+原始 Transformer [@vaswani2017attention] 采用 Encoder-Decoder 结构面向机器翻译；而现代通用大语言模型普遍收敛到了 **Pre-Norm Decoder-only** 路线（下图为原始架构与现代 Decoder-only 结构的对照基础）。
 
 <Image src={transformer_architecture} alt="Transformer architecture" />
 
-我们以 Qwen3 的模块组织为例，先区分 Transformer 主体与用于不同任务的输出头。
+现代 Qwen3 [@Qwen3] 风格的 Decoder-only 模型，把整条前向计算拆解为 **输入嵌入 → $L$ 层同构（或混合）DecoderLayer → Final Norm → LM Head** 四段。用残差流视角展开，整体数据流如下：
 
-在 Transformer 主体之上配置不同的输出头和训练目标，可以构建面向不同任务的模型，例如：
+```mermaid
+flowchart TD
+    ids["input_ids (b, s)"] --> emb["Token Embedding (b, s, d)"]
+    pos["position_ids (b, s)"] --> rope["RotaryEmbedding -> cos, sin (b, s, d_h)"]
+    emb --> layer_in["进入第 l 层残差流 h (b, s, d)"]
 
-- `Qwen3ForQuestionAnswering`
-- `Qwen3ForCausalLM`
-- `Qwen3ForSequenceClassification`
+    subgraph Block["DecoderLayer x L"]
+        direction TB
+        layer_in --> norm1["input_layernorm (RMSNorm)"]
+        norm1 --> attn["GQA Self-Attention (含 QK-Norm + RoPE + KV Cache)"]
+        rope -.-> attn
+        layer_in -->|Residual| add1((+))
+        attn --> add1
+        add1 --> norm2["post_attention_layernorm (RMSNorm)"]
+        norm2 --> mlp["SwiGLU MLP (或 MoE)"]
+        add1 -->|Residual| add2((+))
+        mlp --> add2
+    end
 
-本文选择 `Qwen3ForCausalLM` 这条路线，说明隐藏状态如何转换为下一个 token 的预测。
+    add2 --> final_norm["Final RMSNorm (b, s, d)"]
+    final_norm --> lm_head["LM Head Linear (b, s, |V|)"]
+    lm_head --> out["Next-token Logits / Cross-Entropy Loss"]
+```
+
+### 端到端张量形状追踪（Shape Trace）
+
+读懂一个 Transformer 实现最快的方法，是追踪张量在每一层的形状变换。下表给出单次训练前向（或推理 Prefill）时的完整 Shape Trace：
+
+| 阶段 | 核心算子 | 输入 Shape | 输出 Shape | 说明 |
+| --- | --- | --- | --- | --- |
+| 词嵌入 | `embed_tokens` | `(b, s)` | `(b, s, d)` | 查表映射 token id 至残差流空间 |
+| 位置预计算 | `rotary_emb` | `(b, s)` | `cos, sin: (b, s, d_h)` | 按 `position_ids` 一次性算好供所有层复用 |
+| Attention 投影 | `q_proj` / `k_proj` / `v_proj` | `(b, s, d)` | `Q: (b, h, s, d_h)`<br/>`K, V: (b, h_kv, s, d_h)` | 分头后对 `Q, K` 施加 QK-Norm 与 RoPE |
+| Attention 聚合 | `SDPA` + `o_proj` | `Q, K, V` | `(b, s, d)` | 经 `o_proj` 映射回残差流维度 $d$ 并加残差 |
+| FFN 变换 | `gate/up_proj` → `down_proj` | `(b, s, d)` | `(b, s, d)` | 先升维至 `(b, s, d_ff)` 做门控激活，再降维回 $d$ |
+| 输出归一化 | `Final RMSNorm` | `(b, s, d)` | `(b, s, d)` | Pre-Norm 架构必需的末端稳定归一化 |
+| 语言模型头 | `lm_head` | `(b, s, d)` | `(b, s, |V|)` | 映射到词表 logits（小模型常与 Embedding 共享权重） |
+
+### 骨干网络与任务头分离
+
+在 HuggingFace `transformers` 等工程框架中，通常将**主干网络**（如 `Qwen3Model`）与**任务输出头**解耦：
+
+- `ForCausalLM`：接线性分类头 $\mathbb{R}^d \to \mathbb{R}^{|V|}$，用于自回归语言建模与生成（本文主线）。
+- `ForSequenceClassification`：取末位 token（或池化）隐藏状态接分类头，用于 Reward Model、文本分类等任务。
+- `ForTokenClassification` / `ForQuestionAnswering`：对每个位置输出标签或起止 span logits。
+
+下文沿着 `CausalLM → TransformerModel → DecoderLayer` 的顺序自顶向下展开完整代码骨架；所有代码均基于同一套 `ModelConfig` 编写，保持接口与张量形状一致。

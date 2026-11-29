@@ -1,35 +1,71 @@
-## Transformer
+### TransformerModel：主干组装与全局状态
 
-transformer 部分包括四个部分：
+`TransformerModel` 负责统筹四个全局组件：
 
-1. Embedding Layer：将 token 映射到 embedding space
-2. layers：Transformer 的主体部分，由 $n$ 个 `DecodeLayer` 组成
-3. Norm：在输出之前，进行一次 Normalization
-4. Position Embedding：由于输入的 sequence 长度是固定的，因此我们提前计算好每一层的 position embedding
-
-`Transformer` 部分的代码
+1. **Token Embedding**：将离散 token id 查表映射为连续向量 $h^{(0)} \in \mathbb{R}^{b \times s \times d}$。
+2. **RotaryEmbedding**：根据 `position_ids` 一次性预计算当前步的 $(\cos, \sin)$，避免在 $L$ 层中重复计算三角函数。
+3. **多层 `DecoderLayer` 堆叠**：将隐藏状态依次送入 $L$ 层，逐层向残差流写入特征。
+4. **Final RMSNorm**：Pre-Norm 架构中，残差流在逐层累加后尚未做过归一化，必须在送入 `lm_head` 之前执行一次末端归一化，稳定 logits 的数值尺度。
 
 ```python
-class Transformer(nn.Module):
-    def __init__(self, config):
-        self.embedding = nn.Embedding(config.vocab_size, config.hidden_size, config.pad_token_id)
+class TransformerModel(nn.Module):
+    def __init__(self, config: ModelConfig):
+        super().__init__()
+        self.config = config
+        self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size)
         self.layers = nn.ModuleList(
-           [DecodeLayer(config, layer_idx) for layer_idx in range(config.num_hidden_layers)]
-          )
+            [DecoderLayer(config, layer_idx) for layer_idx in range(config.num_hidden_layers)]
+        )
         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-        self.rotary_emb = RotaryEmbedding(config)
+        self.rotary_emb = RotaryEmbedding(config.head_dim, theta=config.rope_theta)
 
-    def forward(self, input_ids,...):
-        input_embeds = self.embedding(input_ids)
+    def _build_causal_mask(
+        self,
+        seq_len: int,
+        past_len: int,
+        device: torch.device,
+        dtype: torch.dtype,
+    ) -> torch.Tensor | None:
+        # Decode 单步 (seq_len == 1) 时当前 token 可看到全部历史 KV，无需额外 mask
+        if seq_len == 1:
+            return None
+        total_len = past_len + seq_len
+        mask = torch.full((seq_len, total_len), float("-inf"), device=device, dtype=dtype)
+        # 允许第 i 个 query 关注所有 j <= past_len + i 的历史与当前位置
+        mask = torch.triu(mask, diagonal=past_len + 1)
+        return mask[None, None, :, :]  # (1, 1, s_q, s_k)
 
-        hidden_states = input_embeds
-        position_embeddings = self.rotary_emb(hidden_states, position_ids)
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        position_ids: torch.Tensor | None = None,
+        attention_mask: torch.Tensor | None = None,
+        kv_cache: "KVCache | None" = None,
+    ) -> torch.Tensor:
+        b, s = input_ids.shape
+        past_len = kv_cache.seq_len if kv_cache is not None else 0
 
-        for decode_layer in self.layers:
-            layer_outputs = decode_layer(hidden_states, position_ids, position_embeddings)
-            hidden_states = layer_outputs[0]
+        if position_ids is None:
+            position_ids = torch.arange(
+                past_len, past_len + s, device=input_ids.device
+            ).unsqueeze(0).expand(b, -1)
 
-        hidden_states = self.norm(hidden_states)
+        hidden_states = self.embed_tokens(input_ids)  # (b, s, d)
+        cos, sin = self.rotary_emb(position_ids, dtype=hidden_states.dtype)
 
-        return logits
+        if attention_mask is None:
+            attention_mask = self._build_causal_mask(
+                s, past_len, device=input_ids.device, dtype=hidden_states.dtype
+            )
+
+        for layer in self.layers:
+            hidden_states = layer(
+                hidden_states,
+                cos=cos,
+                sin=sin,
+                attention_mask=attention_mask,
+                kv_cache=kv_cache,
+            )
+
+        return self.norm(hidden_states)
 ```

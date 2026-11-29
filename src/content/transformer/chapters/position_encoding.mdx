@@ -1,182 +1,75 @@
-## Position Encoding
+import Note from "../../../components/Note.astro";
 
-Attention 对于输入的顺序是不敏感的，也就是
+### Position Encoding：为什么需要与 RoPE 最小实现
+
+去掉因果掩码后，Self-Attention 本身对输入顺序并不敏感——对 Key 和 Value 的序列维度施加任意置换矩阵 $\Pi$，注意力输出保持不变：
 
 $$
 \mathrm{Attention}(Q, \Pi K, \Pi V) = \mathrm{Attention}(Q, K, V)
 $$
 
-这里 $\Pi\in \{0,1\}^{d\times d}$ 是一个置换矩阵 (permutation matrix)
+也就是说，Self-Attention 缺乏天然的序列顺序归纳偏置，必须显式注入位置信息。原始 Transformer [@vaswani2017attention] 将正弦/余弦**绝对位置编码**直接加到输入 Embedding 上；而现代 LLM 几乎一致采用作用于每层注意力 $Q, K$ 上的相对位置编码——**RoPE**。
 
-Transformer 的解决方法是在 query 和 key 上加上位置信息：
+#### RoPE
 
-$$
-Q' = Q + PE(Q),\ K'=K + PE(K)
-$$
-
-这样
+旋转位置编码（Rotary Position Embedding, RoPE）[@RoPE] 的核心思路是用复平面旋转（等价于分块 $2 \times 2$ 正交旋转矩阵 $R_{\Theta, m}$）对位置 $m$ 的 Query 和位置 $n$ 的 Key 进行旋转：
 
 $$
-\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{(Q + PE(Q))(K + PE(K))^T}{\sqrt{d}}\right)V\in\mathbb{R}^{m\times d}
+\tilde{q}_m = R_{\Theta, m} q_m, \qquad \tilde{k}_n = R_{\Theta, n} k_n
 $$
 
-就包含了位置信息
-
-### 绝对位置编码
-
-Transformer 的使用的位置编码如下所示
+利用旋转矩阵的正交性与群性质 $R_{\Theta, m}^\top R_{\Theta, n} = R_{\Theta, n-m}$，两者点积自然只依赖**相对距离 $n - m$**：
 
 $$
-PE(pos, 2i) = \sin\left(\frac{pos}{10000^{2i/d}}\right)
+\langle \tilde{q}_m, \tilde{k}_n \rangle = q_m^\top R_{\Theta, n - m} k_n
 $$
 
-$$
-PE(pos, 2i+1) = \cos\left(\frac{pos}{10000^{2i/d}}\right)
-$$
-
-### RoPE
-
-旋转位置编码 RoPE 的原始论文为 RoFormer [@RoPE]。
-
-苏剑林老师提出了 [Position Encoding](/blog/position-encoding/)，现在已经被广泛使用
+其中各二维子空间的旋转角频率按几何级数衰减：
 
 $$
-q' = R_{\theta,m}^dq, k' = R_{\theta,n}^d k
+\theta_i = \text{base}^{-2i / d_h}, \qquad i \in \{0, 1, \dots, d_h/2 - 1\}
 $$
 
-这样 $\langle q, k\rangle$ 就**仅**包含两者的相对位置信息
-
-$$
-\langle q_m, k_n\rangle = x^TW_qR_{\theta, n-m}^d W_kx_n
-$$
-
-RoPE 的矩阵定义如下
-
-$$
-R_{\theta,m}^d = \mathrm{diag}(M_1,\dots,M_{d/2})
-$$
-
-其中
-
-$$
-M_i = \begin{bmatrix}
-    \cos m\theta_i & -\sin m\theta_i\\
-    \sin m\theta_i & \cos m\theta_i
-\end{bmatrix}
-$$
-
-这里
-
-$$
-\theta_i = \frac{1}{10000^{2(i-1)/d}}, i\in\{1,2,\dots,d/2\}
-$$
-
-简化后得到
-
-$$
-R_{\theta,m}^dq = \begin{bmatrix}
-\cos m\theta_0\\
-\cos m\theta_0\\
-\vdots\\
-\cos m\theta_{d/2}\\
-\cos m\theta_{d/2}\\
-\end{bmatrix}\odot \begin{bmatrix}
-x1\\
-x2\\
-\vdots\\
-x_{d-1}\\
-x_d\\
-\end{bmatrix} + \begin{bmatrix}
-\sin m\theta_0\\
-\sin m\theta_0\\
-\vdots\\
-\sin m\theta_{d/2}\\
-\sin m\theta_{d/2}\\
-\end{bmatrix}\odot
-\begin{bmatrix}
--\ x_2\\
-x_1\\
-\vdots\\
--x_d\\
-x_{d-1}\\
-\end{bmatrix}
-$$
-
-### RoPE 代码 Naive 实现
-
-`RotaryEmbedding` 代码
+在工程实现中，LLaMA / Qwen 系列采用**前后半切分（half-split）**的配对方式（将第 $i$ 维与第 $i + d_h/2$ 维组成旋转对，在数学上与原始论文的奇偶相邻配对仅差一次维度置换，但能完全避免交错切片带来的内存拷贝）：
 
 ```python
 class RotaryEmbedding(nn.Module):
-    def __init__(self, dim):
-        self.inv_freq = 1.0 / (theta ** (torch.arange(0, dim, 2)[: (dim // 2)].float() / dim))
+    def __init__(self, head_dim: int, theta: float = 1_000_000.0):
+        super().__init__()
+        inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        self.register_buffer("inv_freq", inv_freq, persistent=False)
 
-    def forward(self, x, position_ids):
-        freqs = einsum(torch.arange(self.max_seq_len),
-      self.inv_freq, "seq_len, d_k_half -> seq_len d_k_half")[token_positions]
+    @torch.no_grad()
+    def forward(self, position_ids: torch.Tensor, dtype: torch.dtype):
+        # position_ids: (b, s) -> freqs: (b, s, d_h / 2)
+        freqs = torch.einsum("bs,d->bsd", position_ids.float(), self.inv_freq)
+        emb = torch.cat((freqs, freqs), dim=-1)  # (b, s, d_h)
+        return emb.cos().to(dtype), emb.sin().to(dtype)
 
-        sin = torch.sin(freqs)
-        cos = torch.cos(freqs)
 
-        return sin, cos
-```
-
-计算部分代码
-
-```python
-def apply_rotary_pos_emb(x: torch.Tensor, sin: torch.Tensor, cos: torch.Tensor) -> torch.Tensor:
-    x_even = x[..., ::2]  # (seq_len, d_k_half)
-    x_odd = x[..., 1::2]  # (seq_len, d_k_half)
-    odds = cos * x_even - sin * x_odd  # (...,seq_len, d_k_half)
-    evens = sin * x_even + cos * x_odd  # (...,seq_len, d_k_half)
-    stacked = torch.stack((odds, evens), -2)  # (...,seq_len, 2, d_k_half)
-    stacked_trans = rearrange(
-        stacked, "... seq_len double d_k_half -> ... seq_len d_k_half double"
-    )  # (...,seq_len, d_k_half, 2)
-    out = rearrange(
-        stacked_trans, "... seq_len d_k_half double -> ... seq_len (d_k_half double)"
-    )  # (..., seq_len, d_k)
-    return out
-```
-
-### RoPE 标准实现
-
-`RotaryEmbedding` 代码 (LLaMA)
-
-```python
-class LlamaRotaryEmbedding(nn.Module):
-    def __init__(self, config: LlamaConfig, device=None):
-        inv_freq = inv_freq = 1.0 / (base ** (torch.arange(0, dim, 2, dtype=torch.int64) / dim)) # d_k_half
-
-    def forward(self, x, position_ids):
-        # (bsz, d_k_half, 1)
-        inv_freq_expanded = self.inv_freq[None, :, None].expand(position_ids.shape[0], -1, 1)
-        # (bsz, 1, seq_len)
-        position_ids_expanded = position_ids[:, None, :]
-        # (bsz, seq_len, d_k_half)
-        freqs = (inv_freq_expanded @ position_ids_expanded).transpose(1, 2)
-        emb = torch.cat((freqs, freqs), dim=-1) # (..., seq_len, d_k)
-        cos = emb.cos() # (..., seq_len, d_k)
-        sin = emb.sin() # (..., seq_len, d_k)
-
-        return cos, sin
-```
-
-计算部分代码
-
-```python
-def rotate_half(x):
-    x1 = x[..., : x.shape[-1] // 2]
-    x2 = x[..., x.shape[-1] // 2 :]
+def rotate_half(x: torch.Tensor) -> torch.Tensor:
+    half = x.shape[-1] // 2
+    x1, x2 = x[..., :half], x[..., half:]
     return torch.cat((-x2, x1), dim=-1)
 
 
-
-def apply_rotary_pos_emb(q, k, cos, sin, position_ids=None, unsqueeze_dim=1):
-    cos = cos.unsqueeze(unsqueeze_dim)
-    sin = sin.unsqueeze(unsqueeze_dim)
+def apply_rotary_pos_emb(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    cos: torch.Tensor,
+    sin: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    # cos, sin: (b, s, d_h) -> (b, 1, s, d_h) 以沿 head 维广播
+    cos = cos.unsqueeze(1)
+    sin = sin.unsqueeze(1)
     q_embed = (q * cos) + (rotate_half(q) * sin)
     k_embed = (k * cos) + (rotate_half(k) * sin)
     return q_embed, k_embed
-
 ```
+
+<Note title="延伸阅读：位置编码演进与长上下文外推" emoji="🔗" variant="info">
+
+- **位置编码全景**：关于绝对位置编码、RoPE 的长程衰减与复数推导、ALiBi、NoPE 以及混合方案 RNoPE-SWA，详见 [Position Encoding 专题综述](/blog/position-encoding/)。
+- **长上下文扩展**：现代模型常将 RoPE 的 `base`（`rope_theta`）从 10,000 提升至 1,000,000（如 Qwen3）并结合 YaRN / DCA 等方法扩展上下文窗口，详见 [Long Context 专题](/blog/long-context/)。
+
+</Note>

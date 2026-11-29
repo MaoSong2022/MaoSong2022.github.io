@@ -1,35 +1,38 @@
-## MLP
+import Note from "../../../components/Note.astro";
 
-现在大语言模型的 MLP 使用的激活函数一般都是 SwiGLU, 其定义为
+### FFN：SwiGLU 与向 MoE 的演进
 
-$$
-\mathrm{SwiGLU}(x) = x\odot \sigma(x)
-$$
+Attention 负责在不同 token 之间路由与聚合信息，而 **FFN（Feed-Forward Network / MLP）** 独立作用于每个 token 的 $d$ 维向量，负责非线性特征变换与大部分参数化知识的存储（在典型 Dense Transformer 中，FFN 占据约 $\frac{2}{3}$ 的非词表参数量与计算量）。
 
-其中 $\sigma(\cdot)$ 是 sigmoid 函数
-
-MLP 的定义为
+原始 Transformer 使用两层线性映射配 ReLU/GELU（$d_{ff} = 4d$）。现代 LLM 普遍改用带门控机制的 **SwiGLU** [@SwiGLU]：它先用 **SiLU（Swish）** 激活函数生成门控信号，再与另一条线性分支逐元素相乘后降维回 $d$：
 
 $$
-y = W_2(W_3x\odot \mathrm{SwiGLU}(W_1x))
+\mathrm{SiLU}(x) = x \odot \sigma(x), \qquad
+\mathrm{FFN}_{\mathrm{SwiGLU}}(x) = \Big(\mathrm{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}})\Big) W_{\text{down}}
 $$
 
-其中 $W_3,W_1\in\mathbb{R}^{d_{ff}\times d}$, $W_2\in\mathbb{R}^{d\times d_{ff}}$
+其中 $W_{\text{gate}}, W_{\text{up}} \in \mathbb{R}^{d \times d_{ff}}$，$W_{\text{down}} \in \mathbb{R}^{d_{ff} \times d}$。因为权重矩阵从 2 个增加到了 3 个，为了与传统 $4d$ FFN 保持近似一致的参数量与 FLOPs，中间层维度通常取：
 
-一般地，由于 FFN 只有两个权重矩阵，且 $d_{ff}=4d$, 在 SwiGLU 中，为了保证参数量一致，其隐藏层大小设置为 $d_{ff}'=\frac23d_{ff}=\frac83 d$.
+$$
+d_{ff} \approx \frac{2}{3} \times 4d = \frac{8}{3} d
+$$
 
-MLP 的代码如下所示
+工程上还会向上或向下对齐到 128/256 的倍数以适配 Tensor Core（例如 Qwen3-0.6B 中 $d=1024, d_{ff}=3072 = 3d$）。
 
 ```python
-def SwiGLU(x):
-    return x * torch.sigmoid(x)
+class SwiGLUMLP(nn.Module):
+    def __init__(self, hidden_size: int, intermediate_size: int):
+        super().__init__()
+        self.gate_proj = nn.Linear(hidden_size, intermediate_size, bias=False)
+        self.up_proj = nn.Linear(hidden_size, intermediate_size, bias=False)
+        self.down_proj = nn.Linear(intermediate_size, hidden_size, bias=False)
 
-class MLP(nn.Module):
-    def __init__(self, d, d_ff):
-        self.gate_proj = nn.Linear(d, d_ff, bias=False)
-        self.up_proj = nn.Linear(d, d_ff, bias=False)
-        self.down_proj = nn.Linear(d_ff, d, bias=False)
-
-    def forward(self, x):
-        return self.down_proj(SwiGLU(self.gate_proj(x)) * self.up_proj(x))
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))
 ```
+
+<Note title="延伸阅读：从 Dense FFN 到稀疏 MoE" emoji="🔗" variant="info">
+
+由于 FFN 是逐 token 独立计算的，它天然适合做**条件计算（Conditional Computation）**——将单个大 FFN 替换为 $E$ 个较小的专家（Experts），由路由器（Router）为每个 token 动态选择 top-$k$ 个专家激活。这样可以在**激活计算量基本不变**的前提下将模型总容量放大数倍至数十倍。关于细粒度专家、共享专家、负载均衡与分布式训练，详见 [MoE 架构详解](/blog/moe/)。
+
+</Note>

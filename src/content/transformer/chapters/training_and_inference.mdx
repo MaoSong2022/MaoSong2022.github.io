@@ -1,0 +1,69 @@
+import Note from "../../../components/Note.astro";
+
+## 训练与推理的统一视角：Mask、Prefill 与 KV Cache
+
+理解单个模块之后，最容易在整机层面产生困惑的问题是：**同一套 `CausalLM` 代码，在训练与推理时的数据流到底有什么不同？**
+
+答案在于因果注意力下，序列计算可以拆成三种运行模式：
+
+1. **训练（Teacher Forcing 并行前向）**：已知完整的长度为 $s$ 的训练样本 `input_ids`，凭借下三角 Causal Mask 阻断未来信息泄露，单次前向就能同时并行算出全部 $s - 1$ 个位置的下一 token 预测与交叉熵损失。这也是 Transformer 训练高度并行的根本原因。
+2. **推理预填充（Prefill）**：给定长度为 $s_p$ 的用户 Prompt，同样以完整序列并行前向，但同时把每一层算出的 $(K, V)$ 存入 **KV Cache**，并取末位 token 的 logits 采样出第 1 个生成 token。
+3. **推理自回归解码（Decode）**：之后每步只输入新生成的 **1 个 token**（`input_ids` 形状为 `(b, 1)`）。此时借助 `position_ids` 将 RoPE 偏移到当前真实位置 $t$，只需把新 token 的 $(k_t, v_t)$ 追加进 KV Cache，再用单个 query $q_t$ 与缓存中的全部 $K_{1:t}, V_{1:t}$ 计算注意力，避免重复计算历史前缀。
+
+| 运行阶段 | 输入 `input_ids` | `position_ids` | Causal Mask | 单步 Attention 复杂度 | 典型硬件瓶颈 |
+| --- | --- | --- | --- | --- | --- |
+| **Training** | `(b, s)` | `0 .. s-1` | 下三角 `(1, 1, s, s)` | $O(s^2 d)$ | 算力受限（Compute-bound） |
+| **Prefill** | `(b, s_p)` | `0 .. s_p-1` | 下三角 `(1, 1, s_p, s_p)` | $O(s_p^2 d)$ | 算力受限（Compute-bound） |
+| **Decode（第 $t$ 步）** | `(b, 1)` | `t` | 无需（仅 1 个 query，可见全部历史） | $O(t \cdot d)$ | 显存带宽受限（Memory-bound） |
+
+### 最小 KV Cache 与自回归生成实现
+
+配合前文的 `CausalLM`、`TransformerModel` 与 `GroupedQueryAttention`，只需补充一个轻量的 `KVCache` 与 `generate` 循环，就能把完整的训练/推理闭环跑通：
+
+```python
+class KVCache:
+    def __init__(self, num_layers: int):
+        self.keys: list[torch.Tensor | None] = [None] * num_layers
+        self.values: list[torch.Tensor | None] = [None] * num_layers
+
+    @property
+    def seq_len(self) -> int:
+        return 0 if self.keys[0] is None else self.keys[0].shape[2]
+
+    def update(
+        self, layer_idx: int, k: torch.Tensor, v: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        if self.keys[layer_idx] is None:
+            self.keys[layer_idx], self.values[layer_idx] = k, v
+        else:
+            self.keys[layer_idx] = torch.cat([self.keys[layer_idx], k], dim=2)
+            self.values[layer_idx] = torch.cat([self.values[layer_idx], v], dim=2)
+        return self.keys[layer_idx], self.values[layer_idx]
+
+
+@torch.no_grad()
+def generate(model: CausalLM, prompt_ids: torch.Tensor, max_new_tokens: int) -> torch.Tensor:
+    kv_cache = KVCache(model.config.num_hidden_layers)
+
+    # 1. Prefill：并行处理整段 prompt 并填充各层 KV Cache
+    logits, _ = model(prompt_ids, kv_cache=kv_cache)
+    next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)  # (b, 1)
+    generated = [prompt_ids, next_token]
+
+    # 2. Decode：每步仅送入 1 个新 token，复用历史 KV Cache
+    for _ in range(max_new_tokens - 1):
+        logits, _ = model(next_token, kv_cache=kv_cache)
+        next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
+        generated.append(next_token)
+
+    return torch.cat(generated, dim=1)
+```
+
+> 这里的 `torch.cat` 写法以教学清晰为主；生产级推理引擎通常会预分配固定显存或使用分页管理（PagedAttention）来消除动态拼接开销与显存碎片。
+
+<Note title="衔接下游：资源定量计算与推理系统" emoji="🚀" variant="info">
+
+- **算力与显存定量推导**：读完本文的代码骨架后，建议直接阅读 [LLM 资源计算指南](/blog/llm-resource-computation/)，以同一套 Qwen3 符号推导 Dense / MoE 的参数量、$6 P_{\mathrm{active}} D$ 训练 FLOPs、训练激活显存以及 KV Cache 占用公式。
+- **推理工程优化**：关于温度/Top-p 采样、Continuous Batching、PagedAttention、投机解码（Speculative Decoding）与多 token 预测（MTP），详见 [LLM 推理优化综述](/blog/inference/)。
+
+</Note>

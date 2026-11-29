@@ -53,7 +53,7 @@ const topic = (completion: Completion = "growing"): Editorial => ({ contentType:
 export const ARTICLE_EDITORIAL: Record<string, Editorial> = {
   math: learning(),
   tokenizer: { ...learning("complete"), featuredOrder: 3, summary: "从文本到 token：理解分词方法，以及词表与编码的基本取舍。" },
-  transformer: learning(),
+  transformer: { ...learning("complete"), summary: "以现代 Decoder-only 架构为蓝本，从残差流、核心模块最小基线、KV Cache 到宏观设计，串起全站 LLM 架构专题。" },
   rl4llm: { ...learning("complete"), featuredOrder: 1, summary: "从强化学习基础到大模型训练，串起价值估计、策略优化与关键推导。" },
   "llm-resource-computation": { ...learning("complete"), featuredOrder: 2, summary: "理解大模型参数量、计算量与显存开销，建立训练资源估算的基础。" },
   parallelism: learning(),

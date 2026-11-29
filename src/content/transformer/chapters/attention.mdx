@@ -1,96 +1,119 @@
-## Attention
+import Note from "../../../components/Note.astro";
 
-我们先不考虑 position embedding，直接看 attention，attention 定义为
+### Attention：Scaled Dot-Product 与 GQA
 
-$$
-\mathrm{Attention}(X) = \mathrm{softmax}\left(\frac{QK^T}{\sqrt{d}}\right)V\in\mathbb{R}^{m\times d}
-$$
-
-其中 $X\in\mathbb{R}^{m\times d}$,
+Attention 是 Transformer 唯一负责**跨 token 信息交互**的模块。给定输入序列表示 $X \in \mathbb{R}^{s \times d}$，通过线性投影得到 Query、Key、Value：
 
 $$
-Q = W_QX\in\mathbb{R}^{m\times d},\quad
-K =W_KX\in\mathbb{R}^{n\times d},\quad
-V = W_VX\in\mathbb{R}^{n\times d}
+Q = X W_Q, \quad K = X W_K, \quad V = X W_V
 $$
 
-在自回归模型里，我们还会加上 mask, 让每个 token 只能看见前面的 token 的信息
+单头（head 维度为 $d_h$）的 **Scaled Dot-Product Attention** 定义为：
 
 $$
-\mathrm{Attention}(X) = \mathrm{softmax}\left(\frac{QK^T}{\sqrt{d}}\odot M\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_h}} + M\right) V
 $$
 
-其中
+这里有两个关键设计：
+- **缩放因子 $\frac{1}{\sqrt{d_h}}$**：当 $q, k$ 各分量近似零均值、单位方差时，点积 $q^\top k$ 的方差随 $d_h$ 线性增长；除以 $\sqrt{d_h}$ 将 logits 方差拉回 $O(1)$，避免 Softmax 落入梯度趋零的饱和区。
+- **因果掩码（Causal Mask）$M$**：自回归语言建模中，位置 $i$ 只能看到不晚于自己的位置 $j \le i$（含历史缓存前缀），未来位置被加上 $-\infty$ 以使 Softmax 权重为 $0$：
 
 $$
-M = [M_{ij}] = \begin{cases}
-1, &\text{ if } i < j\\
-0, &\text{ otherwise}
+M_{ij} = \begin{cases}
+0, & i \ge j \\
+-\infty, & i < j
 \end{cases}
 $$
 
-self-attention 的代码如下：
+#### 从 MHA 到 GQA（现代默认基线）
+
+标准 **Multi-Head Attention（MHA）** 将通道拆分为 $h$ 个并行头各自计算注意力，再拼接经 $W_O$ 映射回残差流维度 $d$，使不同头可以并行关注语法、指代、位置等不同模式。但在自回归推理时，每个 KV head 都需要缓存历史所有 token 的 Key 与 Value，KV Cache 显存与带宽很快成为瓶颈。
+
+因此，现代 LLM（LLaMA 3 [@LLaMA3]、Qwen3 [@Qwen3]、Gemma 3 [@Gemma3] 等）普遍采用 **Grouped-Query Attention（GQA）** [@GQA] 作为默认基线：保留 $h$ 个 Query head，但只使用 $h_{kv}$ 个 KV head（$h$ 为 $h_{kv}$ 的整数倍），每 $g = h / h_{kv}$ 个 Query head 共享同一组 Key/Value。当 $h_{kv} = h$ 时退化为标准 MHA，当 $h_{kv} = 1$ 时退化为 MQA。
+
+此外，Qwen3 与 Gemma 3 在 RoPE 之前对每个头的 $Q, K$ 额外施加 **QK-Norm** [@QK-Norm]，以抑制深层注意力 logits 过大导致的训练尖峰（loss spike）。
 
 ```python
-def scaled_dot_product_attention(Q, K, V, mask) -> torch.Tensor:
-    d_k = Q.shape[-1] # d_k
-    scaled_factor = 1 / d_k**0.5
+def repeat_kv(x: torch.Tensor, num_groups: int) -> torch.Tensor:
+    """将 KV 从 (b, h_kv, s, d_h) 广播扩展为 (b, h, s, d_h)。"""
+    if num_groups == 1:
+        return x
+    b, h_kv, s, d_h = x.shape
+    return (
+        x[:, :, None, :, :]
+        .expand(b, h_kv, num_groups, s, d_h)
+        .reshape(b, h_kv * num_groups, s, d_h)
+    )
 
-    scores = torch.einsum("... s_q d_k, ... s_k d_k -> ... s_q s_k", Q, K)
-    scores *= scaled_factor
 
-    if mask is not None:
-        scores = scores.masked_fill(mask == 0, float("-inf"))
+def scaled_dot_product_attention(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    attention_mask: torch.Tensor | None = None,
+) -> torch.Tensor:
+    # q: (b, h, s_q, d_h), k/v: (b, h, s_k, d_h)
+    scale = q.shape[-1] ** -0.5
+    scores = torch.matmul(q, k.transpose(-2, -1)) * scale  # (b, h, s_q, s_k)
+    if attention_mask is not None:
+        scores = scores + attention_mask
+    # Softmax 在 fp32 下计算以保证数值稳定
+    attn_weights = F.softmax(scores.float(), dim=-1).to(q.dtype)
+    return torch.matmul(attn_weights, v)
 
-    scores = scores.softmax(dim=-1)
 
-    return torch.einsum("... s_q s_k, ... s_k d_v -> ... s_q d_v", scores, V)
+class GroupedQueryAttention(nn.Module):
+    def __init__(self, config: ModelConfig, layer_idx: int):
+        super().__init__()
+        self.layer_idx = layer_idx
+        self.num_heads = config.num_attention_heads
+        self.num_kv_heads = config.num_key_value_heads
+        self.num_groups = self.num_heads // self.num_kv_heads
+        self.head_dim = config.head_dim
+
+        self.q_proj = nn.Linear(config.hidden_size, self.num_heads * self.head_dim, bias=False)
+        self.k_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim, bias=False)
+        self.v_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim, bias=False)
+        self.o_proj = nn.Linear(self.num_heads * self.head_dim, config.hidden_size, bias=False)
+
+        self.q_norm = RMSNorm(self.head_dim, eps=config.rms_norm_eps) if config.use_qk_norm else None
+        self.k_norm = RMSNorm(self.head_dim, eps=config.rms_norm_eps) if config.use_qk_norm else None
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        attention_mask: torch.Tensor | None = None,
+        kv_cache: "KVCache | None" = None,
+    ) -> torch.Tensor:
+        b, s, _ = x.shape
+
+        q = self.q_proj(x).view(b, s, self.num_heads, self.head_dim).transpose(1, 2)
+        k = self.k_proj(x).view(b, s, self.num_kv_heads, self.head_dim).transpose(1, 2)
+        v = self.v_proj(x).view(b, s, self.num_kv_heads, self.head_dim).transpose(1, 2)
+
+        if self.q_norm is not None:
+            q = self.q_norm(q)
+            k = self.k_norm(k)
+
+        q, k = apply_rotary_pos_emb(q, k, cos, sin)
+
+        if kv_cache is not None:
+            k, v = kv_cache.update(self.layer_idx, k, v)
+
+        k_expanded = repeat_kv(k, self.num_groups)
+        v_expanded = repeat_kv(v, self.num_groups)
+
+        # 工程实现中通常替换为 F.scaled_dot_product_attention 以调用 FlashAttention
+        out = scaled_dot_product_attention(q, k_expanded, v_expanded, attention_mask)
+        out = out.transpose(1, 2).contiguous().view(b, s, self.num_heads * self.head_dim)
+        return self.o_proj(out)
 ```
 
-## Multi-Head Attention
+<Note title="延伸阅读：Attention 变体与硬件加速" emoji="🔗" variant="info">
 
-Multi-Head Attention 定义如下
+- **算法与架构演进**：[Attention 机制演进综述](/blog/attention/) 系统对比了 MHA / MQA / [GQA](/blog/attention/#grouped-query-attention-gqa) / MLA 的 KV Cache 压缩路线，以及滑动窗口（SWA）、原生稀疏注意力（NSA）、Attention Sink、线性注意力与混合注意力（Hybrid Attention）。
+- **显存 IO 与内核优化**：上面的教学代码会显式物化 $O(s^2)$ 的 `scores` 矩阵；实际训练与推理如何通过分块与 Online Softmax 避免读写 HBM，详见 [FlashAttention 系列详解](/blog/flash-attention/) [@FlashAttention]。
 
-$$
-\mathrm{MultiHeadAttention}(X) = [\mathrm{Attention}_1(X),\dots,\mathrm{Attention}_h(X)]W_o\in\mathbb{R}^{m\times d}
-$$
-
-其中 $W_o\in\mathbb{R}^{d\times d}$, 且每一个 Attention heads 的维度会从 $d\to d/h$.
-
-Multi-Head Attention 的主要作用为：
-
-1. 让不同的 head 关注不同的信息
-2. 并行计算，提高计算效率
-
-MHA 代码
-
-```python
-class MultiHeadAttention(nn.Module):
-    def __init__(self, d_model: int, num_heads: int) -> None:
-        self.q_proj = Linear(d_model, d_model)
-        self.k_proj = Linear(d_model, d_model)
-        self.v_proj = Linear(d_model, d_model)
-        self.output_proj = Linear(d_model, d_model,)
-
-    def forward(self, x, position_embeddings, mask):
-        Q = rearrange(self.q_proj(x), "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim",
-            num_heads=self.num_heads, head_dim=self.head_dim)
-        K = rearrange( self.k_proj(x), "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim",
-            num_heads=self.num_heads, head_dim=self.head_dim)
-
-        if mask is None:
-            mask = torch.ones(Q.shape[-2], K.shape[-2])
-            mask = torch.tril(mask)
-
-        if position_embeddings is not None:
-            sin, cos = position_embeddings
-            Q = apply_rotary_pos_emb(Q, sin, cos)
-            K = apply_rotary_pos_emb(K, sin, cos)
-
-        V = rearrange(self.v_proj(x), "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim",
-            num_heads=self.num_heads, head_dim=self.head_dim)
-
-        output = scaled_dot_product_attention(Q, K, V, mask=mask)
-        output = rearrange(output, "... num_heads seq_len head_dim -> ... seq_len (num_heads head_dim)")
-        return self.output_proj(output)
-```
+</Note>

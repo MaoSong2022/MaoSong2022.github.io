@@ -1,31 +1,44 @@
-## RMSNorm
+import Note from "../../../components/Note.astro";
 
-RMSNorm 的作用和 LayerNorm 是一样的，但是实现上更简单
+## 核心模块最小基线
+
+本节只保留现代 LLM 最通用的**最小基线实现**与核心设计直觉；各模块的前沿变体、长篇数学推导与系统优化，请按每节末尾的专题链接深入阅读。
+
+### Normalization：RMSNorm
+
+在深层 Transformer 中，每一层的激活值尺度若持续漂移，会引发注意力 logits 爆炸或梯度不稳定。原始 Transformer 使用 **LayerNorm**，对单个 token 的隐藏向量 $x \in \mathbb{R}^d$ 同时执行**去均值（re-centering）**和**方差缩放（re-scaling）**：
 
 $$
-\mathrm{LayerNorm}(x) = \frac{x-\mathbb{E}[x]}{\sqrt{\mathrm{var}[x]+\epsilon}}\odot \beta + \gamma
+\mathrm{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta, \qquad
+\mu = \frac{1}{d}\sum_{i=1}^{d} x_i, \quad
+\sigma^2 = \frac{1}{d}\sum_{i=1}^{d} (x_i - \mu)^2
 $$
 
-其中 $\beta,\gamma\in\mathbb{R}^d$ 是可学习的参数
+其中 $\gamma, \beta \in \mathbb{R}^d$ 为可学习的缩放与偏置参数。现代 LLM（LLaMA、Qwen、DeepSeek、Gemma 等）普遍采用更轻量的 **RMSNorm**，去掉去均值与偏置项，仅保留均方根（Root Mean Square）缩放：
 
 $$
-\mathrm{RMSNorm}(x) = \frac{x}{\sqrt{\|x\|_2^2+\epsilon}}\odot \gamma
+\mathrm{RMSNorm}(x) = \frac{x}{\sqrt{\frac{1}{d}\sum_{i=1}^{d} x_i^2 + \epsilon}} \odot \gamma
 $$
 
-其中 $\gamma\in\mathbb{R}^d$ 是可学习的参数
-
-RMSNorm 代码实现
+之所以成为主流，是因为经验与理论均表明归一化带来的收益主要来自**缩放不变性**而非平移不变性；省去均值统计后，RMSNorm 减少了一次归约（reduction）与参数读取，在显存带宽受限的逐元素算子上更快且效果几乎无损。
 
 ```python
 class RMSNorm(nn.Module):
-    def __init__(self, d, eps):
-        self.weight = nn.Parameter(torch.ones(d))
+    def __init__(self, dim: int, eps: float = 1e-6):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(dim))
         self.eps = eps
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         input_dtype = x.dtype
-        x = x.to(torch.float32)
-        variance = x.pow(2).mean(-1, keepdim=True)
-        x = x * torch.rsqrt(variance + self.eps)
-        return self.weight * x.to(input_dtype)
+        # 低精度（BF16/FP16）下先升精度求平方均值，防止方差下溢或精度损失
+        x_fp32 = x.to(torch.float32)
+        rms = torch.rsqrt(x_fp32.pow(2).mean(dim=-1, keepdim=True) + self.eps)
+        return (x_fp32 * rms).to(input_dtype) * self.weight
 ```
+
+<Note title="延伸方向：归一化位置与残差拓扑" emoji="🔗" variant="info">
+
+除了单个归一化算子本身，**归一化放在哪里**同样深刻影响训练稳定性与表达能力：从 Post-Norm 到 Pre-Norm、结合两者优点的 Sandwich-Norm / Peri-LN、面向超深网络的 DeepNorm，以及作用于注意力内部的 [QK-Norm](/blog/attention/#qk-norm) [@QK-Norm]；此外，Hyper-Connections 等工作也在探索扩展残差连接的通道宽度以突破恒等映射的表达上限。关于宏观拓扑权衡，见文末「宏观架构设计」一节。
+
+</Note>

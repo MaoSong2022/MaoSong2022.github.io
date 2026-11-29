@@ -1,11 +1,11 @@
 ---
-title: Hands on LLM(2) Transformer
-description: "基于 Qwen3 拆解 Decoder-only Transformer 架构与核心代码：覆盖 RMSNorm、SwiGLU MLP、Multi-Head Attention、RoPE 旋转位置编码及主流变体对比。"
+title: "transformer 架构总览：从设计到代码"
+description: "以现代 Qwen3 风格 Pre-Norm Decoder-only Transformer 为蓝本，自顶向下拆解残差流数据流、RMSNorm/GQA/RoPE/SwiGLU 最小基线代码、训练与推理 KV Cache 机制及宏观架构演进。"
 authors:
   - name: Mao Song
     url: https://maosong.website/
 published: 2025-06-29 11:40:39+0800
-modified: 2026-10-15 00:00:00+0800
+modified: 2026-11-29 09:25:00+0800
 tags:
   - "Transformer"
   - "Architecture"
@@ -13,6 +13,7 @@ tags:
 categories:
   - LLM
   - Tutorial
+tableOfContentsAutoCollapse: true
 showPdf: false
 ---
 
@@ -22,9 +23,10 @@ import CausalLM from "./chapters/causal_lm.mdx";
 import Transformer from "./chapters/transformer.mdx";
 import DecoderLayer from "./chapters/decoder_layer.mdx";
 import Normalization from "./chapters/normalization.mdx";
-import MLP from "./chapters/mlp.mdx";
 import Attention from "./chapters/attention.mdx";
 import PositionEncoding from "./chapters/position_encoding.mdx";
+import MLP from "./chapters/mlp.mdx";
+import TrainingAndInference from "./chapters/training_and_inference.mdx";
 import ModelVariants from "./chapters/model_variants.mdx";
 
 <Introduction />
@@ -33,7 +35,8 @@ import ModelVariants from "./chapters/model_variants.mdx";
 <Transformer />
 <DecoderLayer />
 <Normalization />
-<MLP />
 <Attention />
 <PositionEncoding />
+<MLP />
+<TrainingAndInference />
 <ModelVariants />

@@ -1,23 +1,48 @@
-## Introduction
+import Note from "../../../components/Note.astro";
 
-Transformer 将 attention 从循环网络中的辅助模块变为序列建模的核心，通过堆叠 self-attention 与前馈网络构建模型。本文围绕 Qwen3 风格的 decoder-only Transformer，自顶向下介绍各模块的职责和核心代码。
+<Note title="TL;DR" emoji="💡" variant="info">
 
-### Why Transformer
+本文作为大语言模型（LLM）架构的**总览与最小基线教程**，以现代 Qwen3 风格的 Pre-Norm Decoder-only Transformer 为统一蓝本，自顶向下打通架构设计与核心代码：
 
-早期循环网络按时间步依次更新隐藏状态；attention 可以帮助模型直接访问序列中的相关位置。Transformer 进一步采用以 attention 为主体的架构，主要有以下特点：
+- **残差流与端到端数据流**：将 Transformer 理解为一条贯穿 $L$ 层的**残差流（Residual Stream）**——Attention 负责跨 token 信息聚合，FFN 负责逐 token 特征变换，完整追踪从 `input_ids` 到 `logits` 的张量形状变化。
+- **最小可用基线 + 专题枢纽**：每个核心组件（RMSNorm、GQA、RoPE、SwiGLU）只保留现代标准基线与干净的 PyTorch 实现，前沿变体与深度推导全部路由至本站对应专题。
+- **整机视角**：补齐单模块专题不会涵盖的全局机制——**训练并行前向 vs 自回归推理（Prefill / Decode 与 KV Cache）**、结构范式收敛以及现代代表模型的宏观配置对比。
 
-1. **直接建立 token 之间的联系**：在可见范围内，self-attention 让一个位置直接聚合其他位置的信息，缩短远距离位置之间的信息传递路径。这有助于建模长距离依赖，但不意味着长上下文问题已经完全解决。
-2. **适合并行训练**：给定完整输入序列时，同一层中不同位置的表示可以并行计算。自回归生成仍需要逐 token 进行，因此训练时的并行性与生成过程需要区分。
-3. **统一的模块化结构**：Attention、FFN、normalization、残差连接和位置编码各有明确职责，便于逐层堆叠，也便于替换模块、调整模型规模。
+</Note>
 
-### 阅读路线
+## 引言与阅读导航
 
-本文先介绍整体架构，再沿着前向传播的数据流展开：
+### 为什么是 Transformer
 
-- **CausalLM**：用语言模型输出头将隐藏状态映射到词表 logits。
-- **Transformer 与 DecoderLayer**：组织 embedding、多层计算、normalization 和残差连接。
-- **RMSNorm、MLP 与 Attention**：理解每个基础模块的计算及代码。
-- **Position Encoding**：介绍位置编码，并对照两种 RoPE 实现。
-- **模型类型**：比较 encoder-only、decoder-only 和 encoder-decoder 的组织方式。
+在 Transformer [@vaswani2017attention] 之前，序列建模主要依赖 RNN/LSTM 按时间步串行递推隐藏状态：远距离信息需要经过 $O(s)$ 步传递，训练也难以沿序列维度并行。Transformer 将 Self-Attention 从循环网络的辅助组件提升为骨干核心，带来了三个结构性优势：
 
-代码以教学为目的保留核心结构，省略部分初始化、接口和工程细节。理解架构后，可以继续阅读 [LLM Resource Computation](/blog/llm-resource-computation/)，推导这些模块的参数量、FLOPs 以及训练和推理显存。
+1. **常数级跨位置信息路径**：在可见上下文内，任意两个 token 通过一次 Attention 即可直接交互，大幅缩短长距离依赖的梯度与信息路径。
+2. **训练期高度并行**：给定完整输入序列与因果掩码（Causal Mask），同一层中所有位置的表示可以同步通过大矩阵乘法计算，天然契合 GPU/TPU 的张量算力。
+3. **清晰的残差流与模块化结构**：现代 Transformer 可以抽象为一条维度恒为 $d$ 的**残差流（Residual Stream）**。每一层交替挂接两个职责正交的子模块——**Attention 负责“跨位置通信”（Token Mixing）**，**FFN 负责“逐位置计算与知识存储”（Channel Mixing）**——并通过残差连接向残差流读写信息。这种规整的积木结构使得各个部件可以独立演进与替换。
+
+### 本文定位与全站专题地图
+
+本站已经对 Transformer 的主要细分组件与下游系统建立了独立专题。为避免内容重复，本文定位为**全站 LLM 架构的总入口与端到端代码基线**：聚焦“零件如何组装成整机、张量如何在训练与推理时流动、宏观架构如何取舍”，而不展开各组件的细枝末节。
+
+| 方向 | 本文覆盖范围 | 深入阅读专题 |
+| --- | --- | --- |
+| **上游输入** | 从 `input_ids` 进入 Embedding 开始 | [Tokenizer 原理与实践](/blog/tokenizer/) |
+| **Attention** | Scaled Dot-Product、Causal Mask 与 GQA 基线 | [Attention 机制演进综述](/blog/attention/)（MQA/GQA/MLA/稀疏/线性/混合）<br/>[FlashAttention 系列详解](/blog/flash-attention/)（IO 感知与硬件优化） |
+| **Position Encoding** | 置换不变性动机与标准 RoPE 实现 | [Position Encoding 专题综述](/blog/position-encoding/)（绝对/RoPE/ALiBi/NoPE）<br/>[Long Context 专题](/blog/long-context/)（上下文外推与长窗口） |
+| **FFN / MoE** | SwiGLU 基线与参数容量直觉 | [MoE 架构详解](/blog/moe/)（路由机制、负载均衡与大规模训练） |
+| **Normalization** | RMSNorm 与 Pre-Norm 残差拓扑 | QK-Norm 见 [Attention 专题](/blog/attention/#qk-norm)；深层稳定与残差扩展见文末宏观设计 |
+| **下游成本与推理** | Prefill / Decode 与最小 KV Cache 代码 | [LLM 资源计算指南](/blog/llm-resource-computation/)（参数量、FLOPs、显存统一推导）<br/>[LLM 推理优化综述](/blog/inference/)（采样、Batching、投机解码） |
+
+### 统一记号
+
+为方便与下游 [LLM 资源计算指南](/blog/llm-resource-computation/) 无缝衔接，本文统一使用以下符号（以 Qwen3 风格 Decoder-only 架构为例）：
+
+| 变量 | 配置字段或含义 |
+| --- | --- |
+| $b$ / $s$ | Batch size / 序列长度（推理 Decode 单步时 $s=1$） |
+| $\vert V\vert$ | 词表大小（`vocab_size`） |
+| $L$ | Transformer Decoder 层数（`num_hidden_layers`） |
+| $d$ | 残差流隐藏维度（`hidden_size`） |
+| $d_{ff}$ | FFN 中间层维度（`intermediate_size`） |
+| $h$ / $h_{kv}$ | Query head 数（`num_attention_heads`）/ KV head 数（`num_key_value_heads`） |
+| $d_h$ | 单个注意力头的维度（`head_dim`，现代模型如 Qwen3 不再强制 $h \cdot d_h = d$） |
