@@ -1,0 +1,31 @@
+{
+    "title": "AliceAI Foundation 80B-A3B",
+    "total": 1.0,
+    "type": "percentage",
+    "domains": [
+        {
+            "name": "Educational and Science",
+            "percentage": 26.3
+        },
+        {
+            "name": "Special Tables",
+            "percentage": 27.6
+        },
+        {
+            "name": "Code",
+            "percentage": 16.3
+        },
+        {
+            "name": "Math",
+            "percentage": 12.6
+        },
+        {
+            "name": "General Facts",
+            "percentage": 10.0
+        },
+        {
+            "name": "Web",
+            "percentage": 7.1
+        }
+    ]
+}
