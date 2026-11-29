@@ -1,6 +1,6 @@
 ---
 title: "Long Context：问题、解决方法、主流方案与现状"
-description: "大模型长上下文（Long Context）全景综述：剖析外推瓶颈、RoPE 基频调整、YaRN、StreamingLLM 与长文本数据工程。"
+description: "大模型长上下文（Long Context）全景综述：剖析外推瓶颈、RoPE 基频调整、YaRN、DCA、StreamingLLM 与长文本数据工程。"
 authors:
   -
     name: "Mao Song"
@@ -20,6 +20,7 @@ showPdf: false
 
 import Yarn from './chapters/Yarn.mdx';
 import BaseFrequency from './chapters/base_frequency.mdx';
+import DCA from './chapters/DCA.mdx';
 import Streamingllm from './chapters/streamingllm.mdx';
 
 import Problems from './chapters/problems.mdx';
@@ -42,10 +43,11 @@ import Status from './chapters/status.mdx';
 
 ## 主流方案
 
-下面沿两条路线展开：YaRN 与增大 RoPE base 关注更长距离上的位置表示，StreamingLLM 关注有限缓存下的持续推理。三者的目标与评价指标不同，不能仅按宣称的 token 数量排序。
+下面沿几条路线展开：YaRN 与增大 RoPE base 关注更长距离上的位置表示，DCA 通过分块重映射相对位置实现免训练外推，StreamingLLM 关注有限缓存下的持续推理。几类方案的目标与评价指标不同，不能仅按宣称的 token 数量排序。
 
 <Yarn />
 <BaseFrequency />
+<DCA />
 <Streamingllm />
 
 ## 现状

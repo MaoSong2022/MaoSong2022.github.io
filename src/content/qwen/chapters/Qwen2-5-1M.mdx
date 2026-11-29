@@ -64,7 +64,7 @@ RL 训练时，与 Qwen2.5 不一样的是，作者进使用了 offline RL，也
 
 #### Length Extrapolation
 
-与 Qwen2.5 一样，Qwen2.5-1M 也是用了 [Dual Chunk Attention](/blog/attention/#dual-chunk-attention-dca) 和 [YARN](/blog/long-context/#yarn) 来在推理阶段扩展模型的上下文长度，作者做了如下实验，来对比 Qwen2.5, Qwen2.5-1M 加上 DCA 之后的影响
+与 Qwen2.5 一样，Qwen2.5-1M 也是用了 [Dual Chunk Attention](/blog/long-context/#dual-chunk-attention-dca) 和 [YARN](/blog/long-context/#yarn) 来在推理阶段扩展模型的上下文长度，作者做了如下实验，来对比 Qwen2.5, Qwen2.5-1M 加上 DCA 之后的影响
 
 <Image src={qwen2_5_1m_dca} alt="Qwen2.5 performance of DCA" />
 
