@@ -1,0 +1,60 @@
+import Note from "../../../components/Note.astro";
+
+<Note title="TL;DR" emoji="💡" variant="info">
+
+Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，核心要点如下：
+
+- **核心思想**：一方面，attention 计算与 token ID sequence length 呈平方复杂度关系，另一方面，词表太大容易产生长尾分布问题。因此我们需要在这两者之间进行权衡，而 sub-word tokenizer 则是基于这个原则出发来设计和优化的
+- **主流算法**：**BPE** 自底向上按 frequency 来 merge 高频 pair（GPT 系列），**WordPiece** 按互信息得分合并 (BERT), **Unigram** 自顶向下基于 EM 与动态规划剪枝词表 (T5 / SentencePiece).
+- **工程实践**：通过 `pair_to_word` 索引与增量更新 `pair_freq` 可大幅加速 BPE 训练；工程落地优先考虑 **HuggingFace Tokenizers**（Rust 加速、生态完善）、**SentencePiece**（多语言友好）或 **tiktoken**（GPT 计数与推理）。
+
+</Note>
+
+## Introduction
+
+### What is Tokenization
+
+在自然语言处理中，tokenizer 的作用是**将一个文本序列通过一个字典转化为一个 token ID 的序列**。
+回顾图片分类 (image classification) 任务，我们将类别 (cat, dog, string 类型) 映射为一个类别对应的 ID ( int 类型), 然后让模型预测的是这个类别对应的 ID，而不是类别本身。
+tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 的字典，下表展示了两个例子：
+
+|          Text           |                Token IDs                |
+| :---------------------: | :-------------------------------------: |
+|      "I love NLP."      | [101, 146, 1567, 21239, 2101, 119, 102] |
+| "Deep learning is fun." | [101, 5660, 4083, 1110, 5018, 119, 102] |
+
+### Why Tokenization
+
+Tokenization 将非结构化输入（文本序列）转化为结构化输入 (token ID 序列)，其重要性体现在：
+
+1. Representation, 通过合适的 tokenization, 我们可以表示任意文本序列，避免 OOV (out of vocabulary)
+2. Efficiency, token ID 序列长度直接影响 attention 的 computation cost
+3. Performance, 良好的 tokenization 可以帮助模型更好利用上下文与生成新的内容
+
+### How Tokenization Works
+
+一般来说，一个 tokenizer 处理文本序列的过程有两步：
+
+1. pre-tokenize, 也就是预处理，我们需要将文本序列分割成合适大小的 chunks (words, sub-words 或者 bytes)
+2. tokenize, 构建 chunks (words) 到 token ID 的映射
+
+我们可以使用不同的方法来构建 tokenizer, 构建好 tokenizer 之后，我们还要保证 tokenizer 提供两个接口：
+
+1. encoding, 给定文本序列，将其映射到字典中去得到对应的 token ID 序列
+2. decoding, 给定 token ID 序列，将其解码成原始的文本序列
+
+### Metric
+
+为了评估和对比不同 tokenizer, 我们先介绍几个指标：
+
+第一个指标为压缩率 (compression ratio), TODO
+
+第二个指标为利用率，TODO
+
+第三个指标为 decoding 速度，第四个指标为 encoding 速度
+
+第五个指标为 OOV.
+
+接下来，我们将首先简单介绍一下 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
+然后，我们介绍现代大语言模型中使用最多的 BPE tokenizer 以及一些其他的 sub-word tokenizer.
+最后，我们总结一下当前关于 tokenizer 的一些实践。

@@ -1,0 +1,397 @@
+import Algorithm from "../../../components/Algorithm.astro";
+import Accordion from "../../../components/Accordion.astro";
+
+## Sub-word Tokenizer: Byte Pair Encoding
+
+### 基本原理与实现
+
+实际生活中，对于出现频率比较高的词，我们会有一个简写的方式，也就是我们使用一个新的单词来表示这个词。
+比如在英语中，我们会使用 `plz` 来代替 `please` 以及使用 `how r u` 来代替 `how are you`.
+BPE [@BPE], 即 byte pair encoding 的原理类似，**对于出现频率比较高的 byte pair, 我们会使用一个新的 byte 来表示**, 这样就压缩了 sequence 的长度，并且语义信息也得到了保留。
+
+BPE 算法包括以下几个步骤:
+
+1. 对文本序列进行 pre-tokenize, 将文本序列分割成不同的单词
+2. 统计每个单词的频率，每个单词由 byte tuple 来表示
+3. 当 `len(vocab)<vocab_size` 时，重复以下步骤:
+   1. 对所有单词，统计其 adjacent byte pair 的频率
+   2. 对于出现频率最高的 pair, 使用一个新的 byte 来表示
+   3. 将新的 byte 和其对应的 `token_id` 加入到 `vocab` 中，并更新单词的分割表示
+
+算法流程如下 [@BPE]：
+
+<Algorithm id="alg_naive_bpe" title="Naive BPE Algorithm">
+
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$, $w=(s_{1},\dots,s_{m})$ 使用 byte tuple 来表示， $f$ 为$w$ 对应的 frequency, 词表大小 $V$.
+- **Output**: Ordered merge pair $\mathcal{M}$, 词表 $\mathcal{V}$.
+
+1. $\mathcal{V}\gets []$, 将基本符号如 ASCII 表加入到 $\mathcal{V}$, $\mathcal{M} \gets []$.
+2. **While** $|\mathcal{V}| < V$:
+   1. 统计 $D$ 中所有 adjacent byte pair 的频率:
+      - 初始化 adjacent byte pair dictionary: $\mathrm{pairs}[a, b] \gets 0$, $\forall(a,b)$.
+      - **For** each $(w, f) \in D$, where $w = (s_1, s_2, \dots, s_m)$:
+        - **For** $i = 1, \dots, m - 1$:
+          - $\mathrm{pairs}[s_i, s_{i+1}] \gets \mathrm{pairs}[s_i, s_{i+1}] + f$
+   2. 选择频率最高的 adjacent byte pair:
+      $$
+      (a^*, b^*) = \arg\max_{(a, b)} \mathrm{pairs}[a, b]
+      $$
+   3. 对 $w \in D$, 更新 byte tuple 表示：将 byte tuple 中所有 $(a^*, b^*)$ 替换为一个新的 byte, 记作 $c^* = a^* b^*$.
+   4. 更新 $\mathcal{V}.\mathrm{append}(c^*)$, $\mathcal{M}.\mathrm{append}((a^*, b^*) \to c^*)$.
+3. **Return** $\mathcal{M}, \mathcal{V}$.
+
+</Algorithm>
+
+实现代码如下，完整代码见 [Github naive BPE](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/naive_bpe.py)
+
+<Accordion title="Naive BPE Algorithm Implementation">
+
+```python
+def compute_pair_counts_naive(word_bytes_freqs: Counter[tuple[int]]) -> Counter[tuple[int, int]]:
+    counts = Counter()
+    for word_bytes, freq in word_bytes_freqs.items():
+        for pair in zip(word_bytes, word_bytes[1:]):
+            counts[pair] += freq
+    return counts
+
+def merge_pair_naive(
+    max_pair: tuple[int, int],
+    new_token_id: int,
+    word_bytes_freqs: Counter[tuple[int]],
+) -> Counter[tuple[int]]:
+    for word in list(word_bytes_freqs):
+        if max_pair not in zip(word, word[1:]):
+            continue
+
+        # insert new word
+        old_freq = word_bytes_freqs[word]
+        i = 0
+        new_token_ids = []
+        while i < len(word):
+            if i < len(word) - 1 and (word[i], word[i + 1]) == max_pair:
+                new_token_ids.append(new_token_id)
+                i += 2
+            else:
+                new_token_ids.append(word[i])
+                i += 1
+        new_word = tuple(new_token_ids)
+        word_bytes_freqs[new_word] = old_freq
+        # remove old word
+        del word_bytes_freqs[word]
+
+    return word_bytes_freqs
+
+def train_bpe_naive(
+    words_freq: Counter[bytes], vocab_size: int, special_tokens: list[str]=[]) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
+    # initialize vocab and merge
+    vocab = {i: bytes([i]) for i in range(256)}
+    for token in special_tokens:
+        vocab[len(vocab)] = token.encode("utf-8")
+
+    merges = []
+
+    # get word frequencies in bytes form
+    word_bytes_freqs = Counter({tuple(bytes([b]) for b in chunk): count for chunk, count in words_freq.items()})
+
+    vocab_index = len(vocab)
+    while vocab_index < vocab_size:
+        counts = compute_pair_counts_naive(word_bytes_freqs)  # dict[tuple[int, int], int]
+
+        max_pair = max(counts, key=lambda pair: (counts[pair], vocab[pair[0]], vocab[pair[1]]))
+
+        # add to vocab
+        vocab[vocab_index] = vocab[max_pair[0]] + vocab[max_pair[1]]
+        merges.append((vocab[max_pair[0]], vocab[max_pair[1]]))
+
+        # update word_bytes
+        word_bytes_freqs = merge_pair_naive(max_pair, vocab_index, word_bytes_freqs)
+
+        # update vocab index
+        vocab_index += 1
+
+    return vocab, merges
+```
+
+</Accordion>
+
+### 高效实现
+
+BPE 的原理很简单：挑选出现频率最高的 adjacent byte pair, 然后将其替换为一个新的 byte pair. 我们也实现了其 naive 版本，但是 naive 版本的问题是效率太低，这一节我们将要优化 BPE 算法的效率。
+
+首先，我们不需要遍历所有的 word, 只有含有 `max_pair` 的 word 我们才需要处理（更新 word 的 byte tuple 表示）。因此，第一个改进点就是使用 `pair_to_word` 来记录每个 pair 的 word 来源，比如：
+
+```python
+pair_to_word = {
+    (b' ', b't'): [b' the', b' it'],
+    (b't', b'h'): [b'the']
+}
+```
+
+这样，我们在 merge 的时候，直接使用 `pair_to_word[max_pair]` 来获取需要被更新的 word 就可以了，而不需要完整遍历所有 word.
+
+其次，注意到每次 merge 之后，我们都需要重新计算一次 `pair_freq`, 实际上，只有被 merge 的 word, 即 `pair_to_word[max_pair]` 才需要被重新计数，其他 word 的计数是不变的。
+因此，第二个改进点就是在 merge 的过程中就更新 `pair_freq`, 而不是重新计算。
+为了达到这个目标，我们只需要两个操作。
+我们用 `(b'x', b'a', b'b', b'y')` 和 `max_pair=(b'a', b'b')` 来说明，merge 之前，这个 word 贡献的 `pair_freq` 为：
+
+```python
+{
+    (b'x', b'a'): 1,
+    (b'a', b'b'): 1,
+    (b'b', b'y'): 1,
+}
+```
+
+merge 之后，word 变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的新的 token 为`b'z'`), 这时候的计数为:
+
+```python
+{
+    (b'x', b'a'): 0,
+    (b'a', b'b'): 0,
+    (b'b', b'y'): 0,
+    (b'x', b'z'): 1,
+    (b'z', b'y'): 1,
+}
+```
+
+也就是说，merge 之后，这个 word 的三个 byte pair 的计数减少了 1, 分别是
+
+1. `(token_seq[i-1], merge_pair[0])`
+2. `merge_pair`
+3. `(merge_pair[1], token_seq[i+2])`
+
+两个 byte pair 的个数增加了 1, 分别是
+
+1. `(token_seq[i-1], new_token)`
+2. `(new_token, token_seq[i+2])`
+
+这里 `merge_pair=(token_seq[i], token_seq[i+1])`.
+
+基于这个结论，我们就可以优化 BPE 算法了，算法流程如下：
+
+<Algorithm id="alg_efficient_bpe" title="Efficient BPE Algorithm">
+
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$, $w=(s_{1},\dots,s_{m})$ 使用 byte tuple 来表示，$f$ 为 $w$ 对应的 frequency，词表大小 $V$.
+- **Output**: Ordered merge pair $\mathcal{M}$, 词表 $\mathcal{V}$.
+
+1. $\mathcal{V}\gets []$, 将基本符号如 ASCII 表加入到 $\mathcal{V}$, $\mathcal{M} \gets []$
+2. 统计 $D$ 中 adjacent byte pair 频率并记录索引：
+   - 初始化 $\mathrm{pair\_freq}[a, b] \gets 0$，$\mathrm{pair\_to\_word}[a, b] \gets \emptyset$
+   - **For** each $(w, f) \in D$, 其中 $w = (s_1, \dots, s_m)$:
+     - **For** $i = 1, \dots, m - 1$:
+       - $\mathrm{pair\_freq}[s_i, s_{i+1}] \gets \mathrm{pair\_freq}[s_i, s_{i+1}] + f$
+       - $\mathrm{pair\_to\_word}[s_i, s_{i+1}] \gets \mathrm{pair\_to\_word}[s_i, s_{i+1}] \cup \{w\}$
+3. **While** $|\mathcal{V}| < V$:
+   1. 选择频率最高的 adjacent byte pair:
+      $$
+      (a^*, b^*) = \arg\max_{(a, b)} \mathrm{pair\_freq}[a, b]
+      $$
+   2. 创建新 token $c^* = a^* b^*$，更新：$\mathcal{V}.\mathrm{append}(c^*)$, $\mathcal{M}.\mathrm{append}((a^*, b^*) \to c^*)$
+   3. 对包含 $(a^*, b^*)$ 的单词进行局部更新：
+      - **For** each $w \in \mathrm{pair\_to\_word}[a^*, b^*]$ (with frequency $f = D[w]$):
+        - 记当前序列 $\mathrm{seq} = \mathrm{splits}[w]$，自左向右查找每个 $(s_i, s_{i+1}) = (a^*, b^*)$ 并替换为 $c^*$，同时按词频 $f$ 增量更新 $\mathrm{pair\_freq}$ 与 $\mathrm{pair\_to\_word}$：
+          - 减少旧 pair 计数（各减 $f$）：$(s_{i-1}, a^*)$, $(a^*, b^*)$, $(b^*, s_{i+2})$;
+          - 增加新 pair 计数（各加 $f$）并将 $w$ 加入对应 $\mathrm{pair\_to\_word}$: $(s_{i-1}, c^*)$, $(c^*, s_{i+2})$;
+        - 将合并后的新序列更新回 $w$.
+   4. 从 $\mathrm{pair\_freq}$ 与 $\mathrm{pair\_to\_word}$ 中移除 $(a^*, b^*)$.
+4. **Return** $\mathcal{M}, \mathcal{V}$.
+
+</Algorithm>
+
+相比于 [Naive BPE algorithm](#alg_naive_bpe), efficient BPE algorithm:
+
+1. word 频率只计算一次
+2. merge byte pair 之后，只更新包含 byte pair 的 words
+
+给予这两点改进，efficient BPE 效率得到了巨大提升。
+
+Efficient BPE algorithm 算法核心代码如下所示，完整实现见 [Github](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/efficient_bpe.py)
+
+<Accordion title="Efficient BPE Algorithm Implementation">
+
+```python
+def compute_pair_counts_efficient(
+    word_bytes_freqs: Counter[tuple[int]],
+) -> tuple[Counter[tuple[int, int]], defaultdict[tuple[int, int], set[tuple[int]]]]:
+    counts = Counter()
+    pair_to_words = defaultdict(set)
+    for word_bytes, freq in word_bytes_freqs.items():
+        for pair in zip(word_bytes, word_bytes[1:]):
+            counts[pair] += freq
+            pair_to_words[pair].add(word_bytes)
+    return counts, pair_to_words
+
+def merge_pair_efficient(
+    max_pair: tuple[int, int],
+    new_token_id: int,
+    counts: Counter[tuple[int, int]],
+    pair_to_words: defaultdict[tuple[int, int], set[tuple[int]]],
+    word_bytes_freqs: Counter[tuple[int]],
+) -> Counter[tuple[int, int]]:
+    old_words = list(pair_to_words[max_pair])
+    for word in old_words:
+        # remove old words
+        old_freq = word_bytes_freqs[word]
+        del word_bytes_freqs[word]
+        for pair in zip(word, word[1:]):
+            pair_to_words[pair].discard(word)
+            counts[pair] -= old_freq
+            if counts[pair] <= 0:
+                del counts[pair]
+                if not pair_to_words[pair]:
+                    del pair_to_words[pair]
+
+        # create new word
+        i = 0
+        new_token_ids = []
+        while i < len(word):
+            if i < len(word) - 1 and (word[i], word[i + 1]) == max_pair:
+                new_token_ids.append(new_token_id)
+                i += 2
+            else:
+                new_token_ids.append(word[i])
+                i += 1
+        new_word = tuple(new_token_ids)
+
+        # update related information
+        word_bytes_freqs[new_word] = old_freq
+        for pair in zip(new_token_ids, new_token_ids[1:]):
+            counts[pair] += old_freq
+            pair_to_words[pair].add(new_word)
+
+    return counts
+
+def train_bpe_efficient(
+    words_freq: Counter[bytes], vocab_size: int, special_tokens: list[str]=[]) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
+    # initialize vocab and merge
+    vocab = {i: bytes([i]) for i in range(256)}
+
+    for token in special_tokens:
+        vocab[len(vocab)] = token.encode("utf-8")
+
+    merges = []
+
+    # get word frequencies in bytes form
+    word_bytes_freqs = Counter({tuple(bytes([b]) for b in chunk): count for chunk, count in words_freq.items()})
+    counts, pair_to_words = compute_pair_counts_efficient(word_bytes_freqs)
+    vocab_index = len(vocab)
+    while vocab_index < vocab_size:
+        max_pair = max(counts, key=lambda pair: (counts[pair], vocab[pair[0]], vocab[pair[1]]))
+
+        # add to vocab
+        vocab[vocab_index] = vocab[max_pair[0]] + vocab[max_pair[1]]
+        merges.append((vocab[max_pair[0]], vocab[max_pair[1]]))
+
+        # update word_bytes
+        counts = merge_pair_efficient(max_pair, vocab_index, counts, pair_to_words, word_bytes_freqs)
+
+        # update vocab index
+        vocab_index += 1
+
+    return vocab, merges
+```
+
+</Accordion>
+
+Naive BPE 和 Efficient BPE 的对比如下 TODO
+
+### Encoding and Decoding
+
+当训练好 BPE tokenizer 之后，我们就可以给予算法输出的 merge pair $\mathcal{M}$ 和词表 $\mathcal{V}$ 将新的文本序列转换为 token ID sequence 了。
+
+对新的文本序列进行 encode 和 decode 的流程如下：
+
+1. encode 时，我们仍然通过 pre-tokenize 转换为 word frequency dictionary, 然后基于 merge pair $\mathcal{M}$ 来进行合并，直到不能合并为止，最后我们基于词表 $\mathcal{V}$ 输出最终的 token ID sequence.
+2. decode 时，我们直接使用词表 $\mathcal{V}$ 来将 token ID 映射回原本的 byte 即可。
+
+代码实现如下
+
+<Accordion title="BPE tokenizer">
+
+```python
+class BPETokenizer:
+    def __init__(
+        self,
+        vocab: dict[int, bytes],
+        merges: list[tuple[bytes, bytes]],
+        special_tokens: list[str] | None = None,
+    ) -> None:
+        self.vocab = vocab
+        self.inverse_vocab = {v: k for k, v in self.vocab.items()}  # dict[bytes, int]
+        self.merges = merges
+        self.merge_rank = {merge: i for i, merge in enumerate(merges)}  # dict[tuple[bytes, bytes], int]
+
+        self.special_tokens = special_tokens if special_tokens else []
+        self.special_tokens.sort(key=lambda x: len(x), reverse=True)  # sort from longest to shortest
+
+    def pre_tokenize(self, text: str) -> list[bytes]:
+        GPT2_PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+        if self.special_tokens:
+            pattern = f"({'|'.join(re.escape(tok) for tok in self.special_tokens)})"
+            chunks = re.split(pattern, text)
+            words = []
+            for chunk in chunks:
+                if not chunk:
+                    continue
+                if chunk in self.special_tokens:
+                    words.append(chunk)
+                else:  # normal text
+                    words.extend([match.group(0).encode("utf-8") for match in re.finditer(GPT2_PAT, chunk)])
+        else:  # normal text
+            words = [match.group(0).encode("utf-8") for match in re.finditer(GPT2_PAT, text)]
+
+        return words
+
+    def encode(self, text: str) -> list[int]:
+        words = self.pre_tokenize(text)
+        all_token_ids = []
+
+        for word in words:
+            if isinstance(word, str) and word in self.special_tokens:
+                all_token_ids.append(self.inverse_vocab[word.encode("utf-8")])
+                continue
+
+            token_ids = [self.inverse_vocab[bytes([b])] for b in word]
+            while len(token_ids) >= 2:
+                pairs = list(zip(token_ids, token_ids[1:]))
+
+                # find the merge pair
+                min_rank = float("inf")
+                min_pair = None
+                for pair in pairs:
+                    # 转换为 bytes pair, 匹配 merge_rank 的 key
+                    pair_bytes = (self.vocab[pair[0]], self.vocab[pair[1]])
+                    rank = self.merge_rank.get(pair_bytes, float("inf"))
+                    if rank < min_rank:
+                        min_rank = rank
+                        min_pair = pair
+                if min_pair is None or min_rank == float("inf"):
+                    break
+
+                new_token_id = self.inverse_vocab[self.vocab[min_pair[0]] + self.vocab[min_pair[1]]]
+
+                # merge pair
+                i = 0
+                new_token_ids = []
+                while i < len(token_ids):
+                    if i < len(token_ids) - 1 and (token_ids[i], token_ids[i + 1]) == min_pair:
+                        new_token_ids.append(new_token_id)
+                        i += 2
+                    else:
+                        new_token_ids.append(token_ids[i])
+                        i += 1
+
+                # update word
+                token_ids = new_token_ids
+
+            all_token_ids.extend(token_ids)
+
+        return all_token_ids
+
+    def decode(self, ids: list[int]) -> str:
+        return b"".join([self.vocab[token_id] for token_id in ids]).decode("utf-8", errors="replace")
+```
+
+</Accordion>
+
+注意在 encoding 阶段，与训练阶段不同的地方在于， pre-tokenize 的输出不同。训练阶段，我们输出的是 word frequency, 无需考虑文本的顺序。但是 encoding 阶段，我们则需要保持原本文本序列的顺序，因此输出的是一个有序列表 `list`.

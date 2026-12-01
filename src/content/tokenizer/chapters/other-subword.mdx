@@ -1,0 +1,686 @@
+import Algorithm from "../../../components/Algorithm.astro";
+import Accordion from "../../../components/Accordion.astro";
+
+## Other Sub-word Tokenizers
+
+### WordPiece
+
+WordPiece [@WordPiece] 是 Google 在预训练 BERT [@BERT] 时采用的 tokenizer, WordPiece 的基本思想和 BPE 差不多，都是从一个较小的 vocab 开始。
+
+WordPiece 的不同之处有三点。首先，WordPiece 会在单词切分的过程中加入 `##` 来标记 subword continuation, 比如 `'word'` 会被拆分为：
+
+```python
+['w', '##o', '##r', '##d']
+```
+
+其次，对于 `max_pair`, 与 BPE 使用频率作为 score 来决定不同，WordPiece 使用了 [MLE](https://maosong.website/blog/math/#mle) 思想, 即 **选择的 `max_pair` 应使得当 merge 之后，训练集的概率最大**，对应的 score 的计算方式如下：
+
+$$
+\mathrm{score}((a, b)) = \frac{\#(a, b)}{\#a \times \#b}
+$$
+
+其中 $\#(a, b)$, $\#a$, $\#b$ 分别代表 pair $(a, b)$, 元素 $a$ 和元素 $b$ 的频率。
+
+通过这个方式，我们会给予包含元素 ($a$ 和 $b$)出现频率较低但是 merge 之后出现频率较高的 pair 更高的优先级。
+计算完之后，我们选取 score 最高的 pair, 然后将其用一个新的 token 表示，然后和 BPE 算法一样，继续这一过程直到我们的 vocabulary 达到指定大小。
+
+最后，在 tokenize 的时候，WordPiece 使用 longest-match-first 策略，即会找出现在 vocab 中的最长的 sub-word, 比如 `'hugs'`, 假设有 `['hu', '##gs']` 和 `['hug', '##s']` 两种拆分方式，按照这个策略，由于从左向右在词典中的最长 sub-word 是`'hug'`, 所以 `'hugs'` 会被拆分为 `['hug', '##s']`.
+如果我们在词表中找不到对应的 sub-word, 这个时候我们就会使用 `'[UNK]'` 来表示。
+
+算法流程如下 [@WordPiece]：
+
+<Algorithm id="alg_wordpiece" title="WordPiece Algorithm">
+
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$，每个单词按字符切分并对非首字符加前缀 `##` 表示为 $w = (s_1, \text{\#\#}s_2, \dots, \text{\#\#}s_m)$，$f$ 为 $w$ 对应的 frequency，目标词表大小 $V$.
+- **Output**: 词表 $\mathcal{V}$.
+
+1. 初始化词表 $\mathcal{V}$ 为语料中所有初始符号（含基础字符、带 `##` 前缀的字符及 `[UNK]` 等特殊 token）.
+2. **While** $|\mathcal{V}| < V$:
+   1. 统计 $D$ 中每个单符号频率 $\mathrm{freq}[\cdot]$ 与 adjacent pair 频率 $\mathrm{pairs}[\cdot, \cdot]$：
+      - 初始化 $\mathrm{freq}[s] \gets 0$，$\mathrm{pairs}[a, b] \gets 0$.
+      - **For** each $(w, f) \in D$, where $w = (s_1, s_2, \dots, s_m)$:
+        - **For** $i = 1, \dots, m$: $\mathrm{freq}[s_i] \gets \mathrm{freq}[s_i] + f$
+        - **For** $i = 1, \dots, m - 1$: $\mathrm{pairs}[s_i, s_{i+1}] \gets \mathrm{pairs}[s_i, s_{i+1}] + f$
+   2. 选择得分最高的 adjacent pair:
+      $$
+      (a^*, b^*) = \arg\max_{(a, b)} \frac{\mathrm{pairs}[a, b]}{\mathrm{freq}[a] \times \mathrm{freq}[b]}
+      $$
+   3. 合并 $a^*$ 与 $b^*$ 得到新符号 $c^*$（去掉 $b^*$ 的 `##` 前缀后拼接），并更新 $\mathcal{V}.\mathrm{append}(c^*)$.
+   4. 对 $w \in D$，将序列中所有相邻的 $(a^*, b^*)$ 替换为 $c^*$.
+3. **Return** $\mathcal{V}$.
+
+</Algorithm>
+
+具体实现如下所示，WordPiece 主要在 pre-tokenize, `max_pair` 计算的方式上与 BPE 不同，其他逻辑基本一致，我们这里参照 efficient BPE 给出 efficient WordPiece 实现。
+
+<Accordion title="WordPiece Algorithm Implementation">
+
+```python
+def pre_tokenize_wordpiece(text: str) -> Counter[str]:
+    # 原生 WordPiece 预分词：按空白切分并分离标点（丢弃空格，由 ## 保留词边界）
+    words = re.findall(r"\w+|[^\w\s]", text)
+    return Counter(words)
+
+
+def compute_wordpiece_counts_efficient(
+    word_token_freqs: Counter[tuple[int, ...]],
+) -> tuple[
+    Counter[int],
+    Counter[tuple[int, int]],
+    defaultdict[tuple[int, int], set[tuple[int, ...]]],
+]:
+    element_counts, pair_counts = Counter(), Counter()
+    pair_to_words = defaultdict(set)
+    for word_tokens, freq in word_token_freqs.items():
+        for token in word_tokens:
+            element_counts[token] += freq
+        for pair in zip(word_tokens, word_tokens[1:]):
+            pair_counts[pair] += freq
+            pair_to_words[pair].add(word_tokens)
+    return element_counts, pair_counts, pair_to_words
+
+
+def merge_wordpiece_efficient(
+    max_pair: tuple[int, int],
+    new_token_id: int,
+    element_counts: Counter[int],
+    pair_counts: Counter[tuple[int, int]],
+    pair_to_words: defaultdict[tuple[int, int], set[tuple[int, ...]]],
+    word_token_freqs: Counter[tuple[int, ...]],
+) -> tuple[Counter[int], Counter[tuple[int, int]]]:
+    old_words = list(pair_to_words[max_pair])
+    for word in old_words:
+        # remove old word
+        old_freq = word_token_freqs[word]
+        del word_token_freqs[word]
+        for token in word:
+            element_counts[token] -= old_freq
+            if element_counts[token] <= 0:
+                del element_counts[token]
+        for pair in zip(word, word[1:]):
+            pair_to_words[pair].discard(word)
+            pair_counts[pair] -= old_freq
+            if pair_counts[pair] <= 0:
+                del pair_counts[pair]
+                if not pair_to_words[pair]:
+                    del pair_to_words[pair]
+
+        # create new word
+        i = 0
+        new_token_ids = []
+        while i < len(word):
+            if i < len(word) - 1 and (word[i], word[i + 1]) == max_pair:
+                new_token_ids.append(new_token_id)
+                i += 2
+            else:
+                new_token_ids.append(word[i])
+                i += 1
+        new_word = tuple(new_token_ids)
+
+        # update related information
+        word_token_freqs[new_word] = old_freq
+        for token in new_token_ids:
+            element_counts[token] += old_freq
+        for pair in zip(new_token_ids, new_token_ids[1:]):
+            pair_counts[pair] += old_freq
+            pair_to_words[pair].add(new_word)
+
+    return element_counts, pair_counts
+
+
+def train_wordpiece_efficient(
+    words_freq: Counter[str],
+    vocab_size: int,
+    special_tokens: list[str] | None = None,
+) -> dict[int, str]:
+    # 1. init vocab：special token（默认包含 [UNK]）+ 所有词首字符与 ## 词中字符
+    specials = list(special_tokens) if special_tokens else ["[UNK]"]
+
+    alphabet = set()
+    word_splits: dict[str, list[str]] = {}
+    for word in words_freq:
+        if not word:
+            continue
+        symbols = [word[0]] + [f"##{ch}" for ch in word[1:]]
+        word_splits[word] = symbols
+        alphabet.update(symbols)
+
+    vocab: dict[int, str] = {}
+    for token in specials + sorted(alphabet):
+        if token not in vocab.values():
+            vocab[len(vocab)] = token
+    token_to_id = {tok: idx for idx, tok in vocab.items()}
+
+    # 2. init word frequencies and token frequencies
+    word_token_freqs = Counter(
+        {
+            tuple(token_to_id[sym] for sym in word_splits[word]): count
+            for word, count in words_freq.items()
+            if word
+        }
+    )
+    element_counts, pair_counts, pair_to_words = compute_wordpiece_counts_efficient(
+        word_token_freqs
+    )
+
+    # 3. 迭代合并得分最高的 pair：score(a, b) = #(a, b) / (#a * #b)
+    vocab_index = len(vocab)
+    while vocab_index < vocab_size:
+        if not pair_counts:
+            break
+        max_pair = max(
+            pair_counts,
+            key=lambda pair: (
+                pair_counts[pair] / (element_counts[pair[0]] * element_counts[pair[1]]),
+                vocab[pair[0]],
+                vocab[pair[1]],
+            ),
+        )
+
+        # merge token
+        tok_a, tok_b = vocab[max_pair[0]], vocab[max_pair[1]]
+        merged_token = tok_a + tok_b.removeprefix("##")
+        vocab[vocab_index] = merged_token
+
+        element_counts, pair_counts = merge_wordpiece_efficient(
+            max_pair,
+            vocab_index,
+            element_counts,
+            pair_counts,
+            pair_to_words,
+            word_token_freqs,
+        )
+        vocab_index += 1
+
+    return vocab
+```
+
+</Accordion>
+
+WordPiece 的 encoding 与 decoding 代码如下，代码的核心在于对单词执行自左向右 longest-match-first encoding.
+
+<Accordion title="WordPiece tokenizer">
+
+```python
+class WordPieceTokenizer:
+    def __init__(
+        self,
+        vocab: dict[int, str],
+        special_tokens: list[str] | None = None,
+        unk_token: str = "[UNK]",
+    ) -> None:
+        self.vocab = vocab
+        self.inverse_vocab = {v: k for k, v in self.vocab.items()}  # dict[str, int]
+        self.unk_token = unk_token
+        self.unk_id = self.inverse_vocab[unk_token]
+
+        self.special_tokens = list(special_tokens) if special_tokens else []
+        if unk_token not in self.special_tokens:
+            self.special_tokens.append(unk_token)
+        self.special_tokens.sort(
+            key=lambda x: len(x), reverse=True
+        )  # sort from longest to shortest
+
+    def pre_tokenize(self, text: str) -> list[str]:
+        WORDPIECE_PAT = r"\w+|[^\w\s]"
+        if self.special_tokens:
+            pattern = f"({'|'.join(re.escape(tok) for tok in self.special_tokens)})"
+            chunks = re.split(pattern, text)
+            words = []
+            for chunk in chunks:
+                if not chunk:
+                    continue
+                if chunk in self.special_tokens:
+                    words.append(chunk)
+                else:  # normal text
+                    words.extend(re.findall(WORDPIECE_PAT, chunk))
+        else:  # normal text
+            words = re.findall(WORDPIECE_PAT, text)
+
+        return words
+
+    def _encode_word(self, word: str) -> list[int]:
+        """对单词执行自左向右 longest-match-first encoding"""
+        start = 0
+        sub_ids: list[int] = []
+        while start < len(word):
+            end = len(word)
+            cur_id = None
+            while start < end:
+                substr = word[start:end] if start == 0 else f"##{word[start:end]}"
+                if substr in self.inverse_vocab:
+                    cur_id = self.inverse_vocab[substr]
+                    break
+                end -= 1
+            if cur_id is None:
+                return [self.unk_id]
+            sub_ids.append(cur_id)
+            start = end
+        return sub_ids
+
+    def encode(self, text: str) -> list[int]:
+        all_token_ids: list[int] = []
+        for word in self.pre_tokenize(text):
+            if word in self.special_tokens:
+                all_token_ids.append(self.inverse_vocab[word])
+                continue
+
+            all_token_ids.extend(self._encode_word(word))
+        return all_token_ids
+
+    def decode(self, ids: list[int]) -> str:
+        tokens = [self.vocab[token_id] for token_id in ids]
+        out: list[str] = []
+        for tok in tokens:
+            if tok.startswith("##") and out:
+                out[-1] += tok.removeprefix("##")
+                continue
+
+            out.append(tok)
+        return " ".join(out)
+```
+
+</Accordion>
+
+### Unigram
+
+Unigram [@Unigram] 也是由 Google 提出来的 tokenizer，与 BPE 和 WordPiece 不同，unigram 从一个非常大的词表开始，然后通过 prune token 来降低 vocab size, 直到达到指定大小。对于初始的大词表，我们可以基于 BPE 算法或者使用 prefix sub-word 来构建。为了保证所有的单词都可以被 tokenize, 我们还会在初始词表中加入所有 base characters.
+
+Unigram 算法的重点在于 pruning. 首先对于一个单词 $\mathbf{x}$, 我们有多种切分方式，比如单词 `'bug'` 可以被切分为如下三种形式:
+
+```python
+['b', 'u', 'g']
+['b', 'ug']
+['bu', 'g']
+```
+
+我们将一个单词 $\mathbf{x}$ 所有可能的切分方式用 $S(x)$ 来表示，比如单词 `'bug'` 的切分方式就是上面这三种，即
+
+```python
+S('bug') = {['b', 'u', 'g'], ['b', 'ug'],['bu', 'g']}
+```
+
+Unigram 假设每个 word 的概率是其 sub-word 概率的乘积, 即对于包含 $n$ 个 sub-word 的单词 $\mathbf{x}=(x_1,\dots,x_n)$, 我们有:
+
+$$
+P(\mathbf{x}) = \prod_{i=1}^n P(x_i)
+$$
+
+在上面的三种表示中，我们有
+
+$$
+P(\mathrm{bug}) = \begin{cases}
+    P(\mathrm{b})\cdot P(\mathrm{u})\cdot P(\mathrm{g}),& \text{ Case 1}\\
+    P(\mathrm{b})\cdot P(\mathrm{ug}),& \text{ Case 2}\\
+    P(\mathrm{bu})\cdot P(\mathrm{g}),& \text{ Case 3}
+\end{cases}
+$$
+
+Unigram 的目的就是选择合适的切分 $x\in S(\mathbf{x})$ (这里我们用 $\mathbf{x}$ 表示单词本身, 用 $x=(x_1,\dots,x_{n_x})$ 表示 $\mathbf{x}$ 的一个切分), 使得 $p(\mathbf{x})$ 的概率最大，其似然函数为:
+
+$$
+\mathcal{L} = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(\mathbf{x})\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}\prod_{i=1}^{n_x}P(x_i)\right)
+$$
+
+这里 $\mathrm{Corpus}$ 是我们的训练集。可以看出，Unigram 实际上与 WordPiece 类似，都是用了 MLE 的思想，只不过 WordPiece 要求 merge 之后概率最大化，而 Unigram 要求切分之后概率最大化。
+
+由于每个 sub-word 的概率 $p(x_i)$ 是未知的，我们无法直接求解上面这个 MLE 问题。Unigram 的做法是使用 [EM algorithm](https://maosong.website/blog/math/#mle) 来进行求解。
+
+我们将词表纳入 MLE 的求解过程，假设当前词表为 $\mathcal{V}$, 我们的目标是最大化训练集的 log likelihood:
+
+$$
+\mathcal{L}(\mathcal{V}, P) = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(\mathbf{x})\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x}, \mathcal{V})}\prod_{i=1}^{n_x}P(x_i)\right)
+$$
+
+这里 $S(\mathbf{x}, \mathcal{V})$ 表示我们使用 $\mathcal{V}$ 来对 $\mathbf{x}$ 进行切分。
+
+每一轮循环包含两个阶段：1. 基于 EM 算法更新 sub-word 概率；2. 对贡献程度最小的 token 进行剪枝。
+
+首先我们阶段1, 这一阶段的目的是估计 sub-word $p(x_i)$ 的概率。EM 算法如下所示
+
+1. initialization: 初始化 $\mathcal{V}$ 中的 sub-word $p(x_i)$ 的概率
+2. E step:
+   1. 使用 Viterbi 近似来统计 sub-word 的平均出现次数 $c(x_i)$
+3. M step: 根据平均出现次数更新 sub-word 概率 $p(x_i) \propto \mathrm{smooth}(c(x_i))$, 这里我们使用了 smooth 来避免数值不稳定
+
+当我们求解完成之后，对每个 sub-word, 我们都尝试将其从 $\mathcal{V}$ 中移除，然后计算移除后的损失 $loss_i$, 我们依照 $loss_i$ 对 sub-word 进行排序，然后我们去掉 $\eta \%$ 比例的 sub-word.
+
+unigram 的伪代码逻辑如下：
+
+```python
+while len(model) > vocab_size:
+    scores = compute_scores(model)
+    sorted_scores = sorted(scores.items(), key=lambda x: x[1])
+    # Remove percent_to_remove tokens with the lowest scores.
+    for i in range(int(len(model) * percent_to_remove)):
+        _ = token_freqs.pop(sorted_scores[i][0])
+
+    total_sum = sum([freq for token, freq in token_freqs.items()])
+    model = {token: -log(freq / total_sum) for token, freq in token_freqs.items()}
+```
+
+其中 `compute_scores` 用于计算最优分割以及从 `model` 中去掉每个 token 之后的 loss.
+
+Unigram 算法流程如下所示：
+
+<Algorithm id="alg_unigram" title="Unigram Language Model Algorithm">
+
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$，目标词表大小 $V$，每轮保留比例 $\eta \in (0, 1)$（如 $\eta = 0.8$）.
+- **Output**: 词表 $\mathcal{V}$ 及各 sub-word 的概率分布 $\{p(x)\}_{x \in \mathcal{V}}$.
+
+1. 从语料 $D$ 启发式构造一个较大的初始种子词表 $\mathcal{V}$（需包含所有单字符以防 OOV），并初始化概率 $\{p(x)\}_{x \in \mathcal{V}}$.
+2. **While** $|\mathcal{V}| > V$:
+   1. **EM 参数估计**：固定当前词表 $\mathcal{V}$，使用 EM 算法更新 $\{p(x)\}_{x \in \mathcal{V}}$ 以最大化语料对数似然：
+      $$
+      \mathcal{L}(\mathcal{V}) = \sum_{(w, f) \in D} f \cdot \log \left(\sum_{\mathbf{x} \in S(w)} \prod_{x_j \in \mathbf{x}} p(x_j)\right)
+      $$
+   2. **计算剪枝损失**：对每个非单字符 sub-word $x_i \in \mathcal{V}$，计算将其移除后导致的似然下降量：
+      $$
+      \mathrm{loss}_i = \mathcal{L}(\mathcal{V}) - \mathcal{L}(\mathcal{V} \setminus \{x_i\})
+      $$
+   3. **剪枝词表**：按 $\mathrm{loss}_i$ 从大到小排序，保留前 $\max(V, \lfloor \eta |\mathcal{V}| \rfloor)$ 个 sub-word（始终保留所有单字符，避免 OOV），并重新归一化 $\{p(x)\}_{x \in \mathcal{V}}$.
+3. **Return** $\mathcal{V}, \{p(x)\}_{x \in \mathcal{V}}$.
+
+</Algorithm>
+
+具体实现见 [Github wordpiece](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/unigram.py) (基于[huggingface llm course](https://huggingface.co/learn/llm-course/chapter6/4?fw=pt))。
+代码实现的关键在于为每个 word 选取最优分割，huggingface 是采取了动态规划的方法，也就是我们使用 `dp[i]` 来表示 `word[:i]` 的最优 score, 这样我们有：
+
+$$
+dp[i] = \max_{0 \leq j < i} dp[j]* p(word[j:i]),\quad \mathrm{s.t.}\ word[j:i]\in \mathcal{V}
+$$
+
+这里的乘法代表 $p(\mathbf{x}) = \prod_{i=1}^n p(x_i)$, 在实现的时候我们会取 $\log$ 变成加法，然后概率会由频率来代替。
+
+Unigram algorithm 的实现如下所示
+
+<Accordion title="Unigram Algorithm Implementation (Viterbi)">
+
+```python
+def _logsumexp(values: list[float]) -> float:
+    max_val = max(values)
+    if max_val == -math.inf:
+        return -math.inf
+    return max_val + math.log(sum(math.exp(v - max_val) for v in values))
+
+
+def build_seed_vocab(
+    words_freq: Counter[str],
+    max_subword_len: int = 8,
+    seed_vocab_size: int | None = None,
+) -> dict[str, float]:
+    char_freqs: Counter[str] = Counter()
+    subword_freqs: Counter[str] = Counter()
+
+    for word, freq in words_freq.items():
+        n = len(word)
+        for i in range(n):
+            char_freqs[word[i]] += freq
+            for j in range(i + 1, min(n, i + max_subword_len) + 1):
+                subword_freqs[word[i:j]] += freq
+
+    if seed_vocab_size is not None and len(subword_freqs) > seed_vocab_size:
+        multi_char = [(tok, cnt) for tok, cnt in subword_freqs.items() if len(tok) > 1]
+        multi_char.sort(key=lambda x: (-x[1], x[0]))
+        keep_n = max(0, seed_vocab_size - len(char_freqs))
+        kept = dict(char_freqs)
+        kept.update(multi_char[:keep_n])
+        subword_freqs = Counter(kept)
+
+    total = sum(subword_freqs.values())
+    return {tok: math.log(cnt / total) for tok, cnt in subword_freqs.items()}
+
+
+def _viterbi_word(
+    word: str, scores: dict[str, float], banned_token: str | None = None
+) -> tuple[float, list[str]]:
+    """Viterbi 动态规划：求单个词的最大对数概率切分路径（可指定忽略 banned_token）。"""
+    n = len(word)
+    dp = [-math.inf] * (n + 1)
+    backptr = [-1] * (n + 1)
+    dp[0] = 0.0
+
+    for i in range(1, n + 1):
+        for j in range(i):
+            sub = word[j:i]
+            if sub == banned_token or dp[j] == -math.inf or sub not in scores:
+                continue
+            cand = dp[j] + scores[sub]
+            if cand > dp[i]:
+                dp[i] = cand
+                backptr[i] = j
+
+    if dp[n] == -math.inf:
+        return -math.inf, []
+
+    tokens: list[str] = []
+    cur = n
+    while cur > 0:
+        prev = backptr[cur]
+        tokens.append(word[prev:cur])
+        cur = prev
+    tokens.reverse()
+    return dp[n], tokens
+
+
+def em_step_viterbi(
+    words_freq: Counter[str],
+    scores: dict[str, float],
+    base_chars: set[str],
+    num_iters: int = 2,
+) -> dict[str, float]:
+    """Viterbi 近似（Hard EM）：用最优切分路径上的硬计数近似 Forward-Backward 期望计数。"""
+    cur_scores = dict(scores)
+    for _ in range(num_iters):
+        hard_counts: dict[str, float] = defaultdict(float)
+        for word, freq in words_freq.items():
+            _, best_tokens = _viterbi_word(word, cur_scores)
+            for tok in best_tokens:
+                hard_counts[tok] += freq
+
+        for ch in base_chars:
+            if hard_counts[ch] <= 0:
+                hard_counts[ch] = 1e-12
+
+        total = sum(hard_counts.values())
+        cur_scores = {
+            tok: math.log(max(hard_counts.get(tok, 1e-12), 1e-12) / total)
+            for tok in cur_scores
+        }
+    return cur_scores
+
+
+def train_unigram_viterbi(
+    words_freq: Counter[str],
+    vocab_size: int,
+    special_tokens: list[str] | None = None,
+    retention_ratio: float = 0.8,
+    num_em_iters: int = 2,
+    max_subword_len: int = 8,
+    seed_vocab_size: int | None = None,
+) -> tuple[dict[int, str], dict[str, float]]:
+    """使用 Viterbi 近似训练 Unigram：以最优路径似然 max_x log P(x) 近似边缘似然。"""
+    specials = list(special_tokens) if special_tokens else ["[UNK]"]
+    if "[UNK]" not in specials:
+        specials.insert(0, "[UNK]")
+
+    base_chars = {ch for word in words_freq for ch in word}
+    target_model_size = max(len(base_chars), vocab_size - len(specials))
+    scores = build_seed_vocab(
+        words_freq, max_subword_len=max_subword_len, seed_vocab_size=seed_vocab_size
+    )
+
+    while len(scores) > target_model_size:
+        scores = em_step_viterbi(words_freq, scores, base_chars, num_iters=num_em_iters)
+
+        # 在 Viterbi 近似下，移除 tok 只会影响最优路径用到了 tok 的词
+        word_base_ll: dict[str, float] = {}
+        tok_to_words: defaultdict[str, list[str]] = defaultdict(list)
+        for word in words_freq:
+            ll, best_tokens = _viterbi_word(word, scores)
+            word_base_ll[word] = ll
+            for tok in set(best_tokens):
+                if tok not in base_chars:
+                    tok_to_words[tok].append(word)
+
+        losses: dict[str, float] = {}
+        for tok in scores:
+            if tok in base_chars:
+                continue
+            affected_words = tok_to_words.get(tok)
+            if not affected_words:
+                # 未出现在任何词的最优路径中，移除对 Viterbi 似然零损失
+                losses[tok] = 0.0
+                continue
+            loss = 0.0
+            for word in affected_words:
+                new_ll, _ = _viterbi_word(word, scores, banned_token=tok)
+                loss += words_freq[word] * (word_base_ll[word] - new_ll)
+            losses[tok] = loss
+
+        if not losses:
+            break
+
+        next_size = max(target_model_size, int(len(scores) * retention_ratio))
+        keep_multi = max(0, next_size - len(base_chars))
+        sorted_multi = sorted(losses.items(), key=lambda x: (-x[1], x[0]))
+        kept_tokens = base_chars | {tok for tok, _ in sorted_multi[:keep_multi]}
+
+        log_norm = _logsumexp([scores[tok] for tok in kept_tokens])
+        scores = {tok: scores[tok] - log_norm for tok in kept_tokens}
+
+    scores = em_step_viterbi(words_freq, scores, base_chars, num_iters=num_em_iters)
+
+    vocab: dict[int, str] = {}
+    for tok in specials + sorted(scores, key=lambda t: (-scores[t], t)):
+        if tok not in vocab.values():
+            vocab[len(vocab)] = tok
+
+    return vocab, scores
+```
+
+</Accordion>
+
+Unigram encoding 和 decoding 的代码实现如下
+
+<Accordion title="Unigram Tokenizer">
+
+```python
+class UnigramTokenizer:
+    def __init__(
+        self,
+        vocab: dict[int, str],
+        scores: dict[str, float],
+        special_tokens: list[str] | None = None,
+        unk_token: str = "[UNK]",
+    ) -> None:
+        self.vocab = vocab
+        self.inverse_vocab = {v: k for k, v in self.vocab.items()}  # dict[str, int]
+        self.scores = scores  # dict[str, float], log p(token)
+        self.unk_token = unk_token
+        self.unk_id = self.inverse_vocab[unk_token]
+
+        self.special_tokens = list(special_tokens) if special_tokens else []
+        if unk_token not in self.special_tokens:
+            self.special_tokens.append(unk_token)
+        self.special_tokens.sort(
+            key=lambda x: len(x), reverse=True
+        )  # sort from longest to shortest
+
+    def pre_tokenize(self, text: str) -> list[str]:
+        UNIGRAM_PAT = r"\w+|[^\w\s]"
+        if self.special_tokens:
+            pattern = f"({'|'.join(re.escape(tok) for tok in self.special_tokens)})"
+            chunks = re.split(pattern, text)
+            words = []
+            for chunk in chunks:
+                if not chunk:
+                    continue
+                if chunk in self.special_tokens:
+                    words.append(chunk)
+                else:  # normal text
+                    words.extend(f"▁{w}" for w in re.findall(UNIGRAM_PAT, chunk))
+        else:  # normal text
+            words = [f"▁{w}" for w in re.findall(UNIGRAM_PAT, text)]
+
+        return words
+
+    def _encode_word(self, word: str) -> list[int]:
+        """使用 Viterbi 求解词的最大概率切分"""
+        n = len(word)
+        dp = [-math.inf] * (n + 1)
+        backptr = [-1] * (n + 1)
+        dp[0] = 0.0
+
+        for i in range(1, n + 1):
+            for j in range(i):
+                sub = word[j:i]
+                if dp[j] > -math.inf and sub in self.scores:
+                    cand = dp[j] + self.scores[sub]
+                    if cand > dp[i]:
+                        dp[i] = cand
+                        backptr[i] = j
+
+        if dp[n] == -math.inf:
+            return [self.unk_id]
+
+        # 回溯最优切分路径
+        token_ids: list[int] = []
+        cur = n
+        while cur > 0:
+            prev = backptr[cur]
+            token_ids.append(self.inverse_vocab[word[prev:cur]])
+            cur = prev
+        token_ids.reverse()
+        return token_ids
+
+    def encode(self, text: str) -> list[int]:
+        all_token_ids: list[int] = []
+        for word in self.pre_tokenize(text):
+            if word in self.special_tokens:
+                all_token_ids.append(self.inverse_vocab[word])
+                continue
+            all_token_ids.extend(self._encode_word(word))
+        return all_token_ids
+
+    def decode(self, ids: list[int]) -> str:
+        out: list[str] = []
+        for token_id in ids:
+            tok = self.vocab[token_id]
+            if tok in self.special_tokens:
+                out.append(f" {tok}")
+            elif tok.startswith("▁"):
+                out.append(f" {tok.removeprefix('▁')}")
+            else:
+                out.append(tok)
+        return "".join(out).lstrip()
+```
+
+</Accordion>
+
+### Sub-word Tokenizer Overview
+
+BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比如下表所示
+
+| 维度         | BPE                                         | WordPiece          | Unigram                         |
+| :----------- | :------------------------------------------ | :----------------- | :------------------------------ |
+| **词表**     | 小                                          | 小                 | 大                              |
+| **训练方式** | 自底向上                                    | 自底向上           | 自顶向下                        |
+| **优化目标** | 频率                                        | 互信息             | 全局语料对数似然                |
+| **Output**   | 词表 $\mathcal{V}$ + 合并规则 $\mathcal{M}$ | 词表 $\mathcal{V}$ | 词表 $\mathcal{V}$ + token 得分 |
+| **encoding** | 按 $\mathcal{M}$ 合并                       | 贪心最长前缀匹配   | 全局最大概率切分                |
+| **OOV**      | 无 OOV                                      | 依赖 `[UNK]`       | 依赖 byte fallback              |
+| **代表模型** | LLaMA [@LLaMA]                              | BERT [@BERT]       | T5 [@T5]                        |
+
+从上表我们得到如下结论：
+
+1. 三种算法的构造方式不同：
+   - **BPE** 与 **WordPiece** 都属于自底向上的贪心构造，一旦完成合并就无法回退；区别在于两者选择合并的策略不同。
+   - **Unigram** 则从全局概率语言模型出发，对同一个词显式建模多种合法切分的概率分布，通过 EM 与动态规划寻找全局最优切分。
+
+2. 现代 LLM 选择 BPE 的原因：
+   - **OOV**：基于 byte representation, 不存在 OOV 问题
+   - **训练与推理效率**：相比于其他两种算法，BPE 逻辑简单、易于并行化和工程优化；
+   - **序列长度**：BPE 能够比较好控制生成 token ID 序列的长度，避免 transformer 计算开销过大
+
+以上我们从算法层面对比了三种主流 sub-word tokenizer。但在实际 LLM 研发中，我们通常依赖经过深度工程优化的开源库。接下来，我们介绍工业界最常用的三个 tokenizer 实现。

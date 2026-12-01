@@ -1,0 +1,61 @@
+import Image from "../../../components/Image.astro";
+import tokenization_pipeline from "../../../assets/image/tokenization_pipeline.png";
+
+## Practice
+
+这一节，我们总结一下工业级别的 tokenizer 实践方案
+
+### Tiktoken
+
+[tiktoken](https://github.com/openai/tiktoken)是 OpenAI 提出来的一个 BPE tokenizer, OpenAI 的模型都基于这个 tokenizer, 其主要用于调用 GPT 系列模型是对 token 进行计数，我们可以在[tokenizer](https://platform.openai.com/tokenizer) 这个网站查看其分词情况.
+
+### SentencePiece
+
+[SentencePiece](https://github.com/google/sentencepiece)是 Google 开源的一个无监督的 text tokenizer [@SentencePiece]，其实现了 BPE 和 unigram 两种算法，SentencePiece 还是一个语言无关的 tokenizer，这使其更适合多语种大语言模型的开发。
+使用 SentencePiece 的相关模型有 T5 [@T5] ALBERT, XLNet 和 mBART 等。
+
+### HuggingFace Tokenizers
+
+[tokenizer](https://github.com/huggingface/tokenizers) 是 huggingface 推出的为基于 transformer 服务的 tokenizer 库, 其支持 BPE, wordpiece 和 unigram 等分词算法，使用简便。并且，huggingface 的 tokenizer 包括两种:
+
+1. fast tokenizer, 即[Tokenizer库](https://github.com/huggingface/tokenizers), 这个库是基于 Rust 开发的
+2. slow tokenizer, 这个是 transformer 库里模型自带的，比如 ChatGLM 就有自己开发的 tokenizer.
+
+HuggingFace 的 tokenizer 包括 [四个步骤](https://huggingface.co/docs/tokenizers/pipeline), 其中第二第三个步骤与上述的 pre-tokenize, tokenize 一致。
+在 pre-tokenize 之前，我们有一个 normalization 过程, 该过程会对文本序列进行处理，如将文本序列变为小写，删掉声调符号等，如下面例子所示：
+
+```python
+from tokenizers import normalizers
+from tokenizers.normalizers import NFD, StripAccents
+
+normalizer = normalizers.Sequence([NFD(), StripAccents()])
+normalizer.normalize_str("Héllò hôw are ü?")
+# "Hello how are u?"
+```
+
+在 tokenize 之后，我们会有一个 post-processing 过程，比如 BERT [@BERT] 会在生成的 token 系列前后加入 `[CLS]` token 和 `[SEP]` token, 例子如下:
+
+```python
+from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("bert-base-cased")
+token_ids = tokenizer.encode("I love NLP.")
+print(token_ids)
+# [101, 146, 1567, 21239, 2101, 119, 102]
+# represents [[CLS], "I", "love", "NL", "##P", ".", [SEP]]
+```
+
+其完整流程如下图所示 (图源: [huggingface llm-course](https://huggingface.co/learn/llm-course/chapter6/4?fw=pt))
+
+<Image src={tokenization_pipeline} alt="Tokenization pipeline" />
+
+huggingface 比较了并行处理时两者的区别:
+
+| Setting         | Fast Tokenizer | Slow Tokenizer |
+| --------------- | -------------- | -------------- |
+| `batched=True`  | 10.8s          | 4min41s        |
+| `batched=False` | 59.2s          | 5min3s         |
+
+HuggingFace 提供的 tokenizer 库已经非常齐全了，如果我们要训练新的基于 transformer 的模型的话，建议直接使用 HuggingFace 的 `AutoTokenizer`.
+
+HuggingFace 近期发布了 [tokenizers v1](https://huggingface.co/blog/tokenizers-v1), 使用了 bitstream, word cache 等技巧来大幅度提高 tokenize 效率
