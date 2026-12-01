@@ -1,5 +1,9 @@
 {
     "cSpell.words": [
-        "Unigram"
+        "freqs",
+        "mathbf",
+        "Subword",
+        "Unigram",
+        "wordpiece"
     ]
 }

@@ -7,7 +7,7 @@ import Accordion from "../../../components/Accordion.astro";
 
 WordPiece [@WordPiece] 是 Google 在预训练 BERT [@BERT] 时采用的 tokenizer, WordPiece 的基本思想和 BPE 差不多，都是从一个较小的 vocab 开始。
 
-WordPiece 的不同之处有三点。首先，WordPiece 会在单词切分的过程中加入 `##` 来标记 subword continuation, 比如 `'word'` 会被拆分为：
+WordPiece 的不同之处有三点。首先，WordPiece 会在单词切分的过程中加入 `##` 来标记 sub-word continuation, 比如 `'word'` 会被拆分为：
 
 ```python
 ['w', '##o', '##r', '##d']
@@ -383,8 +383,8 @@ Unigram 算法流程如下所示：
 
 </Algorithm>
 
-具体实现见 [Github wordpiece](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/unigram.py) (基于[huggingface llm course](https://huggingface.co/learn/llm-course/chapter6/4?fw=pt))。
-代码实现的关键在于为每个 word 选取最优分割，huggingface 是采取了动态规划的方法，也就是我们使用 `dp[i]` 来表示 `word[:i]` 的最优 score, 这样我们有：
+具体实现见 [Github wordpiece](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/unigram.py) (基于[HuggingFace llm course](https://HuggingFace.co/learn/llm-course/chapter6/4?fw=pt))。
+代码实现的关键在于为每个 word 选取最优分割，HuggingFace 是采取了动态规划的方法，也就是我们使用 `dp[i]` 来表示 `word[:i]` 的最优 score, 这样我们有：
 
 $$
 dp[i] = \max_{0 \leq j < i} dp[j]* p(word[j:i]),\quad \mathrm{s.t.}\ word[j:i]\in \mathcal{V}
@@ -659,6 +659,22 @@ class UnigramTokenizer:
 </Accordion>
 
 ### Sub-word Tokenizer Overview
+
+我们仍然通过实验来进行对比，实验配置如下：TODO
+
+实验结果如下表所示
+
+| Tokenizer | **Vocab Size** | **CR (All / EN / ZH) ↑** | **OOV (%) ↓** | **Util (%) ↑**         | **Enc (MB/s) ↑** | **Dec (MB/s) ↑** |
+| --------- | -------------- | ------------------------ | ------------- | ---------------------- | ---------------- | ---------------- |
+| BPE       |                | Word (空格/分词)         | e.g. 120k     | x.xx / x.xx / x.xx     | x.xx%            | xx.x%            |
+| WordPiece |                | Character                | e.g. 15k*     | x.xx / 1.00 / 3.00     | x.xx%            | xx.x%            |
+| Unigram   |                | Byte (UTF-8)             | 256           | **1.00** / 1.00 / 1.00 | **0.00%**        | ~90%+            |
+
+
+
+下面是几个具体的案例，TODO
+
+
 
 BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比如下表所示
 

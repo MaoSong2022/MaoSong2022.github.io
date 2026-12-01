@@ -197,7 +197,15 @@ Byte tokenizer 的词表大小固定为 `256`（一个 byte 有 $2^8 = 256$ 种�
 
 ### 总结
 
-TODO: 实验对比和测试三种 tokenizer
+我们通过实验对比三种 tokenizer, 由于这三种 tokenizer 都不需要进行训练，因此我们直接进行测试
+
+
+
+| Tokenizer | **Vocab Size** | **CR (All / EN / ZH) ↑** | **OOV (%) ↓** | **Util (%) ↑**         | **Enc (MB/s) ↑** | **Dec (MB/s) ↑** |
+| --------- | -------------- | ------------------------ | ------------- | ---------------------- | ---------------- | ---------------- |
+| Word      |                | Word (空格/分词)         | e.g. 120k     | x.xx / x.xx / x.xx     | x.xx%            | xx.x%            |
+| Character |                | Character                | e.g. 15k*     | x.xx / 1.00 / 3.00     | x.xx%            | xx.x%            |
+| Byte      |                | Byte (UTF-8)             | 256           | **1.00** / 1.00 / 1.00 | **0.00%**        | ~90%+            |
 
 我们总结一下 word tokenizer、character tokenizer 以及 byte tokenizer 三者各自的特点：
 

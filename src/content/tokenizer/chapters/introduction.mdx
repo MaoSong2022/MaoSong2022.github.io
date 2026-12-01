@@ -45,15 +45,31 @@ Tokenization 将非结构化输入（文本序列）转化为结构化输入 (to
 
 ### Metric
 
+假设训练测试集为 $\mathcal{D}=\{s_1,\dots,s_N\}$, 对每条文本 $s\in\mathcal{D}$, 令 $B(s)$ 为这条文本的 UTF-8 bytes 长度, 经过 tokenizer 编码之后的 token ID 序列为 $T(s)=\mathrm{encode}(s)$, 序列长度为 $|T(s)|$. 我们假设 tokenizer 的 vocabulary 为 $\mathcal{V}$, vocabulary size 为 $V$.
+
 为了评估和对比不同 tokenizer, 我们先介绍几个指标：
 
-第一个指标为压缩率 (compression ratio), TODO
+压缩率 (compression ratio) 定义为平均每个 token 能表示的 UTF-8 bytes 的数量 （bytes per token), 压缩率越高说明最终生成的 token ID 序列越短，attention 计算开销越低。计算方式为
+$$
+\mathrm{CR} = \frac{\sum_{s\in\mathcal{D}}B(s)}{\sum_{s\in\mathcal{D}}|T(s)|}
+$$
 
-第二个指标为利用率，TODO
 
-第三个指标为 decoding 速度，第四个指标为 encoding 速度
+OOV rate 定义为测试集合中，被应设为 `[UNK]` 的 token 占比。这个数值越低越好，说明 encode 过程中语义信息丢失越少。计算方式为
+$$
+\mathrm{OOV\_rate} = \frac{\sum_{s\in\mathcal{D}}\sum_{t\in T(s)}\mathbb{I}(t=\mathrm{[UNK]})}{\sum_{s\in\mathcal{D}}|T(s)|}
+$$
+词表利用率 (vocabulary utilization ratio) 定义为测试集合中实际出现的 unique token 数量站总词表大小的比例，这衡量了词表的冗余性。假设测试集合上出现的 unique token 集合为 $\mathcal{U}(\mathcal{D})=\cup_{s\in\mathcal{D}}\{t\mid t\in T(s)\}$, 则计算方式为
+$$
+\mathrm{Utilization} = \frac{|\mathcal{U}(\mathcal{D})|}{|\mathcal{V}|}
+$$
 
-第五个指标为 OOV.
+
+Encoding/decoding speed 定义为单位时间内处理的原始  UTF-8 文本数据量，单位统一为 `MB/s`, 计算方式为
+$$
+\mathrm{speed}_{\mathrm{enc}} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{enc}}}, \mathrm{speed}_{\mathrm{dec}} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{dec}}}
+$$
+ 
 
 接下来，我们将首先简单介绍一下 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
 然后，我们介绍现代大语言模型中使用最多的 BPE tokenizer 以及一些其他的 sub-word tokenizer.
