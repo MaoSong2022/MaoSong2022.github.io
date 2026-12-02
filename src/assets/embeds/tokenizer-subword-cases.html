@@ -1,0 +1,781 @@
+<div class="tok-cases-embed"></div>
+<style>
+  .tok-cases-embed {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+    position: relative;
+  }
+
+  /* Header / Controls */
+  .tok-cases-embed .tce-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .tok-cases-embed .tce-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tok-cases-embed .tce-tab {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--muted-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tok-cases-embed .tce-tab:hover {
+    color: var(--text-color);
+    border-color: var(--primary-color);
+  }
+
+  .tok-cases-embed .tce-tab.is-active {
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color);
+  }
+
+  .tok-cases-embed .tce-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted-color);
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+  }
+
+  .tok-cases-embed .tce-toggle:hover {
+    color: var(--text-color);
+  }
+
+  .tok-cases-embed .tce-toggle input {
+    accent-color: var(--primary-color);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  /* Original text box */
+  .tok-cases-embed .tce-input-box {
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  .tok-cases-embed .tce-input-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .tok-cases-embed .tce-input-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-color);
+  }
+
+  .tok-cases-embed .tce-input-stats {
+    font-size: 11.5px;
+    font-family: var(--font-mono, monospace);
+    color: var(--muted-color);
+  }
+
+  .tok-cases-embed .tce-input-text {
+    font-family: var(--font-mono, monospace);
+    font-size: 14px;
+    color: var(--text-color);
+    word-break: break-word;
+    line-height: 1.6;
+  }
+
+  /* Tokenizer cards */
+  .tok-cases-embed .tce-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tok-cases-embed .tce-card {
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .tok-cases-embed .tce-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface-bg);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .tok-cases-embed .tce-card-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tok-cases-embed .tce-card-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-color);
+  }
+
+  .tok-cases-embed .tce-card-sub {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--code-bg);
+    color: var(--muted-color);
+    border: 1px solid var(--border-color);
+  }
+
+  .tok-cases-embed .tce-card-metrics {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .tok-cases-embed .tce-bar-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tok-cases-embed .tce-bar-track {
+    width: 84px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--border-color);
+    overflow: hidden;
+  }
+
+  .tok-cases-embed .tce-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--muted-color);
+    transition: width 0.25s ease;
+  }
+
+  .tok-cases-embed .tce-bar-fill.is-best {
+    background: var(--primary-color);
+  }
+
+  .tok-cases-embed .tce-len-badge {
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-color);
+    min-width: 66px;
+    text-align: right;
+  }
+
+  .tok-cases-embed .tce-len-badge.is-best {
+    color: var(--primary-color);
+  }
+
+  .tok-cases-embed .tce-status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tok-cases-embed .tce-status.is-exact {
+    background: rgba(16, 185, 129, 0.12);
+    color: #059669;
+  }
+
+  .tok-cases-embed .tce-status.is-diff {
+    background: rgba(245, 158, 11, 0.15);
+    color: #b45309;
+  }
+
+  [data-theme="dark"] .tok-cases-embed .tce-status.is-exact {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+  }
+
+  [data-theme="dark"] .tok-cases-embed .tce-status.is-diff {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+  }
+
+  /* Token chips */
+  .tok-cases-embed .tce-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 12px 14px;
+    align-items: center;
+  }
+
+  .tok-cases-embed .tce-tok {
+    font-family: var(--font-mono, monospace);
+    font-size: 12.5px;
+    line-height: 1.35;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    cursor: default;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    white-space: pre;
+  }
+
+  .tok-cases-embed .tce-tok:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Light mode token palette (5 soft rotating hues) */
+  .tok-cases-embed .tce-tok.c0 { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.25); color: #1e3a8a; }
+  .tok-cases-embed .tce-tok.c1 { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.25); color: #065f46; }
+  .tok-cases-embed .tce-tok.c2 { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.28); color: #92400e; }
+  .tok-cases-embed .tce-tok.c3 { background: rgba(139, 92, 246, 0.14); border-color: rgba(139, 92, 246, 0.25); color: #4c1d95; }
+  .tok-cases-embed .tce-tok.c4 { background: rgba(236, 72, 153, 0.13); border-color: rgba(236, 72, 153, 0.24); color: #831843; }
+
+  /* Dark mode token palette */
+  [data-theme="dark"] .tok-cases-embed .tce-tok.c0 { background: rgba(59, 130, 246, 0.22); border-color: rgba(96, 165, 250, 0.35); color: #bfdbfe; }
+  [data-theme="dark"] .tok-cases-embed .tce-tok.c1 { background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.35); color: #a7f3d0; }
+  [data-theme="dark"] .tok-cases-embed .tce-tok.c2 { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.35); color: #fde68a; }
+  [data-theme="dark"] .tok-cases-embed .tce-tok.c3 { background: rgba(139, 92, 246, 0.24); border-color: rgba(167, 139, 250, 0.38); color: #ddd6fe; }
+  [data-theme="dark"] .tok-cases-embed .tce-tok.c4 { background: rgba(236, 72, 153, 0.22); border-color: rgba(244, 114, 182, 0.35); color: #fbcfe8; }
+
+  /* Special token [UNK] */
+  .tok-cases-embed .tce-tok.is-unk {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px dashed rgba(239, 68, 68, 0.65);
+    color: #b91c1c;
+    font-weight: 700;
+  }
+  [data-theme="dark"] .tok-cases-embed .tce-tok.is-unk {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: rgba(248, 113, 113, 0.75);
+    color: #fca5a5;
+  }
+
+  /* Partial UTF-8 byte indicator when decoded view is on */
+  .tok-cases-embed .tce-tok.is-byte {
+    font-size: 11px;
+    opacity: 0.9;
+  }
+
+  /* Muted boundary marker inside token */
+  .tok-cases-embed .tce-marker {
+    opacity: 0.55;
+    font-weight: 400;
+  }
+
+  /* Decoded footer */
+  .tok-cases-embed .tce-decoded {
+    padding: 8px 14px;
+    border-top: 1px dashed var(--border-color);
+    background: var(--code-bg);
+    font-size: 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .tok-cases-embed .tce-decoded-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted-color);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+  }
+
+  .tok-cases-embed .tce-decoded-text {
+    font-family: var(--font-mono, monospace);
+    color: var(--text-color);
+    word-break: break-word;
+  }
+
+  /* Legend */
+  .tok-cases-embed .tce-legend {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11.5px;
+    color: var(--muted-color);
+  }
+
+  .tok-cases-embed .tce-legend code {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+  }
+
+  /* Floating tooltip */
+  .tok-cases-embed .tce-tooltip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate(-9999px, -9999px);
+    pointer-events: none;
+    z-index: 30;
+    background: var(--surface-bg);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    backdrop-filter: saturate(1.1) blur(8px);
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    max-width: 260px;
+  }
+
+  .tok-cases-embed .tce-tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .tok-cases-embed .tce-tooltip-key {
+    color: var(--muted-color);
+  }
+
+  .tok-cases-embed .tce-tooltip-val {
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+  }
+
+  @media (max-width: 560px) {
+    .tok-cases-embed .tce-bar-track {
+      display: none;
+    }
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let container = scriptEl ? scriptEl.previousElementSibling : null;
+    while (container && !(container.classList && container.classList.contains('tok-cases-embed'))) {
+      container = container.previousElementSibling;
+    }
+    if (!container) {
+      const all = Array.from(document.querySelectorAll('.tok-cases-embed')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      container = all[all.length - 1] || null;
+    }
+    if (!container) return;
+    if (container.dataset && container.dataset.mounted === 'true') return;
+    if (container.dataset) container.dataset.mounted = 'true';
+
+    // GPT-2 Byte-Level reverse map (unicode char -> byte value)
+    function buildByteDecoder() {
+      const bs = [];
+      for (let b = 33; b <= 126; b++) bs.push(b);
+      for (let b = 161; b <= 172; b++) bs.push(b);
+      for (let b = 174; b <= 255; b++) bs.push(b);
+      const cs = bs.slice();
+      let n = 0;
+      for (let b = 0; b < 256; b++) {
+        if (!bs.includes(b)) {
+          bs.push(b);
+          cs.push(256 + n);
+          n++;
+        }
+      }
+      const map = new Map();
+      for (let i = 0; i < bs.length; i++) {
+        map.set(String.fromCharCode(cs[i]), bs[i]);
+      }
+      return map;
+    }
+
+    const byteDecoder = buildByteDecoder();
+    const utf8Fatal = new TextDecoder('utf-8', { fatal: true });
+
+    function decodeByteLevelToken(tok) {
+      const bytes = [];
+      for (const ch of tok) {
+        const b = byteDecoder.get(ch);
+        if (b === undefined) return { text: tok, hex: null, isPartial: false, changed: false };
+        bytes.push(b);
+      }
+      const hex = bytes.map((b) => '0x' + b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+      try {
+        const decoded = utf8Fatal.decode(new Uint8Array(bytes));
+        const visual = decoded.replace(/^ /, '␣');
+        return {
+          text: visual,
+          rawDecoded: decoded,
+          hex,
+          isPartial: false,
+          changed: decoded !== tok,
+        };
+      } catch (_) {
+        return {
+          text: hex,
+          rawDecoded: null,
+          hex,
+          isPartial: true,
+          changed: true,
+        };
+      }
+    }
+
+    const CASES = [
+      {
+        id: 'en-std',
+        label: 'EN Standard',
+        original: 'Tokenization is the foundation of large language models.',
+        results: [
+          {
+            name: 'BPE',
+            sub: 'Byte-Level',
+            kind: 'bpe',
+            tokens: ['T', 'ok', 'en', 'ization', 'Ġis', 'Ġthe', 'Ġfoundation', 'Ġof', 'Ġlarge', 'Ġlanguage', 'Ġmodels', '.'],
+            decoded: 'Tokenization is the foundation of large language models.',
+          },
+          {
+            name: 'WordPiece',
+            sub: 'BERT',
+            kind: 'wp',
+            tokens: ['T', '##o', '##k', '##e', '##n', '##i', '##z', '##a', '##t', '##i', '##o', '##n', 'i', '##s', 't', '##h', '##e', 'f', '##o', '##u', '##n', '##d', '##a', '##t', '##i', '##o', '##n', 'o', '##f', 'l', '##a', '##r', '##g', '##e', 'l', '##a', '##n', '##g', '##u', '##a', '##g', '##e', 'm', '##o', '##d', '##e', '##l', '##s', '.'],
+            decoded: 'Tokenization is the foundation of large language models.',
+          },
+          {
+            name: 'Unigram',
+            sub: 'Metaspace',
+            kind: 'unigram',
+            tokens: ['▁To', 'ken', 'ization', '▁is', '▁the', '▁found', 'ation', '▁of', '▁large', '▁language', '▁models', '.'],
+            decoded: 'Tokenization is the foundation of large language models.',
+          },
+        ],
+      },
+      {
+        id: 'en-rare',
+        label: 'EN Rare / Morphology',
+        original: 'Unbelievable! Anti-establishmentarianism and hyperparameterization.',
+        results: [
+          {
+            name: 'BPE',
+            sub: 'Byte-Level',
+            kind: 'bpe',
+            tokens: ['Un', 'bel', 'ie', 'v', 'able', '!', 'ĠAnt', 'i', '-', 'est', 'ab', 'lish', 'ment', 'arian', 'ism', 'Ġand', 'Ġhyper', 'par', 'am', 'eter', 'ization', '.'],
+            decoded: 'Unbelievable! Anti-establishmentarianism and hyperparameterization.',
+          },
+          {
+            name: 'WordPiece',
+            sub: 'BERT',
+            kind: 'wp',
+            tokens: ['U', '##n', '##b', '##e', '##l', '##i', '##e', '##v', '##a', '##b', '##l', '##e', '!', 'A', '##n', '##t', '##i', '-', 'e', '##s', '##t', '##a', '##b', '##l', '##i', '##s', '##h', '##m', '##e', '##n', '##t', '##a', '##r', '##i', '##a', '##n', '##i', '##s', '##m', 'a', '##n', '##d', 'h', '##y', '##p', '##e', '##r', '##p', '##a', '##r', '##a', '##m', '##e', '##t', '##e', '##r', '##i', '##z', '##a', '##t', '##i', '##o', '##n', '.'],
+            decoded: 'Unbelievable! Anti - establishmentarianism and hyperparameterization.',
+          },
+          {
+            name: 'Unigram',
+            sub: 'Metaspace',
+            kind: 'unigram',
+            tokens: ['▁Un', 'be', 'li', 'ev', 'able', '!', '▁An', 'ti', '-', 'est', 'ab', 'lish', 'ment', 'arian', 'ism', '▁and', '▁hyper', 'par', 'a', 'meter', 'ization', '.'],
+            decoded: 'Unbelievable! Anti-establishmentarianism and hyperparameterization.',
+          },
+        ],
+      },
+      {
+        id: 'zh-std',
+        label: 'ZH Standard',
+        original: '大语言模型的分词器需要在词表大小与序列长度之间做权衡。',
+        results: [
+          {
+            name: 'BPE',
+            sub: 'Byte-Level',
+            kind: 'bpe',
+            tokens: ['å¤§', 'è¯Ńè¨Ģ', 'æ¨¡åŀĭ', 'çļĦåĪĨ', 'è¯į', 'åĻ¨', 'éľĢè¦ģåľ¨', 'è¯į', 'è¡¨', 'å¤§å°ı', 'ä¸İ', 'åºıåĪĹ', 'éķ¿åº¦', 'ä¹ĭéĹ´', 'åģļ', 'æĿĥ', 'è¡¡', 'ãĢĤ'],
+            decoded: '大语言模型的分词器需要在词表大小与序列长度之间做权衡。',
+          },
+          {
+            name: 'WordPiece',
+            sub: 'BERT',
+            kind: 'wp',
+            tokens: ['大', '##语', '##言', '##模', '##型', '##的', '##分', '##词', '##器', '##需', '##要', '##在', '##词', '##表', '##大', '##小', '##与', '##序', '##列', '##长', '##度', '##之', '##间', '##做', '##权', '##衡', '。'],
+            decoded: '大语言模型的分词器需要在词表大小与序列长度之间做权衡 。',
+          },
+          {
+            name: 'Unigram',
+            sub: 'Metaspace',
+            kind: 'unigram',
+            tokens: ['▁', '大', '语言', '模型', '的', '分', '词', '器', '需要', '在', '词', '表', '大小', '与', '序', '列', '长', '度', '之间', '做', '权', '衡', '。'],
+            decoded: '大语言模型的分词器需要在词表大小与序列长度之间做权衡。',
+          },
+        ],
+      },
+      {
+        id: 'mixed',
+        label: 'Mixed + Code + Emoji',
+        original: '使用 BPE (Byte Pair Encoding) 训练 LLM 🚀: loss = -log(p_i)',
+        results: [
+          {
+            name: 'BPE',
+            sub: 'Byte-Level',
+            kind: 'bpe',
+            tokens: ['ä½¿çĶ¨', 'ĠB', 'P', 'E', 'Ġ(', 'By', 'te', 'ĠP', 'air', 'ĠEn', 'c', 'oding', ')', 'Ġ', 'è®Ńç»ĥ', 'ĠL', 'L', 'M', 'Ġ', 'ð', 'Ł', 'ļ', 'Ģ', ':', 'Ġloss', 'Ġ=', 'Ġ-', 'log', '(', 'p', '_', 'i', ')'],
+            decoded: '使用 BPE (Byte Pair Encoding) 训练 LLM 🚀: loss = -log(p_i)',
+          },
+          {
+            name: 'WordPiece',
+            sub: 'BERT',
+            kind: 'wp',
+            tokens: ['使', '##用', 'B', '##P', '##E', '(', 'B', '##y', '##t', '##e', 'P', '##a', '##i', '##r', 'E', '##n', '##c', '##o', '##d', '##i', '##n', '##g', ')', '训', '##练', 'L', '##L', '##M', '[UNK]', ':', 'l', '##o', '##s', '##s', '=', '-', 'l', '##o', '##g', '(', 'p', '_', 'i', ')'],
+            decoded: '使用 BPE ( Byte Pair Encoding ) 训练 LLM : loss = - log ( p _ i )',
+          },
+          {
+            name: 'Unigram',
+            sub: 'Metaspace',
+            kind: 'unigram',
+            tokens: ['▁', '使用', '▁B', 'P', 'E', '▁(', 'B', 'y', 'te', '▁P', 'air', '▁En', 'co', 'ding', ')', '▁', '训练', '▁L', 'L', 'M', '▁', '🚀', ':', '▁loss', '▁=', '▁-', 'log', '(', 'p', '_', 'i', ')'],
+            decoded: '使用 BPE (Byte Pair Encoding) 训练 LLM : loss = -log(p_i)',
+          },
+        ],
+      },
+    ];
+
+    let activeCaseId = CASES[0].id;
+    let decodeBpeBytes = false;
+
+    const escapeHtml = (str) =>
+      String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    function formatTokenInner(tok, kind) {
+      if (tok === '[UNK]') return escapeHtml(tok);
+      if (kind === 'bpe' && decodeBpeBytes) {
+        const info = decodeByteLevelToken(tok);
+        if (info.isPartial) return escapeHtml(info.text);
+        if (info.text.startsWith('␣')) {
+          return '<span class="tce-marker">␣</span>' + escapeHtml(info.text.slice(1));
+        }
+        return escapeHtml(info.text);
+      }
+      if (kind === 'bpe' && tok.startsWith('Ġ')) {
+        return '<span class="tce-marker">Ġ</span>' + escapeHtml(tok.slice(1));
+      }
+      if (kind === 'wp' && tok.startsWith('##')) {
+        return '<span class="tce-marker">##</span>' + escapeHtml(tok.slice(2));
+      }
+      if (kind === 'unigram' && tok.startsWith('▁')) {
+        return '<span class="tce-marker">▁</span>' + escapeHtml(tok.slice(1));
+      }
+      return escapeHtml(tok);
+    }
+
+    function utf8ByteLength(str) {
+      return new TextEncoder().encode(str).length;
+    }
+
+    // Build static skeleton
+    container.innerHTML = `
+      <div class="tce-toolbar">
+        <div class="tce-tabs" role="tablist"></div>
+        <label class="tce-toggle" title="将 Byte-Level BPE 的字节映射符号还原为可读 UTF-8 字符">
+          <input type="checkbox" class="tce-decode-cb" />
+          <span>BPE 字节解码 (UTF-8)</span>
+        </label>
+      </div>
+      <div class="tce-input-box">
+        <div class="tce-input-meta">
+          <span class="tce-input-label">Input 原文</span>
+          <span class="tce-input-stats"></span>
+        </div>
+        <div class="tce-input-text"></div>
+      </div>
+      <div class="tce-cards"></div>
+      <div class="tce-legend">
+        <span><code>Ġ</code> BPE 空格前缀</span>
+        <span><code>##</code> WordPiece 词内续接</span>
+        <span><code>▁</code> Unigram Metaspace 空格</span>
+        <span><code>[UNK]</code> 未登录词 (OOV)</span>
+      </div>
+      <div class="tce-tooltip" aria-hidden="true"></div>
+    `;
+
+    const tabsEl = container.querySelector('.tce-tabs');
+    const decodeCb = container.querySelector('.tce-decode-cb');
+    const statsEl = container.querySelector('.tce-input-stats');
+    const inputTextEl = container.querySelector('.tce-input-text');
+    const cardsEl = container.querySelector('.tce-cards');
+    const tooltipEl = container.querySelector('.tce-tooltip');
+
+    function showTooltip(e, tokEl) {
+      const idx = tokEl.dataset.idx;
+      const raw = tokEl.dataset.raw;
+      const kind = tokEl.dataset.kind;
+      let rows = `
+        <div class="tce-tooltip-row"><span class="tce-tooltip-key">Index</span><span class="tce-tooltip-val">#${idx}</span></div>
+        <div class="tce-tooltip-row"><span class="tce-tooltip-key">Raw Token</span><span class="tce-tooltip-val">${escapeHtml(raw)}</span></div>
+      `;
+      if (kind === 'bpe') {
+        const info = decodeByteLevelToken(raw);
+        if (info.isPartial) {
+          rows += `<div class="tce-tooltip-row"><span class="tce-tooltip-key">UTF-8 Byte</span><span class="tce-tooltip-val">${escapeHtml(info.hex)} (片段)</span></div>`;
+        } else if (info.changed) {
+          rows += `<div class="tce-tooltip-row"><span class="tce-tooltip-key">UTF-8</span><span class="tce-tooltip-val">${escapeHtml(info.rawDecoded)}</span></div>`;
+        }
+      }
+      tooltipEl.innerHTML = rows;
+      tooltipEl.style.opacity = '1';
+
+      const rect = container.getBoundingClientRect();
+      const tokRect = tokEl.getBoundingClientRect();
+      const tipW = tooltipEl.offsetWidth || 180;
+      const tipH = tooltipEl.offsetHeight || 56;
+      let x = tokRect.left - rect.left + tokRect.width / 2 - tipW / 2;
+      x = Math.max(4, Math.min(x, rect.width - tipW - 4));
+      let y = tokRect.top - rect.top - tipH - 8;
+      if (y < 4) y = tokRect.bottom - rect.top + 8;
+      tooltipEl.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+
+    function hideTooltip() {
+      tooltipEl.style.opacity = '0';
+      tooltipEl.style.transform = 'translate(-9999px, -9999px)';
+    }
+
+    function render() {
+      // Tabs
+      tabsEl.innerHTML = CASES.map(
+        (c) =>
+          `<button type="button" role="tab" class="tce-tab${c.id === activeCaseId ? ' is-active' : ''}" data-case="${c.id}" aria-selected="${c.id === activeCaseId}">${escapeHtml(c.label)}</button>`
+      ).join('');
+
+      const cur = CASES.find((c) => c.id === activeCaseId) || CASES[0];
+      const chars = Array.from(cur.original).length;
+      const bytes = utf8ByteLength(cur.original);
+      statsEl.textContent = `${chars} chars · ${bytes} UTF-8 bytes`;
+      inputTextEl.textContent = cur.original;
+
+      const minLen = Math.min(...cur.results.map((r) => r.tokens.length));
+      const maxLen = Math.max(...cur.results.map((r) => r.tokens.length));
+
+      cardsEl.innerHTML = cur.results
+        .map((r) => {
+          const len = r.tokens.length;
+          const pct = Math.max(8, Math.round((len / maxLen) * 100));
+          const isBest = len === minLen;
+          const isExact = r.decoded === cur.original;
+
+          const chipsHtml = r.tokens
+            .map((tok, idx) => {
+              const isUnk = tok === '[UNK]';
+              const isPartialByte =
+                r.kind === 'bpe' && decodeBpeBytes && decodeByteLevelToken(tok).isPartial;
+              const cls = [
+                'tce-tok',
+                isUnk ? 'is-unk' : `c${idx % 5}`,
+                isPartialByte ? 'is-byte' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return `<span class="${cls}" data-idx="${idx}" data-raw="${escapeHtml(tok)}" data-kind="${r.kind}">${formatTokenInner(tok, r.kind)}</span>`;
+            })
+            .join('');
+
+          return `
+            <div class="tce-card">
+              <div class="tce-card-header">
+                <div class="tce-card-title-group">
+                  <span class="tce-card-title">${escapeHtml(r.name)}</span>
+                  <span class="tce-card-sub">${escapeHtml(r.sub)}</span>
+                </div>
+                <div class="tce-card-metrics">
+                  <span class="tce-status ${isExact ? 'is-exact' : 'is-diff'}">
+                    ${isExact ? '✓ 无损还原' : '≠ 还原有差异'}
+                  </span>
+                  <div class="tce-bar-wrap" title="相对序列长度">
+                    <div class="tce-bar-track">
+                      <div class="tce-bar-fill${isBest ? ' is-best' : ''}" style="width:${pct}%"></div>
+                    </div>
+                    <span class="tce-len-badge${isBest ? ' is-best' : ''}">${len} tokens</span>
+                  </div>
+                </div>
+              </div>
+              <div class="tce-tokens">${chipsHtml}</div>
+              <div class="tce-decoded">
+                <span class="tce-decoded-label">Decoded</span>
+                <span class="tce-decoded-text">${escapeHtml(r.decoded)}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    tabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tce-tab');
+      if (!btn) return;
+      activeCaseId = btn.dataset.case;
+      hideTooltip();
+      render();
+    });
+
+    decodeCb.addEventListener('change', () => {
+      decodeBpeBytes = decodeCb.checked;
+      hideTooltip();
+      render();
+    });
+
+    cardsEl.addEventListener('mouseover', (e) => {
+      const tokEl = e.target.closest('.tce-tok');
+      if (tokEl) showTooltip(e, tokEl);
+    });
+
+    cardsEl.addEventListener('mouseout', (e) => {
+      const tokEl = e.target.closest('.tce-tok');
+      if (tokEl) hideTooltip();
+    });
+
+    render();
+  })();
+</script>

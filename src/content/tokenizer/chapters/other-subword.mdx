@@ -1,5 +1,9 @@
 import Algorithm from "../../../components/Algorithm.astro";
 import Accordion from "../../../components/Accordion.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
+import Image from "../../../components/Image.astro";
+
+import bpe_comparison from "../../../assets/image/bpe_comparison.png";
 
 ## Other Sub-word Tokenizers
 
@@ -286,7 +290,7 @@ class WordPieceTokenizer:
 
 Unigram [@Unigram] 也是由 Google 提出来的 tokenizer，与 BPE 和 WordPiece 不同，unigram 从一个非常大的词表开始，然后通过 prune token 来降低 vocab size, 直到达到指定大小。对于初始的大词表，我们可以基于 BPE 算法或者使用 prefix sub-word 来构建。为了保证所有的单词都可以被 tokenize, 我们还会在初始词表中加入所有 base characters.
 
-Unigram 算法的重点在于 pruning. 首先对于一个单词 $\mathbf{x}$, 我们有多种切分方式，比如单词 `'bug'` 可以被切分为如下三种形式:
+Unigram 算法的重点在于 pruning. 对于一个单词 $\mathbf{x}$, 我们有多种切分方式，比如单词 `'bug'` 可以被切分为如下三种形式:
 
 ```python
 ['b', 'u', 'g']
@@ -300,10 +304,10 @@ Unigram 算法的重点在于 pruning. 首先对于一个单词 $\mathbf{x}$, �
 S('bug') = {['b', 'u', 'g'], ['b', 'ug'],['bu', 'g']}
 ```
 
-Unigram 假设每个 word 的概率是其 sub-word 概率的乘积, 即对于包含 $n$ 个 sub-word 的单词 $\mathbf{x}=(x_1,\dots,x_n)$, 我们有:
+Unigram 假设每个 word 的概率是其 sub-word 概率的乘积, 即对于包含 $n$ 个 sub-word 的单词 $\mathbf{x}$ 的一个切分 $x=(x_1,\dots,x_n)$ (这里我们用 $\mathbf{x}$ 表示单词本身, 用 $x=(x_1,\dots,x_{n})$ 表示 $\mathbf{x}$ 的一个切分)，我们有:
 
 $$
-P(\mathbf{x}) = \prod_{i=1}^n P(x_i)
+P(x) = \prod_{i=1}^n P(x_i)
 $$
 
 在上面的三种表示中，我们有
@@ -316,10 +320,10 @@ P(\mathrm{bug}) = \begin{cases}
 \end{cases}
 $$
 
-Unigram 的目的就是选择合适的切分 $x\in S(\mathbf{x})$ (这里我们用 $\mathbf{x}$ 表示单词本身, 用 $x=(x_1,\dots,x_{n_x})$ 表示 $\mathbf{x}$ 的一个切分), 使得 $p(\mathbf{x})$ 的概率最大，其似然函数为:
+Unigram 的目的就是选择合适的切分 $x\in S(\mathbf{x})$, 使得 $P(x)$ 的概率最大，其似然函数为:
 
 $$
-\mathcal{L} = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(\mathbf{x})\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}\prod_{i=1}^{n_x}P(x_i)\right)
+\mathcal{L} = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}\prod_{i=1}^{n_x}P(x_i)\right)
 $$
 
 这里 $\mathrm{Corpus}$ 是我们的训练集。可以看出，Unigram 实际上与 WordPiece 类似，都是用了 MLE 的思想，只不过 WordPiece 要求 merge 之后概率最大化，而 Unigram 要求切分之后概率最大化。
@@ -329,68 +333,61 @@ $$
 我们将词表纳入 MLE 的求解过程，假设当前词表为 $\mathcal{V}$, 我们的目标是最大化训练集的 log likelihood:
 
 $$
-\mathcal{L}(\mathcal{V}, P) = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(\mathbf{x})\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x}, \mathcal{V})}\prod_{i=1}^{n_x}P(x_i)\right)
+\mathcal{L}(\mathcal{V}, P) = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x}, \mathcal{V})}\prod_{i=1}^{n_x}P(x_i)\right)
 $$
 
 这里 $S(\mathbf{x}, \mathcal{V})$ 表示我们使用 $\mathcal{V}$ 来对 $\mathbf{x}$ 进行切分。
 
-每一轮循环包含两个阶段：1. 基于 EM 算法更新 sub-word 概率；2. 对贡献程度最小的 token 进行剪枝。
+求解过程包含多个循环，每一轮循环包含两个阶段：1. 基于 EM 算法更新 sub-word 概率来最大化上面的 log likelihood; 2. 对贡献程度最小的 token 进行剪枝。
 
-首先我们阶段1, 这一阶段的目的是估计 sub-word $p(x_i)$ 的概率。EM 算法如下所示
+阶段 1 采用 Viterbi 近似（Hard EM）来估计每个 sub-word 的概率：E-step 使用动态规划（Viterbi 算法 [@Viterbi]）为每个词求最大对数概率切分路径并统计硬计数，M-step 对计数做平滑后归一化更新概率。其算法流程如下所示：
 
-1. initialization: 初始化 $\mathcal{V}$ 中的 sub-word $p(x_i)$ 的概率
-2. E step:
-   1. 使用 Viterbi 近似来统计 sub-word 的平均出现次数 $c(x_i)$
-3. M step: 根据平均出现次数更新 sub-word 概率 $p(x_i) \propto \mathrm{smooth}(c(x_i))$, 这里我们使用了 smooth 来避免数值不稳定
+<Algorithm id="alg_unigram_em_viterbi" title="Unigram EM Algorithm (Viterbi)">
 
-当我们求解完成之后，对每个 sub-word, 我们都尝试将其从 $\mathcal{V}$ 中移除，然后计算移除后的损失 $loss_i$, 我们依照 $loss_i$ 对 sub-word 进行排序，然后我们去掉 $\eta \%$ 比例的 sub-word.
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$，当前词表 $\mathcal{V}$ 及初始 sub-word 概率 $\{P(x)\}_{x \in \mathcal{V}}$，EM 迭代轮数 $T$，平滑常数 $\epsilon > 0$.
+- **Output**: 更新后的 sub-word 概率分布 $\{P(x)\}_{x \in \mathcal{V}}$.
 
-unigram 的伪代码逻辑如下：
+1. **For** $t = 1, \dots, T$:
+   1. **E-step（Viterbi 近似）**：初始化计数 $c(x) \gets 0$，$\forall x \in \mathcal{V}$.
+      - **For** each $(w, f) \in D$，记 $n = |w|$:
+        - 初始化 $\mathrm{dp}[0] \gets 0$，$\mathrm{dp}[i] \gets -\infty$，$\mathrm{backptr}[i] \gets -1$（$i = 1, \dots, n$）.
+        - **For** $i = 1, \dots, n$:
+          $$
+          \begin{aligned}
+            \mathrm{dp}[i] &= \max_{0 \le j < i, w[j:i] \in \mathcal{V}} \bigl(\mathrm{dp}[j] + \log P(w[j:i])\bigr)\\
+             \mathrm{backptr}[i] &= {\arg\max}_{0 \le j < i, w[j:i] \in \mathcal{V}} \bigl(\mathrm{dp}[j] + \log P(w[j:i])\bigr)
+          \end{aligned}
+          $$
+        - 从 $n$ 沿 $\mathrm{backptr}$ 回溯至 $0$，得到最优切分 $\mathbf{x}^* = (x_1^*, \dots, x_m^*)$.
+        - **For** each $x_k^* \in \mathbf{x}^*$: $c(x_k^*) \gets c(x_k^*) + f$.
+   2. **M-step（参数更新）**：使用平滑避免零概率与数值不稳定，令 $\tilde{c}(x) = \max(c(x), \epsilon)$，更新每个 $x \in \mathcal{V}$ 的概率：
+      $$
+      P(x) \gets \frac{\tilde{c}(x)}{\sum_{x' \in \mathcal{V}} \tilde{c}(x')}
+      $$
+2. **Return** $\{P(x)\}_{x \in \mathcal{V}}$.
 
-```python
-while len(model) > vocab_size:
-    scores = compute_scores(model)
-    sorted_scores = sorted(scores.items(), key=lambda x: x[1])
-    # Remove percent_to_remove tokens with the lowest scores.
-    for i in range(int(len(model) * percent_to_remove)):
-        _ = token_freqs.pop(sorted_scores[i][0])
+</Algorithm>
 
-    total_sum = sum([freq for token, freq in token_freqs.items()])
-    model = {token: -log(freq / total_sum) for token, freq in token_freqs.items()}
-```
+当我们求解完成之后，对每个 sub-word, 我们都尝试将其从 $\mathcal{V}$ 中移除，然后计算移除后的损失, 我们依照移除后的损失变化情况对 sub-word 进行排序，然后我们保留 $\eta \%$ 比例的 sub-word, 这里 $\eta$ 是一个超参数，用于减少计算开销。
 
-其中 `compute_scores` 用于计算最优分割以及从 `model` 中去掉每个 token 之后的 loss.
-
-Unigram 算法流程如下所示：
+Unigram 算法总的流程如下所示：
 
 <Algorithm id="alg_unigram" title="Unigram Language Model Algorithm">
 
 - **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$，目标词表大小 $V$，每轮保留比例 $\eta \in (0, 1)$（如 $\eta = 0.8$）.
-- **Output**: 词表 $\mathcal{V}$ 及各 sub-word 的概率分布 $\{p(x)\}_{x \in \mathcal{V}}$.
+- **Output**: 词表 $\mathcal{V}$ 及各 sub-word 的概率分布 $\{P(x)\}_{x \in \mathcal{V}}$.
 
-1. 从语料 $D$ 启发式构造一个较大的初始种子词表 $\mathcal{V}$（需包含所有单字符以防 OOV），并初始化概率 $\{p(x)\}_{x \in \mathcal{V}}$.
+1. 从语料 $D$ 启发式构造一个较大的初始种子词表 $\mathcal{V}$（需包含所有单字符以防 OOV），并初始化概率 $\{P(x)\}_{x \in \mathcal{V}}$.
 2. **While** $|\mathcal{V}| > V$:
-   1. **EM 参数估计**：固定当前词表 $\mathcal{V}$，使用 EM 算法更新 $\{p(x)\}_{x \in \mathcal{V}}$ 以最大化语料对数似然：
-      $$
-      \mathcal{L}(\mathcal{V}) = \sum_{(w, f) \in D} f \cdot \log \left(\sum_{\mathbf{x} \in S(w)} \prod_{x_j \in \mathbf{x}} p(x_j)\right)
-      $$
+   1. **EM 参数估计**：固定当前词表 $\mathcal{V}$，使用 [EM 算法](#alg_unigram_em_viterbi) 更新 $\{P(x)\}_{x \in \mathcal{V}}$
    2. **计算剪枝损失**：对每个非单字符 sub-word $x_i \in \mathcal{V}$，计算将其移除后导致的似然下降量：
       $$
       \mathrm{loss}_i = \mathcal{L}(\mathcal{V}) - \mathcal{L}(\mathcal{V} \setminus \{x_i\})
       $$
-   3. **剪枝词表**：按 $\mathrm{loss}_i$ 从大到小排序，保留前 $\max(V, \lfloor \eta |\mathcal{V}| \rfloor)$ 个 sub-word（始终保留所有单字符，避免 OOV），并重新归一化 $\{p(x)\}_{x \in \mathcal{V}}$.
-3. **Return** $\mathcal{V}, \{p(x)\}_{x \in \mathcal{V}}$.
+   3. **剪枝词表**：按 $\mathrm{loss}_i$ 从大到小排序，保留前 $\max(V, \lfloor \eta |\mathcal{V}| \rfloor)$ 个 sub-word（始终保留所有单字符，避免 OOV），并重新归一化 $\{P(x)\}_{x \in \mathcal{V}}$.
+3. **Return** $\mathcal{V}, \{P(x)\}_{x \in \mathcal{V}}$.
 
 </Algorithm>
-
-具体实现见 [Github wordpiece](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/unigram.py) (基于[HuggingFace llm course](https://HuggingFace.co/learn/llm-course/chapter6/4?fw=pt))。
-代码实现的关键在于为每个 word 选取最优分割，HuggingFace 是采取了动态规划的方法，也就是我们使用 `dp[i]` 来表示 `word[:i]` 的最优 score, 这样我们有：
-
-$$
-dp[i] = \max_{0 \leq j < i} dp[j]* p(word[j:i]),\quad \mathrm{s.t.}\ word[j:i]\in \mathcal{V}
-$$
-
-这里的乘法代表 $p(\mathbf{x}) = \prod_{i=1}^n p(x_i)$, 在实现的时候我们会取 $\log$ 变成加法，然后概率会由频率来代替。
 
 Unigram algorithm 的实现如下所示
 
@@ -658,23 +655,36 @@ class UnigramTokenizer:
 
 </Accordion>
 
-### Sub-word Tokenizer Overview
+### Overview
 
 我们仍然通过实验来进行对比，实验配置如下：TODO
 
+| Tokenizer | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) |
+| --------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- |
+| BPE       | 4,000      | 100.54    | 2.95 / 2.90 / 3.00 | 0.00%   | 83.85%   | 0.12       | 6.82       |
+| WordPiece | 4,000      | 16.31     | 1.75 / 1.19 / 3.42 | 0.59%   | 50.15%   | 0.86       | 4.42       |
+| Unigram   | 4,000      | 15.55     | 2.99 / 2.66 / 3.41 | 0.65%   | 73.40%   | 0.41       | 4.66       |
+
 实验结果如下表所示
 
-| Tokenizer | **Vocab Size** | **CR (All / EN / ZH) ↑** | **OOV (%) ↓** | **Util (%) ↑**         | **Enc (MB/s) ↑** | **Dec (MB/s) ↑** |
-| --------- | -------------- | ------------------------ | ------------- | ---------------------- | ---------------- | ---------------- |
-| BPE       |                | Word (空格/分词)         | e.g. 120k     | x.xx / x.xx / x.xx     | x.xx%            | xx.x%            |
-| WordPiece |                | Character                | e.g. 15k*     | x.xx / 1.00 / 3.00     | x.xx%            | xx.x%            |
-| Unigram   |                | Byte (UTF-8)             | 256           | **1.00** / 1.00 / 1.00 | **0.00%**        | ~90%+            |
+| Tokenizer           | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) | Batch Enc (MB/s) | Batch Dec (MB/s) |
+| ------------------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- | ---------------- | ---------------- |
+| BPE (Byte-Level)    | 16,000     | 160.27    | 3.97 / 3.92 / 4.02 | 0.00%   | 99.28%   | 0.68       | 5.29       | 1.39             | 10.29            |
+| WordPiece (BERT)    | 16,761     | 46.66     | 1.69 / 1.20 / 2.85 | 0.00%   | 48.18%   | 0.56       | 0.84       | 0.95             | 1.17             |
+| Unigram (Metaspace) | 16,000     | 2157.52   | 3.83 / 3.70 / 3.96 | 0.01%   | 76.97%   | 0.56       | 6.03       | 2.29             | 8.72             |
 
+<Image
+  src={bpe_comparison}
+  alt="BPE (Byte-Level)、WordPiece (BERT) 与 Unigram (Metaspace) 在训练耗时、压缩率与编解码吞吐上的对比"
+  caption="BPE (Byte-Level)、WordPiece (BERT) 与 Unigram (Metaspace) 在 100 MB 语料、16k 词表配置下的训练耗时、压缩率（bytes/token）及单条编解码吞吐（MB/s）对比。"
+/>
 
+下面是几个具体的案例：
 
-下面是几个具体的案例，TODO
-
-
+<HtmlEmbed
+  src="embeds/tokenizer-subword-cases.html"
+  title="Sub-word Tokenizer 分词案例对比"
+/>
 
 BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比如下表所示
 
