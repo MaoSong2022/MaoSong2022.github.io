@@ -1,0 +1,698 @@
+<div class="bpe-demo-embed"></div>
+<style>
+  .bpe-demo-embed {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+  }
+
+  /* Top controls */
+  .bpe-demo-embed .bde-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .bpe-demo-embed .bde-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .bpe-demo-embed .bde-btn {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .bpe-demo-embed .bde-btn:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+  }
+
+  .bpe-demo-embed .bde-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .bpe-demo-embed .bde-btn.is-pill {
+    border-radius: 999px;
+    color: var(--muted-color);
+  }
+
+  .bpe-demo-embed .bde-btn.is-active {
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color);
+  }
+
+  .bpe-demo-embed .bde-btn.is-active:hover:not(:disabled) {
+    color: var(--on-primary, #fff);
+  }
+
+  .bpe-demo-embed .bde-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bpe-demo-embed .bde-step-pill {
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+  }
+
+  /* Status banner */
+  .bpe-demo-embed .bde-banner {
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--primary-color);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .bpe-demo-embed .bde-banner code {
+    font-family: var(--font-mono, monospace);
+    font-size: 12.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+  }
+
+  .bpe-demo-embed .bde-stats {
+    display: flex;
+    gap: 12px;
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    color: var(--muted-color);
+  }
+
+  .bpe-demo-embed .bde-stats strong {
+    color: var(--text-color);
+  }
+
+  /* Main 2-column grid */
+  .bpe-demo-embed .bde-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  @media (max-width: 700px) {
+    .bpe-demo-embed .bde-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .bpe-demo-embed .bde-panel {
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bpe-demo-embed .bde-panel-head {
+    padding: 8px 12px;
+    background: var(--surface-bg);
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted-color);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .bpe-demo-embed .bde-panel-body {
+    padding: 12px;
+    flex: 1;
+  }
+
+  /* Word rows */
+  .bpe-demo-embed .bde-word-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .bpe-demo-embed .bde-word-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border-color);
+  }
+
+  .bpe-demo-embed .bde-word-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .bpe-demo-embed .bde-word-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .bpe-demo-embed .bde-tok {
+    font-family: var(--font-mono, monospace);
+    font-size: 13px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    transition: all 0.2s ease;
+  }
+
+  .bpe-demo-embed .bde-tok.is-next-pair {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.7);
+    color: #92400e;
+    font-weight: 700;
+  }
+
+  [data-theme="dark"] .bpe-demo-embed .bde-tok.is-next-pair {
+    background: rgba(245, 158, 11, 0.24);
+    border-color: rgba(251, 191, 36, 0.75);
+    color: #fde68a;
+  }
+
+  .bpe-demo-embed .bde-tok.is-merged-now {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.65);
+    color: #065f46;
+    font-weight: 700;
+  }
+
+  [data-theme="dark"] .bpe-demo-embed .bde-tok.is-merged-now {
+    background: rgba(16, 185, 129, 0.24);
+    border-color: rgba(52, 211, 153, 0.75);
+    color: #a7f3d0;
+  }
+
+  .bpe-demo-embed .bde-freq {
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted-color);
+    background: var(--surface-bg);
+    border: 1px solid var(--border-color);
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  /* Pair frequency bars */
+  .bpe-demo-embed .bde-pair-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .bpe-demo-embed .bde-pair-row {
+    display: grid;
+    grid-template-columns: 96px 1fr 34px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .bpe-demo-embed .bde-pair-name {
+    font-family: var(--font-mono, monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-color);
+  }
+
+  .bpe-demo-embed .bde-pair-row.is-top .bde-pair-name {
+    font-weight: 700;
+    color: var(--primary-color);
+  }
+
+  .bpe-demo-embed .bde-pair-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+
+  .bpe-demo-embed .bde-pair-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--muted-color);
+    opacity: 0.45;
+    transition: width 0.2s ease;
+  }
+
+  .bpe-demo-embed .bde-pair-row.is-top .bde-pair-fill {
+    background: var(--primary-color);
+    opacity: 1;
+  }
+
+  .bpe-demo-embed .bde-pair-count {
+    font-family: var(--font-mono, monospace);
+    text-align: right;
+    color: var(--muted-color);
+    font-weight: 600;
+  }
+
+  .bpe-demo-embed .bde-pair-row.is-top .bde-pair-count {
+    color: var(--primary-color);
+    font-weight: 700;
+  }
+
+  .bpe-demo-embed .bde-empty {
+    font-size: 12.5px;
+    color: var(--muted-color);
+    text-align: center;
+    padding: 18px 8px;
+  }
+
+  /* Merge rules strip */
+  .bpe-demo-embed .bde-merges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .bpe-demo-embed .bde-rule {
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+  }
+
+  .bpe-demo-embed .bde-rule.is-latest {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #065f46;
+    font-weight: 700;
+  }
+
+  [data-theme="dark"] .bpe-demo-embed .bde-rule.is-latest {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(52, 211, 153, 0.65);
+    color: #a7f3d0;
+  }
+
+  .bpe-demo-embed .bde-legend {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--muted-color);
+  }
+
+  .bpe-demo-embed .bde-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  .bpe-demo-embed .bde-dot.is-next {
+    background: rgba(245, 158, 11, 0.65);
+  }
+
+  .bpe-demo-embed .bde-dot.is-done {
+    background: rgba(16, 185, 129, 0.65);
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let container = scriptEl ? scriptEl.previousElementSibling : null;
+    while (container && !(container.classList && container.classList.contains('bpe-demo-embed'))) {
+      container = container.previousElementSibling;
+    }
+    if (!container) {
+      const all = Array.from(document.querySelectorAll('.bpe-demo-embed')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      container = all[all.length - 1] || null;
+    }
+    if (!container) return;
+    if (container.dataset && container.dataset.mounted === 'true') return;
+    if (container.dataset) container.dataset.mounted = 'true';
+
+    const PRESETS = [
+      {
+        id: 'classic',
+        label: '经典示例 (low / newest)',
+        maxMerges: 8,
+        words: [
+          { word: 'low', freq: 5 },
+          { word: 'lower', freq: 2 },
+          { word: 'newest', freq: 6 },
+          { word: 'widest', freq: 3 },
+        ],
+      },
+      {
+        id: 'tokenizer',
+        label: '词根示例 (token / tokenize)',
+        maxMerges: 8,
+        words: [
+          { word: 'token', freq: 6 },
+          { word: 'tokens', freq: 4 },
+          { word: 'tokenize', freq: 3 },
+          { word: 'tokenizer', freq: 5 },
+        ],
+      },
+    ];
+
+    function countPairs(wordStates) {
+      const map = new Map();
+      for (const item of wordStates) {
+        const toks = item.tokens;
+        for (let i = 0; i < toks.length - 1; i++) {
+          const key = toks[i] + '\u0000' + toks[i + 1];
+          const prev = map.get(key);
+          if (prev) prev.count += item.freq;
+          else map.set(key, { a: toks[i], b: toks[i + 1], count: item.freq });
+        }
+      }
+      return Array.from(map.values()).sort((x, y) => {
+        if (y.count !== x.count) return y.count - x.count;
+        if (x.a !== y.a) return x.a < y.a ? -1 : 1;
+        return x.b < y.b ? -1 : 1;
+      });
+    }
+
+    function computeHistory(preset) {
+      let wordStates = preset.words.map((w) => ({
+        word: w.word,
+        freq: w.freq,
+        tokens: Array.from(w.word),
+      }));
+      const baseVocab = new Set();
+      for (const w of wordStates) w.tokens.forEach((t) => baseVocab.add(t));
+
+      const steps = [];
+      const merges = [];
+
+      for (let step = 0; step <= preset.maxMerges; step++) {
+        const pairs = countPairs(wordStates);
+        const totalTokens = wordStates.reduce((acc, w) => acc + w.tokens.length * w.freq, 0);
+        steps.push({
+          step,
+          words: wordStates.map((w) => ({ ...w, tokens: w.tokens.slice() })),
+          pairs,
+          nextPair: step < preset.maxMerges && pairs.length > 0 ? pairs[0] : null,
+          merges: merges.slice(),
+          vocabSize: baseVocab.size + merges.length,
+          totalTokens,
+        });
+
+        if (step === preset.maxMerges || pairs.length === 0) break;
+
+        const best = pairs[0];
+        const mergedSym = best.a + best.b;
+        merges.push({ a: best.a, b: best.b, merged: mergedSym, count: best.count });
+
+        wordStates = wordStates.map((w) => {
+          const out = [];
+          let i = 0;
+          while (i < w.tokens.length) {
+            if (i < w.tokens.length - 1 && w.tokens[i] === best.a && w.tokens[i + 1] === best.b) {
+              out.push(mergedSym);
+              i += 2;
+            } else {
+              out.push(w.tokens[i]);
+              i += 1;
+            }
+          }
+          return { ...w, tokens: out };
+        });
+      }
+
+      return steps;
+    }
+
+    const escapeHtml = (s) =>
+      String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    let presetId = PRESETS[0].id;
+    let history = computeHistory(PRESETS[0]);
+    let curStep = 0;
+    let timer = null;
+
+    container.innerHTML = `
+      <div class="bde-topbar">
+        <div class="bde-presets"></div>
+        <div class="bde-controls">
+          <button type="button" class="bde-btn bde-prev">← 上一步</button>
+          <button type="button" class="bde-btn bde-play">▶ 自动演示</button>
+          <button type="button" class="bde-btn bde-next">下一步 →</button>
+          <button type="button" class="bde-btn bde-reset">重置</button>
+          <span class="bde-step-pill"></span>
+        </div>
+      </div>
+      <div class="bde-banner">
+        <div class="bde-banner-msg"></div>
+        <div class="bde-stats"></div>
+      </div>
+      <div class="bde-grid">
+        <div class="bde-panel">
+          <div class="bde-panel-head">
+            <span>词频词典 D (当前切分)</span>
+            <span>频率</span>
+          </div>
+          <div class="bde-panel-body bde-word-list"></div>
+        </div>
+        <div class="bde-panel">
+          <div class="bde-panel-head">
+            <span>Adjacent Pair 频次 (Top 8)</span>
+            <span>频次</span>
+          </div>
+          <div class="bde-panel-body bde-pair-list"></div>
+        </div>
+      </div>
+      <div class="bde-panel">
+        <div class="bde-panel-head">
+          <span>有序合并规则 M (Merge Rules)</span>
+          <span class="bde-merges-count"></span>
+        </div>
+        <div class="bde-panel-body bde-merges"></div>
+      </div>
+      <div class="bde-legend">
+        <span><span class="bde-dot is-next"></span>本轮将被合并的最高频 pair</span>
+        <span><span class="bde-dot is-done"></span>刚合并生成的新 token</span>
+      </div>
+    `;
+
+    const presetsEl = container.querySelector('.bde-presets');
+    const prevBtn = container.querySelector('.bde-prev');
+    const nextBtn = container.querySelector('.bde-next');
+    const playBtn = container.querySelector('.bde-play');
+    const resetBtn = container.querySelector('.bde-reset');
+    const stepPill = container.querySelector('.bde-step-pill');
+    const bannerMsg = container.querySelector('.bde-banner-msg');
+    const statsEl = container.querySelector('.bde-stats');
+    const wordListEl = container.querySelector('.bde-word-list');
+    const pairListEl = container.querySelector('.bde-pair-list');
+    const mergesEl = container.querySelector('.bde-merges');
+    const mergesCountEl = container.querySelector('.bde-merges-count');
+
+    function stopPlay() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      playBtn.textContent = '▶ 自动演示';
+    }
+
+    function render() {
+      const st = history[curStep];
+      const maxStep = history.length - 1;
+      const latestMerge = st.merges.length > 0 ? st.merges[st.merges.length - 1] : null;
+      const initTokens = history[0].totalTokens;
+
+      presetsEl.innerHTML = PRESETS.map(
+        (p) =>
+          `<button type="button" class="bde-btn is-pill${p.id === presetId ? ' is-active' : ''}" data-preset="${p.id}">${escapeHtml(p.label)}</button>`
+      ).join('');
+
+      prevBtn.disabled = curStep === 0;
+      nextBtn.disabled = curStep === maxStep;
+      stepPill.textContent = `Step ${curStep} / ${maxStep}`;
+
+      if (curStep === 0) {
+        bannerMsg.innerHTML = st.nextPair
+          ? `初始状态：所有词按基础字符切分。当前最高频 pair 为 <code>(${escapeHtml(st.nextPair.a)}, ${escapeHtml(st.nextPair.b)})</code>（频次 ${st.nextPair.count}），点击「下一步」执行合并。`
+          : '初始状态。';
+      } else if (st.nextPair) {
+        bannerMsg.innerHTML = `已合并 <code>(${escapeHtml(latestMerge.a)}, ${escapeHtml(latestMerge.b)}) → ${escapeHtml(latestMerge.merged)}</code>；下一轮最高频 pair 为 <code>(${escapeHtml(st.nextPair.a)}, ${escapeHtml(st.nextPair.b)})</code>（频次 ${st.nextPair.count}）。`;
+      } else {
+        bannerMsg.innerHTML = `演示完成：最后合并 <code>(${escapeHtml(latestMerge.a)}, ${escapeHtml(latestMerge.b)}) → ${escapeHtml(latestMerge.merged)}</code>，语料总 token 数从 ${initTokens} 压缩至 ${st.totalTokens}。`;
+      }
+
+      statsEl.innerHTML = `
+        <span>|V| = <strong>${st.vocabSize}</strong></span>
+        <span>总 Tokens = <strong>${st.totalTokens}</strong> (${Math.round((st.totalTokens / initTokens) * 100)}%)</span>
+      `;
+
+      // Render words
+      wordListEl.innerHTML = st.words
+        .map((w) => {
+          const nextIdxSet = new Set();
+          if (st.nextPair) {
+            let i = 0;
+            while (i < w.tokens.length - 1) {
+              if (w.tokens[i] === st.nextPair.a && w.tokens[i + 1] === st.nextPair.b) {
+                nextIdxSet.add(i);
+                nextIdxSet.add(i + 1);
+                i += 2;
+              } else {
+                i += 1;
+              }
+            }
+          }
+          const chips = w.tokens
+            .map((t, idx) => {
+              let cls = 'bde-tok';
+              if (nextIdxSet.has(idx)) cls += ' is-next-pair';
+              else if (latestMerge && t === latestMerge.merged) cls += ' is-merged-now';
+              return `<span class="${cls}">${escapeHtml(t)}</span>`;
+            })
+            .join('');
+          return `
+            <div class="bde-word-row">
+              <div class="bde-word-tokens">${chips}</div>
+              <span class="bde-freq">×${w.freq}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Render pairs
+      const topPairs = st.pairs.slice(0, 8);
+      if (topPairs.length === 0 || !st.nextPair) {
+        pairListEl.innerHTML = `<div class="bde-empty">${topPairs.length === 0 ? '无可合并的相邻 pair' : '已达到目标词表大小，停止合并'}</div>`;
+      } else {
+        const maxCount = topPairs[0].count;
+        pairListEl.innerHTML = topPairs
+          .map((p, idx) => {
+            const pct = Math.max(8, Math.round((p.count / maxCount) * 100));
+            return `
+              <div class="bde-pair-row${idx === 0 ? ' is-top' : ''}">
+                <span class="bde-pair-name">(${escapeHtml(p.a)}, ${escapeHtml(p.b)})</span>
+                <div class="bde-pair-track"><div class="bde-pair-fill" style="width:${pct}%"></div></div>
+                <span class="bde-pair-count">${p.count}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // Render merge rules
+      mergesCountEl.textContent = `${st.merges.length} 条规则`;
+      if (st.merges.length === 0) {
+        mergesEl.innerHTML = '<span style="font-size:12px;color:var(--muted-color);">尚未执行合并</span>';
+      } else {
+        mergesEl.innerHTML = st.merges
+          .map(
+            (m, i) =>
+              `<span class="bde-rule${i === st.merges.length - 1 ? ' is-latest' : ''}">#${i + 1} (${escapeHtml(m.a)}, ${escapeHtml(m.b)}) → ${escapeHtml(m.merged)}</span>`
+          )
+          .join('');
+      }
+    }
+
+    presetsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-preset]');
+      if (!btn) return;
+      stopPlay();
+      presetId = btn.dataset.preset;
+      const preset = PRESETS.find((p) => p.id === presetId) || PRESETS[0];
+      history = computeHistory(preset);
+      curStep = 0;
+      render();
+    });
+
+    prevBtn.addEventListener('click', () => {
+      stopPlay();
+      if (curStep > 0) {
+        curStep--;
+        render();
+      }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      stopPlay();
+      if (curStep < history.length - 1) {
+        curStep++;
+        render();
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      stopPlay();
+      curStep = 0;
+      render();
+    });
+
+    playBtn.addEventListener('click', () => {
+      if (timer) {
+        stopPlay();
+        return;
+      }
+      if (curStep >= history.length - 1) curStep = 0;
+      playBtn.textContent = '⏸ 暂停';
+      render();
+      timer = setInterval(() => {
+        if (curStep < history.length - 1) {
+          curStep++;
+          render();
+        } else {
+          stopPlay();
+        }
+      }, 1200);
+    });
+
+    render();
+  })();
+</script>
