@@ -1,6 +1,6 @@
 ## Practice
 
-这一节，我们总结一下工业级别的 tokenizer 开源工具与现代 LLM tokenizer 的核心设计要点。
+这一节，我们总结一下工业级别的 tokenizer 开源工具。
 
 ### Tiktoken
 
@@ -26,14 +26,16 @@ HuggingFace 的 tokenizer 包括两种实现：
 1. **Fast Tokenizer**：即 [tokenizers](https://github.com/huggingface/tokenizers) 包，基于 Rust 开发，支持多线程批处理，追求极致吞吐；
 2. **Slow Tokenizer**：纯 Python 实现，位于 [transformers](https://github.com/huggingface/transformers) 包中，便于快速原型与自定义逻辑（例如早期 ChatGLM [@GLM] 的 [tokenization_chatglm.py](https://huggingface.co/zai-org/chatglm-6b/blob/main/tokenization_chatglm.py)）。
 
+### Comparison
+
 三种 tokenizer packages 对比总结如下表所示
 
-|       维度       |  tiktoken   |        SentencePiece         | HuggingFace Tokenizers  |
-| :--------------: | :---------: | :--------------------------: | :---------------------: |
-|   **支持算法**   |     BPE     |         BPE, Unigram         | BPE, WordPiece, Unigram |
-|   **底层实现**   |    Rust     |             C++              |          Rust           |
-|  **预分词方式**  |    正则     |          Metaspace           |         模块化          |
-| **多语言与 OOV** |     无      |    需开启 `byte_fallback`    |   无/`byte_fallback`    |
-|     **训练**     |     弱      |             支持             |          支持           |
-|   **代表模型**   |  GPT 系列   |     T5、LLaMA 1/2、Gemma     |     当前主流大模型      |
-|   **适用场景**   | OpenAI 生态 | 多语言模型、无需外部预分词器 |      通用 LLM 训练      |
+|       维度       |      tiktoken       |        SentencePiece         |  HuggingFace Tokenizers  |
+| :--------------: | :-----------------: | :--------------------------: | :----------------------: |
+|   **支持算法**   |         BPE         |         BPE, Unigram         | BPE, WordPiece, Unigram  |
+|   **底层实现**   |        Rust         |             C++              |           Rust           |
+|  **预分词方式**  |        正则         |          Metaspace           |          模块化          |
+| **多语言与 OOV** | 无 OOV (Byte-Level) |    需开启 `byte_fallback`    | 无 OOV / `byte_fallback` |
+|     **训练**     |         弱          |             支持             |           支持           |
+|   **代表模型**   |      GPT 系列       |     T5、LLaMA 1/2、Gemma     |      当前主流大模型      |
+|   **适用场景**   |     OpenAI 生态     | 多语言模型、无需外部预分词器 |      通用 LLM 训练       |
