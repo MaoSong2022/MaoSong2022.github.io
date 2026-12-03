@@ -1,10 +1,10 @@
 ## Training-Free Tokenizer
 
-本节我们将要介绍 word tokenizer, character tokenizer 以及 byte tokenizer, 它们的特点就是实现简单，不需要额外的规则和学习，直接就可以使用。缺点在于无法适应当前大语言模型的应用场景。
+本节我们将要介绍 word tokenizer, character tokenizer 以及 byte tokenizer, 它们的特点就是实现简单，不需要额外的规则和学习，直接就可以使用。
 
 ### Word Tokenizer
 
-给定一个文本序列，我们现在需要将其转化为一个 token 序列。一个比较自然的想法是，我们按照空格将序列拆分成若干个单词，每个单词使用一个唯一的 ID 来进行记录，这样每个单词的语义都能比较好地保留。下面是一个英文和中文 word tokenizer 的例子：
+给定一个文本序列，我们现在需要将其转化为一个 token 序列。一个比较自然的想法是，我们按照空格将文本序列拆分成若干个单词，每个单词使用一个唯一的 ID 来进行记录，这样每个单词的语义都能比较好地保留。下面是一个英文和中文 word tokenizer 的例子：
 
 ```python
 import nltk
@@ -49,56 +49,46 @@ Token 数量: 9
 解码后: '大语言模型的分词器很少用纯词级别分词'
 :::
 
-构建好单词与 token ID 之间的映射之后，我们就得到了一个 word tokenizer.
+构建好单词与 token ID 之间的映射之后，我们就得到了一个 word tokenizer. Word tokenizer 的优点是能够保留语义信息（每个 token ID 都对应完整的单词），且压缩率比较高。
 
-Word tokenizer 的优点是能够保留语义信息（每个 token ID 都对应完整的单词），且压缩率比较高。
-
-但是，word tokenizer 的问题在于不能处理预定义好的词典之外的词 (out of vocabulary, OOV). 新产生的 word 或者未被收录的 word 无法被 tokenizer 处理。现有的处理方法是使用 `<UNK>` token 来表示这些 OOV 的词。
-但这样会丢失语义信息，因为我们编码成 `<UNK>` token 之后，就没办法再解码回原有的文本序列了。
+但是，word tokenizer 的问题在于不能处理预定义好的词典之外的单词 (out of vocabulary, OOV). 新产生的单词或者未被收录的单词无法被 tokenizer 处理。现有的处理方法是使用 `[UNK]` token 来表示这些 OOV 单词，这样做的问题在于会丢失语义信息，因为我们将单词编码成 `[UNK]` token 之后，就没办法再解码回原有的文本序列了。
 
 总结来说，word tokenizer 的特点为：
 
-1. 【优点】语义信息丰富，压缩率高
+1. 【优点】每个 token 表示一个单词，语义信息丰富，压缩率高
 2. 【缺点】词表很大，很多罕见单词的出现频率很低， tokenizer 的利用率低，并且对拼写错误、大小写变化敏感
-3. 【缺点】对于不在词典内的单词只能用 `<UNK>` token 表示，导致语义信息丢失
+3. 【缺点】对于不在词典内的单词只能用 `[UNK]` token 表示，导致语义信息丢失
 
-word tokenizer 的主要问题在于 tokenizer 固定之后，新的单词无法被处理 (OOV)，导致语义信息丢失。
+word tokenizer 的主要问题在于 tokenizer 固定之后，新的单词无法被处理 (OOV), 导致语义信息丢失。
 为了解决这个问题，我们可以使用 character tokenizer.
 
 ### Character Tokenizer
 
-Character tokenizer 的基本思想是**使用单个字符 (character) 而不是单词来编码文本序列**。
-如果仅处理纯英文文本，我们可以使用 ASCII 字符集（共 128 个字符）；如果需要支持中文、Emoji 等多语言文本，我们可以直接使用 **Unicode 码点 (code point)** 作为 token ID（在 Python 中对应内置函数 `ord()`）。其实现方式如下：
+Character tokenizer 的基本思想是 **使用单个字符 (character) 而不是单词来编码文本序列**。
+如果仅处理纯英文文本，我们可以使用 [ASCII](https://en.wikipedia.org/wiki/ASCII) 码（共 128 个字符）作为 token ID; 如果需要支持中文、Emoji 等多语言文本，我们可以直接使用 [Unicode](https://en.wikipedia.org/wiki/Unicode) 码点作为 token ID. 实现方式如下：
 
 ```python
 class CharacterTokenizer:
     def encode(self, s: str) -> list[int]:
-        return [ord(c) for c in s]
+        return [ord(c) for c in s] # Unicode conversion function
 
     def decode(self, token_ids: list[int]) -> str:
         return "".join(chr(token_id) for token_id in token_ids)
 ```
 
-根据我们要处理的文本序列类别，character tokenizer 的词表大小和 OOV 表现取决于字符集的选取方式：
+Character tokenizer 的词表大小和 OOV 表现取决于字符集的选取方式：
 
-- 如果直接用 **全部 Unicode 码点**（如上面的 `ord(c)`），则几乎不存在 OOV 问题，但结果是词表空间极其庞大且分布稀疏，导致词表利用率极低；
-- 如果仅从 **训练语料中统计常见字符**来构建有限字符表（比如纯英文只需不到 100 个字符），词表会小很多，但面对多语言、生僻字或新符号时依然会出现 OOV（只是比 word tokenizer 大幅缓解）。
+- 如果仅使用 ASCII 码，则 tokenizer 只支持英文，无法扩展到其他语言。
+- 如果直接用 Unicode 码点，则几乎不存在 OOV 问题，但结果是词表空间极其庞大且分布稀疏，词表利用率极低；
+- 如果仅从 **训练语料中统计常见字符** 来构建有限字符表（比如纯英文只需不到 100 个字符），词表会小很多，但面对多语言、生僻字或新符号时依然会出现 OOV.
 
-测试代码如下所示
+下面是 character tokenizer 的例子：
 
 ```python
 tokenizer = CharacterTokenizer()
 
 encoded = tokenizer.encode(text_en)
 print(f"原始文本: '{text_en}'")
-print(f"编码后 (Token IDs / ord): {encoded}")
-print(f"Token 数量: {len(encoded)}")
-
-decoded = tokenizer.decode(encoded)
-print(f"解码文本: '{decoded}'")
-
-encoded = tokenizer.encode(text_zh)
-print(f"原始文本: '{text_zh}'")
 print(f"编码后 (Token IDs / ord): {encoded}")
 print(f"Token 数量: {len(encoded)}")
 
@@ -111,6 +101,21 @@ print(f"解码文本: '{decoded}'")
 编码后 (Token IDs / ord): [73, 32, 108, 111, 118, 101, 32, 78, 76, 80, 44, 32, 97, 110, 100, 32, 116, 104, 105, 115, 32, 105, 115, 32, 97, 32, 119, 111, 114, 100, 32, 116, 111, 107, 101, 110, 105, 122, 101, 114, 33]
 Token 数量: 41
 解码文本: 'I love NLP, and this is a word tokenizer!'
+:::
+
+```python
+tokenizer = CharacterTokenizer()
+
+encoded = tokenizer.encode(text_zh)
+print(f"原始文本: '{text_zh}'")
+print(f"编码后 (Token IDs / ord): {encoded}")
+print(f"Token 数量: {len(encoded)}")
+
+decoded = tokenizer.decode(encoded)
+print(f"解码文本: '{decoded}'")
+```
+
+:::output
 原始文本: '大语言模型的分词器很少用纯词级别分词'
 编码后 (Token IDs / ord): [22823, 35821, 35328, 27169, 22411, 30340, 20998, 35789, 22120, 24456, 23569, 29992, 32431, 35789, 32423, 21035, 20998, 35789]
 Token 数量: 18
@@ -125,17 +130,17 @@ Token 数量: 18
 2. 【缺点】面向多语言时词表依然很大（Unicode 已分配字符超 15 万），大量罕见字符会降低词表利用率
 3. 【缺点】输出的 token 序列较长，单个 token 的语义信息较弱
 
+对于多语言场景，Word tokenizer 和 character tokenizer 都面临词表过大、长尾 token 利用率低的问题，那么我们能否把词表进一步缩小到极致，同时彻底消灭 OOV 呢？答案是使用 **Byte tokenizer**.
+
 ### Byte Tokenizer
 
-Word tokenizer 和面向多语言的 character tokenizer 都面临词表过大、长尾 token 利用率低的问题，那么我们能否把词表进一步缩小到极致，同时彻底消灭 OOV 呢？答案是使用 **Byte tokenizer**。
+Byte tokenizer 的基本思想是：在计算机中，**所有文本序列最终都以字节 (byte) 的形式表示**。在现代最通用的 [UTF-8](https://www.utf8.com/) 标准下，每个 Unicode 字符都会被编码为 1~4 个 byte：
 
-Byte tokenizer 的基本思想是：在计算机中，**所有文本最终都以字节 (byte) 序列的形式表示**。在现代最通用的 **UTF-8** 编码下，每个 Unicode 字符都会被编码为 1~4 个 byte：
-
-- ASCII 英文字符占 **1 个 byte**（因此仅在纯 ASCII 场景下，byte tokenizer 与 character tokenizer 是一一对应的）；
+- ASCII 英文字符占 **1 个 byte**, 因此仅在纯 ASCII 场景下，byte tokenizer 与 character tokenizer 一一对应；
 - 常见汉字占 **3 个 byte**;
 - Emoji 等特殊符号通常占 **4 个 byte**.
 
-因此，我们可以将任意文本先通过 UTF-8 编码为字节流，再以单个 byte（取值范围 `0~255`）作为 token. 代码实现如下：
+按照 UTF-8, 我们可以将任意文本序列先通过 UTF-8 编码为 byte 序列，再以单个 byte（取值范围 `0~255`）作为 token. 代码实现如下：
 
 ```python
 class ByteTokenizer:
@@ -158,6 +163,17 @@ print(f"Token 数量: {len(encoded)}")
 
 decoded = tokenizer.decode(encoded)
 print(f"解码文本: '{decoded}'")
+```
+
+:::output
+原始文本: 'I love NLP, and this is a word tokenizer!'
+编码后 (bytes): [73, 32, 108, 111, 118, 101, 32, 78, 76, 80, 44, 32, 97, 110, 100, 32, 116, 104, 105, 115, 32, 105, 115, 32, 97, 32, 119, 111, 114, 100, 32, 116, 111, 107, 101, 110, 105, 122, 101, 114, 33]
+Token 数量: 41
+解码文本: 'I love NLP, and this is a word tokenizer!'
+:::
+
+```python
+tokenizer = ByteTokenizer()
 
 encoded = tokenizer.encode(text_zh)
 print(f"原始文本: '{text_zh}'")
@@ -169,10 +185,6 @@ print(f"解码文本: '{decoded}'")
 ```
 
 :::output
-原始文本: 'I love NLP, and this is a word tokenizer!'
-编码后 (bytes): [73, 32, 108, 111, 118, 101, 32, 78, 76, 80, 44, 32, 97, 110, 100, 32, 116, 104, 105, 115, 32, 105, 115, 32, 97, 32, 119, 111, 114, 100, 32, 116, 111, 107, 101, 110, 105, 122, 101, 114, 33]
-Token 数量: 41
-解码文本: 'I love NLP, and this is a word tokenizer!'
 原始文本: '大语言模型的分词器很少用纯词级别分词'
 编码后 (bytes): [229, 164, 167, 232, 175, 173, 232, 168, 128, 230, 168, 161, 229, 158, 139, 231, 154, 132, 229, 136, 134, 232, 175, 141, 229, 153, 168, 229, 190, 136, 229, 176, 145, 231, 148, 168, 231, 186, 175, 232, 175, 141, 231, 186, 167, 229, 136, 171, 229, 136, 134, 232, 175, 141]
 Token 数量: 54
@@ -181,47 +193,50 @@ Token 数量: 54
 
 对比两段输出可以直观看出 character tokenizer 和 byte tokenizer 的区别与相似之处：
 
-1. 对于英文文本序列，由于 UTF-8 和字符表示是相同的，因此其输出的 token ID sequence 长度也相同
-2. 对于其他文本序列，由于 UTF-8 使用更多的 bytes 来表示，因此其 token ID sequence 会更长，从 18 增加到了 54（刚好 3 倍，因为每个中文字符在 UTF-8 中由 3 bytes 表示）。
+1. 对于英文文本序列，由于 UTF-8 和字符表示是相同的，因此其输出的 token ID 序列长度也相同
+2. 对于其他文本序列，由于 UTF-8 使用更多的 bytes 来表示，因此其 token ID 序列会更长（对于中文， token ID 序列长度从 character tokenizer 的 18 增加到了 54，刚好 3 倍，因为每个中文字符在 UTF-8 中由 3 bytes 表示）。
 
-Byte tokenizer 的词表大小固定为 `256`（一个 byte 有 $2^8 = 256$ 种可能取值），因此彻底解决 word tokenizer 和 character tokenizer 的**词表过大**和 **OOV** 这两个问题。
+Byte tokenizer 的词表大小固定为 $256$（一个 byte 有 $2^8 = 256$ 种可能取值），彻底解决了 word tokenizer 和 character tokenizer 的 **词表过大** 和 **OOV** 这两个问题。
+但相应的代价是：
 
-但相应的代价是**把序列过长和语义碎片化的问题进一步放大了**：中文等非 ASCII 文本在字节级上的序列长度甚至是字符级的约 3 倍。
-我们知道，[Transformer 的 attention 计算量](https://maosong.website/blog/llm-resource-computation/) 与 token ID 序列长度呈平方级关系（序列长度增加 10 倍，attention 计算量就会增加 100 倍），使用 byte tokenizer 将导致计算量激增，并且有效上下文窗口也会被大幅压缩，因此直接将 byte tokenizer 用于大语言模型的计算开销难以接受。
+1. **token ID 序列过长**：中文等非 ASCII 文本在字节级上的序列长度是字符级的 3 倍左右，这导致 [attention 的计算量](https://maosong.website/blog/llm-resource-computation/) 激增，有效上下文窗口减小。
+2. **语义信息被严重损坏**: 对于非英文，一个字符由多个 token 表示，严重影响了单个 token 所携带的语义信息，提高了模型学习的难度。
 
 总结来说，byte tokenizer 的特点如下：
 
 1. 【优点】词表极小且固定 (256), 实现简单，不存在 OOV 问题，支持所有语言与符号
-2. 【缺点】产生的 token 序列过长（尤其对非英文文本），大幅增加了 Transformer 的计算与显存开销
-3. 【缺点】单个 byte 本身几乎没有语义信息，增加了模型的学习难度
+2. 【缺点】产生的 token 序列过长（对于非英文文本），大幅增加了 attention 的计算与显存开销
+3. 【缺点】单个 token (byte) 本身几乎没有语义信息，增加了模型的学习难度
 
 ### 总结
 
-我们通过实验对比三种 tokenizer, 由于这三种 tokenizer 都不需要进行训练，因此我们直接进行测试
+我们通过实验对比三种 training-free tokenizer, 对于 word tokenizer 和 char tokenizer, 我们提供训练集用于构建和对比，测试集的结果如下表所示
 
-| Tokenizer          | Vocab Size | CR (All / EN / ZH) | OOV (%) | OOV (EN / ZH)  | Util (%) | Enc (MB/s) | Dec (MB/s) |
-| ------------------ | ---------- | ------------------ | ------- | -------------- | -------- | ---------- | ---------- |
-| Word (Train Vocab) | 520,447    | 5.05 / 5.38 / 4.75 | 2.28%   | 2.60% / 2.00%  | 19.34%   | 0.39       | 9.72       |
-| Char (ASCII)       | 129        | 1.48 / 1.00 / 2.79 | 23.86%  | 0.26% / 89.34% | 99.22%   | 5.66       | 8.21       |
-| Char (Train Vocab) | 8,724      | 1.48 / 1.00 / 2.79 | 0.00%   | 0.00% / 0.01%  | 58.05%   | 4.12       | 5.18       |
-| Char (Unicode)     | 1,114,112  | 1.48 / 1.00 / 2.79 | 0.00%   | 0.00% / 0.00%  | 0.47%    | 24.27      | 24.04      |
-| Byte (UTF-8)       | 256        | 1.00 / 1.00 / 1.00 | 0.00%   | 0.00% / 0.00%  | 89.45%   | 189.22     | 133.73     |
+| Tokenizer      | Vocab Size | CR (All / EN / ZH) | OOV (All / EN / ZH)     | Util (%) | Enc (MB/s) | Dec (MB/s) |
+| -------------- | ---------- | ------------------ | ----------------------- | -------- | ---------- | ---------- |
+| Word (Train)   | 520,447    | 5.05 / 5.38 / 4.75 | 2.28% / 2.60% / 2.00%   | 19.34%   | 0.39       | 9.72       |
+| Char (ASCII)   | 129        | 1.48 / 1.00 / 2.79 | 23.86% / 0.26% / 89.34% | 99.22%   | 5.66       | 8.21       |
+| Char (Train)   | 8,724      | 1.48 / 1.00 / 2.79 | 0.00% / 0.00% / 0.01%   | 58.05%   | 4.12       | 5.18       |
+| Char (Unicode) | 1,114,112  | 1.48 / 1.00 / 2.79 | 0.00% /0.00% / 0.00%    | 0.47%    | 24.27      | 24.04      |
+| Byte (UTF-8)   | 256        | 1.00 / 1.00 / 1.00 | 0.00% / 0.00% / 0.00%   | 89.45%   | 189.22     | 133.73     |
+
+可以看到：
+
+1. 基于训练集的 word tokenizer 压缩率最高，但是利用率很低，说明大部分单词出现频率低
+2. 基于 ASCII 的 char tokenizer 词表最小，但是中文的 OOV 率达到 $89\%$, 说明完全无法处理中文
+3. 基于训练集的 char tokenizer 在前两者之间达到了一个均衡，但仍然存在 OOV 的现象
+4. 基于 Unicode 的 char tokenizer 利用率几乎为 0, 冗余性最高
+5. byte tokenizer 的 encode/decoding 效率最高，词表很小，但是压缩率只有 1.0, 最终生成的 token ID 序列会非常长
 
 我们总结一下 word tokenizer、character tokenizer 以及 byte tokenizer 三者各自的特点：
 
-| Feature        | Word Tokenizer      | Character Tokenizer | Byte Tokenizer                  |
-| -------------- | ------------------- | ------------------- | ------------------------------- |
-| 切分粒度       | 粗（单词）          | 取决于编码          | 细（字节 / UTF-8 byte）         |
-| 词表大小       | 很大（数万~数十万） | 取决于编码          | 极小且固定（256）               |
-| OOV 支持       | 差                  | 取决于编码          | 最好（无 OOV）                  |
-| 输出序列长度   | 短                  | 长                  | 非常长（中文约为字符级的 3 倍） |
-| 语义信息       | 强                  | 弱                  | 极弱                            |
-| 拼写错误鲁棒性 | 差                  | 好                  | 好                              |
+|    Feature     | Word Tokenizer | Character Tokenizer | Byte Tokenizer |
+| :------------: | :------------: | :-----------------: | :------------: |
+|    切分粒度    |       粗       |     取决于编码      |       细       |
+|    词表大小    |      很大      |     取决于编码      |      256       |
+|    OOV 支持    |       差       |     取决于编码      |     无 OOV     |
+|  输出序列长度  |       短       |         长          |     非常长     |
+|    语义信息    |       强       |        一般         |      极弱      |
+| 拼写错误鲁棒性 |       差       |         好          |       好       |
 
-因此，这三种 tokenizer 尽管实现起来很简单，但各自都存在明显的短板：
-
-- word 级别词表大且 OOV 现象明显
-- character 级别在多语言下词表依然偏大且序列较长
-- byte 级别词表虽小但序列过长。
-
-为了在**词表大小**与**序列长度**之间取得平衡，现代大语言模型普遍采用折中方案：使用 **sub-word tokenizer**, 也就是介于 word tokenizer 和 byte tokenizer 之间的方法。
+为了在 **词表大小**，OOV 与 **序列长度** 之间取得平衡，现代大语言模型普遍采用折中方案：使用 **sub-word tokenizer**, 也就是介于 word tokenizer 和 byte tokenizer 之间的方法。

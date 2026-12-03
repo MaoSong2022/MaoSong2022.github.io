@@ -4,9 +4,9 @@ import Note from "../../../components/Note.astro";
 
 Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，核心要点如下：
 
-- **核心思想**：一方面，attention 计算与 token ID sequence length 呈平方复杂度关系，另一方面，词表太大容易产生长尾分布问题。因此我们需要在这两者之间进行权衡，而 sub-word tokenizer 则是基于这个原则出发来设计和优化的
-- **主流算法**：**BPE** 自底向上按 frequency 来 merge 高频 pair（GPT 系列），**WordPiece** 按互信息得分合并 (BERT), **Unigram** 自顶向下基于 EM 与动态规划剪枝词表 (T5 / SentencePiece).
-- **工程实践**：通过 `pair_to_word` 索引与增量更新 `pair_freq` 可大幅加速 BPE 训练；工程落地优先考虑 **HuggingFace Tokenizers**（Rust 加速、生态完善）、**SentencePiece**（多语言友好）或 **tiktoken**（GPT 计数与推理）。
+- **核心思想**：一方面，attention 计算与 token ID sequence length 呈平方复杂度关系，另一方面，设计词表时需要考虑词表的长尾分布和 OOV 问题，sub-word tokenizer 在这两者之间达到了一个比较好的平衡。
+- **主流算法**：**BBPE** 是目前大模型使用的主流算法，其特点为压缩率高，无 OOV 现象，可扩展性强，可并行。
+- **工程实践**： [HuggingFace Tokenizers](https://github.com/huggingface/tokenizers) 对各种 tokenizer 已经有比较成熟高效的支持，是第一选择。
 
 </Note>
 
@@ -14,9 +14,9 @@ Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，核心要
 
 ### What is Tokenization
 
-在自然语言处理中，tokenizer 的作用是**将一个文本序列通过一个字典转化为一个 token ID 的序列**。
+在自然语言处理中，tokenizer 的作用是**将一个文本序列通过一个字典转化为一个 token ID 序列**。
 回顾图片分类 (image classification) 任务，我们将类别 (cat, dog, string 类型) 映射为一个类别对应的 ID ( int 类型), 然后让模型预测的是这个类别对应的 ID，而不是类别本身。
-tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 的字典，下表展示了两个例子：
+tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 的字典，[TODO: 是否直接使用 sub-word tokenizer 分词案例对比]下表展示了两个例子：
 
 |          Text           |                Token IDs                |
 | :---------------------: | :-------------------------------------: |
@@ -25,7 +25,7 @@ tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 
 
 ### Why Tokenization
 
-Tokenization 将非结构化输入（文本序列）转化为结构化输入 (token ID 序列)，其重要性体现在：
+Tokenization 将文本序列（非结构化输入）转化为 token ID 序列 (结构化输入)，其重要性体现在：
 
 1. Representation, 通过合适的 tokenization, 我们可以表示任意文本序列，避免 OOV (out of vocabulary)
 2. Efficiency, token ID 序列长度直接影响 attention 的 computation cost
@@ -35,13 +35,13 @@ Tokenization 将非结构化输入（文本序列）转化为结构化输入 (to
 
 一般来说，一个 tokenizer 处理文本序列的过程有两步：
 
-1. pre-tokenize, 也就是预处理，我们需要将文本序列分割成合适大小的 chunks (words, sub-words 或者 bytes)
-2. tokenize, 构建 chunks (words) 到 token ID 的映射
+1. `pre-tokenize`, 将文本序列分割成合适大小的 chunks (words, sub-words 或者 bytes)
+2. `tokenize`, 构建 chunks (words) 到 token ID 的映射
 
 我们可以使用不同的方法来构建 tokenizer, 构建好 tokenizer 之后，我们还要保证 tokenizer 提供两个接口：
 
-1. encoding, 给定文本序列，将其映射到字典中去得到对应的 token ID 序列
-2. decoding, 给定 token ID 序列，将其解码成原始的文本序列
+1. `encoding`, 给定文本序列，将其映射到字典中去得到对应的 token ID 序列
+2. `decoding`, 给定 token ID 序列，将其解码成原始的文本序列
 
 ### Metric
 
@@ -49,30 +49,41 @@ Tokenization 将非结构化输入（文本序列）转化为结构化输入 (to
 
 为了评估和对比不同 tokenizer, 我们先介绍几个指标：
 
-压缩率 (compression ratio) 定义为平均每个 token 能表示的 UTF-8 bytes 的数量 （bytes per token), 压缩率越高说明最终生成的 token ID 序列越短，attention 计算开销越低。计算方式为
+- 压缩率 (compression ratio) 定义为平均每个 token 能表示的 UTF-8 bytes 的数量 （bytes per token), 压缩率越高说明最终生成的 token ID 序列越短，attention 计算开销越低。计算方式为
 
 $$
 \mathrm{CR} = \frac{\sum_{s\in\mathcal{D}}B(s)}{\sum_{s\in\mathcal{D}}|T(s)|}
 $$
 
-OOV rate 定义为测试集合中，被映射为 `[UNK]` 的 token 占比。这个数值越低越好，说明 encode 过程中语义信息丢失越少。计算方式为
+- OOV rate 定义为测试集合中，被映射为 `[UNK]` 的 token 占比。这个数值越低越好，说明 encode 过程中语义信息丢失越少。计算方式为
 
 $$
-\mathrm{OOV\_rate} = \frac{\sum_{s\in\mathcal{D}}\sum_{t\in T(s)}\mathbb{I}(t=\mathrm{[UNK]})}{\sum_{s\in\mathcal{D}}|T(s)|}
+\mathrm{OOV} = \frac{\sum_{s\in\mathcal{D}}\sum_{t\in T(s)}\mathbb{I}(t=\mathrm{[UNK]})}{\sum_{s\in\mathcal{D}}|T(s)|}
 $$
 
-词表利用率 (vocabulary utilization ratio) 定义为测试集合中实际出现的 unique token 数量占总词表大小的比例，这衡量了词表的冗余性。假设测试集合上出现的 unique token 集合为 $\mathcal{U}(\mathcal{D})=\cup_{s\in\mathcal{D}}\{t\mid t\in T(s)\}$, 则计算方式为
+- 词表利用率 (vocabulary utilization ratio) 定义为测试集合中实际出现的 unique token 数量占总词表大小的比例，这衡量了词表的冗余性。假设测试集合上出现的 unique token 集合为 $\mathcal{U}(\mathcal{D})=\cup_{s\in\mathcal{D}}\{t\mid t\in T(s)\}$, 则计算方式为
 
 $$
-\mathrm{Utilization} = \frac{|\mathcal{U}(\mathcal{D})|}{|\mathcal{V}|}
+\mathrm{Util} = \frac{|\mathcal{U}(\mathcal{D})|}{|\mathcal{V}|}
 $$
 
-Encoding/decoding speed 定义为单位时间内处理的原始 UTF-8 文本数据量，单位统一为 `MB/s`, 计算方式为
+- Encoding/decoding speed 定义为单位时间内处理的原始 UTF-8 文本数据量，单位统一为 `MB/s`, 计算方式为
 
 $$
-\mathrm{speed}_{\mathrm{enc}} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{enc}}}, \mathrm{speed}_{\mathrm{dec}} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{dec}}}
+\mathrm{Enc} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{enc}}},\quad \mathrm{Dec} = \frac{\sum_{s\in\mathcal{D}}B(s)/1024^2}{t_{\mathrm{dec}}}
 $$
 
-接下来，我们将首先简单介绍一下 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
-然后，我们介绍现代大语言模型中使用最多的 BPE tokenizer 以及一些其他的 sub-word tokenizer.
-最后，我们总结一下当前关于 tokenizer 的一些实践。
+我们使用 [fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) 和 [Fineweb-Edu-Chinese-V2.1](https://huggingface.co/datasets/opencsg/Fineweb-Edu-Chinese-V2.1) 作为数据源，数据集情况如下表所示
+
+| Data       | Source                   | Size  |
+| ---------- | ------------------------ | ----- |
+| Train (EN) | fineweb-edu              | 50 MB |
+| Train (ZH) | Fineweb-Edu-Chinese-V2.1 | 50 MB |
+| Val (EN)   | fineweb-edu              | 5 MB  |
+| Val (ZH)   | Fineweb-Edu-Chinese-V2.1 | 5 MB  |
+
+---
+
+接下来，我们将首先介绍 [training-free tokenizer](#training-free-tokenizer), 包括 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
+然后，我们介绍现代大语言模型中使用最多的 [BPE tokenizer](#sub-word-tokenizer-byte-pair-encoding) 以及其他 [sub-word tokenizers](#other-sub-word-tokenizers).
+最后，我们总结一下当前关于 tokenizer 的一些 [practice](#practice) 并进行 [总结](#takeaway)。
