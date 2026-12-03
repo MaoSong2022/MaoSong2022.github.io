@@ -11,23 +11,23 @@ import bpe_performance from "../../../assets/image/bpe_performance.png";
 
 实际生活中，对于出现频率比较高的词，我们会有一个简写的方式，也就是我们使用一个新的单词来表示这个词。
 比如在英语中，我们会使用 `plz` 来代替 `please` 以及使用 `how r u` 来代替 `how are you`.
-BPE [@BPE], 即 byte pair encoding 的原理类似，**对于出现频率比较高的 byte pair, 我们会使用一个新的 byte 来表示**, 这样就压缩了 sequence 的长度，并且语义信息也得到了保留。
+BPE [@BPE], 即 byte pair encoding 的原理类似，**对于出现频率比较高的 byte pair, 我们会使用一个新的 byte 来表示**, 这样就压缩了序列的长度，并且也保留了语义信息。
 
 BPE 算法包括以下几个步骤:
 
 1. 对文本序列进行 pre-tokenize, 将文本序列分割成不同的单词
 2. 统计每个单词的频率，每个单词由 byte tuple 来表示
-3. 当 `len(vocab)<vocab_size` 时，重复以下步骤:
+3. 当词表小于指定词表大小时，重复以下步骤:
    1. 对所有单词，统计其 adjacent byte pair 的频率
    2. 对于出现频率最高的 pair, 使用一个新的 byte 来表示
    3. 将新的 byte 和其对应的 `token_id` 加入到 `vocab` 中，并更新单词的分割表示
 
-算法流程如下 [@BPE]：
+BPE 算法流程如下 [@BPE]：
 
 <Algorithm id="alg_naive_bpe" title="Naive BPE Algorithm">
 
-- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$, $w=(s_{1},\dots,s_{m})$ 使用 byte tuple 来表示， $f$ 为$w$ 对应的 frequency, 词表大小 $V$.
-- **Output**: Ordered merge pair $\mathcal{M}$, 词表 $\mathcal{V}$.
+- **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$, $w=(s_{1},\dots,s_{m})$ 使用 byte tuple 来表示， $f$ 为 $w$ 对应的 frequency, 词表大小 $V$.
+- **Output**: 合并列表 $\mathcal{M}$, 词表 $\mathcal{V}$.
 
 1. $\mathcal{V}\gets []$, 将基本符号如 ASCII 表加入到 $\mathcal{V}$, $\mathcal{M} \gets []$.
 2. **While** $|\mathcal{V}| < V$:
@@ -36,25 +36,18 @@ BPE 算法包括以下几个步骤:
       - **For** each $(w, f) \in D$, where $w = (s_1, s_2, \dots, s_m)$:
         - **For** $i = 1, \dots, m - 1$:
           - $\mathrm{pairs}[s_i, s_{i+1}] \gets \mathrm{pairs}[s_i, s_{i+1}] + f$
-   2. 选择频率最高的 adjacent byte pair:
-      $$
-      (a^*, b^*) = \arg\max_{(a, b)} \mathrm{pairs}[a, b]
-      $$
+   2. 选择频率最高的 adjacent byte pair: $(a^*, b^*) = \arg\max_{(a, b)} \mathrm{pairs}[a, b]$
    3. 对 $w \in D$, 更新 byte tuple 表示：将 byte tuple 中所有 $(a^*, b^*)$ 替换为一个新的 byte, 记作 $c^* = a^* b^*$.
    4. 更新 $\mathcal{V}.\mathrm{append}(c^*)$, $\mathcal{M}.\mathrm{append}((a^*, b^*) \to c^*)$.
 3. **Return** $\mathcal{M}, \mathcal{V}$.
 
 </Algorithm>
 
-下面通过一个交互式示例，逐步演示 BPE 统计 adjacent pair 频次、选择最高频 pair 并执行合并的全过程：
+下面是一个交互式示例，逐步演了示 BPE 统计 adjacent pair 频次、选择最高频 pair 并执行合并的全过程：
 
-<HtmlEmbed
-  src="embeds/bpe-merge-demo.html"
-  title="BPE Merge 交互式步骤演示"
-  desc="点击「下一步」或「自动演示」观察每轮高频 pair 的选择与词频表更新，支持切换不同示例语料。"
-/>
+<HtmlEmbed src="embeds/bpe-merge-demo.html" title="BPE Merge 交互式步骤演示" />
 
-实现代码如下，完整代码见 [Github naive BPE](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/naive_bpe.py)
+BPE 算法代码实现代码如下
 
 <Accordion title="Naive BPE Algorithm Implementation">
 
@@ -128,23 +121,22 @@ def train_bpe_naive(
 
 ### 高效实现
 
-BPE 的原理很简单：挑选出现频率最高的 adjacent byte pair, 然后将其替换为一个新的 byte pair. 我们也实现了其 naive 版本，但是 naive 版本的问题是效率太低，这一节我们将要优化 BPE 算法的效率。
+BPE 的原理很简单：每一轮，我们对 adjacent byte pair 进行计数，然后挑选出现频率最高的 adjacent byte pair, 最后将其替换为一个新的 byte pair. 但是这样做的问题是效率太低，因此这一节我们将要优化 BPE 算法的效率。
 
-首先，我们不需要遍历所有的 word, 只有含有 `max_pair` 的 word 我们才需要处理（更新 word 的 byte tuple 表示）。因此，第一个改进点就是使用 `pair_to_word` 来记录每个 pair 的 word 来源，比如：
+首先，我们不需要遍历所有的单词，只有含有 `max_pair` 的单词我们才需要处理（更新单词的 byte tuple 表示）。因此，第一个改进点就是使用 `pair_to_word` 来记录每个 pair 的单词来源，比如：
 
 ```python
 pair_to_word = {
-    (b' ', b't'): [b' the', b' it'],
-    (b't', b'h'): [b'the']
+    (b' ', b't'): [b' the', b' tiny'],
+    (b't', b'h'): [b' the', b' them'],
 }
 ```
 
-这样，我们在 merge 的时候，直接使用 `pair_to_word[max_pair]` 来获取需要被更新的 word 就可以了，而不需要完整遍历所有 word.
+这样，我们在 merge 的时候，直接使用 `pair_to_word[max_pair]` 来获取需要被更新的单词就可以了，而不需要完整遍历所有单词。
 
-其次，注意到每次 merge 之后，我们都需要重新计算一次 `pair_freq`, 实际上，只有被 merge 的 word, 即 `pair_to_word[max_pair]` 才需要被重新计数，其他 word 的计数是不变的。
-因此，第二个改进点就是在 merge 的过程中就更新 `pair_freq`, 而不是重新计算。
-为了达到这个目标，我们只需要两个操作。
-我们用 `(b'x', b'a', b'b', b'y')` 和 `max_pair=(b'a', b'b')` 来说明，merge 之前，这个 word 贡献的 `pair_freq` 为：
+其次，注意到每次 merge 之后，我们都需要重新计算一次 `pair_freq`, 实际上，只有被 merge 的单词，即 `pair_to_word[max_pair]` 才需要被重新计数，其他单词的计数是不变的。因此，第二个改进点就是在 merge 的过程中就更新 `pair_freq`, 而不是重新计算。为了达到这个目标，我们只需要两个操作。
+
+我们用 `(b'x', b'a', b'b', b'y')` 和 `max_pair=(b'a', b'b')` 来说明，merge 之前，这个单词贡献的 `pair_freq` 为：
 
 ```python
 {
@@ -154,7 +146,7 @@ pair_to_word = {
 }
 ```
 
-merge 之后，word 变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的新的 token 为`b'z'`), 这时候的计数为:
+merge 之后，这个单词变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的新的 token 为`b'z'`), 此时计数变为:
 
 ```python
 {
@@ -166,25 +158,29 @@ merge 之后，word 变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的�
 }
 ```
 
-也就是说，merge 之后，这个 word 的三个 byte pair 的计数减少了 1, 分别是
+也就是说，merge 之后，这个单词的三个 byte pair 的计数减少了 1, 分别是
 
-1. `(token_seq[i-1], merge_pair[0])`
-2. `merge_pair`
-3. `(merge_pair[1], token_seq[i+2])`
+```python
+(token_seq[i-1], merge_pair[0])
+merge_pair
+(merge_pair[1], token_seq[i+2])
+```
 
 两个 byte pair 的个数增加了 1, 分别是
 
-1. `(token_seq[i-1], new_token)`
-2. `(new_token, token_seq[i+2])`
+```python
+(token_seq[i-1], new_token)
+(new_token, token_seq[i+2])
+```
 
 这里 `merge_pair=(token_seq[i], token_seq[i+1])`.
 
-基于这个结论，我们就可以优化 BPE 算法了，算法流程如下：
+基于这两个改进，我们就可以优化 [naive BPE algorithm](#alg_naive_bpe) 了，算法流程如下：
 
 <Algorithm id="alg_efficient_bpe" title="Efficient BPE Algorithm">
 
 - **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$, $w=(s_{1},\dots,s_{m})$ 使用 byte tuple 来表示，$f$ 为 $w$ 对应的 frequency，词表大小 $V$.
-- **Output**: Ordered merge pair $\mathcal{M}$, 词表 $\mathcal{V}$.
+- **Output**: 合并列表 $\mathcal{M}$, 词表 $\mathcal{V}$.
 
 1. $\mathcal{V}\gets []$, 将基本符号如 ASCII 表加入到 $\mathcal{V}$, $\mathcal{M} \gets []$
 2. 统计 $D$ 中 adjacent byte pair 频率并记录索引：
@@ -194,10 +190,7 @@ merge 之后，word 变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的�
        - $\mathrm{pair\_freq}[s_i, s_{i+1}] \gets \mathrm{pair\_freq}[s_i, s_{i+1}] + f$
        - $\mathrm{pair\_to\_word}[s_i, s_{i+1}] \gets \mathrm{pair\_to\_word}[s_i, s_{i+1}] \cup \{w\}$
 3. **While** $|\mathcal{V}| < V$:
-   1. 选择频率最高的 adjacent byte pair:
-      $$
-      (a^*, b^*) = \arg\max_{(a, b)} \mathrm{pair\_freq}[a, b]
-      $$
+   1. 选择频率最高的 adjacent byte pair: $(a^*, b^*) = \arg\max_{(a, b)} \mathrm{pair\_freq}[a, b]$
    2. 创建新 token $c^* = a^* b^*$，更新：$\mathcal{V}.\mathrm{append}(c^*)$, $\mathcal{M}.\mathrm{append}((a^*, b^*) \to c^*)$
    3. 对包含 $(a^*, b^*)$ 的单词进行局部更新：
       - **For** each $w \in \mathrm{pair\_to\_word}[a^*, b^*]$ (with frequency $f = D[w]$):
@@ -210,14 +203,12 @@ merge 之后，word 变成了 `(b'x', b'z', b'y')` (假设 `max_pair` 对应的�
 
 </Algorithm>
 
-相比于 [Naive BPE algorithm](#alg_naive_bpe), efficient BPE algorithm:
+可以看到，相比于 [Naive BPE algorithm](#alg_naive_bpe), efficient BPE algorithm 有如下改进:
 
-1. word 频率只计算一次
-2. merge byte pair 之后，只更新包含 byte pair 的 words
+1. word 频率只在循环开始时计算一次，大幅度减少了重新计数带来的开销
+2. merge byte pair 之后，只通过 `pair_to_wird` 更新包含 byte pair 的 words, 避免遍历开销
 
-基于这两点改进，efficient BPE 效率得到了巨大提升。
-
-Efficient BPE algorithm 算法核心代码如下所示，完整实现见 [Github](https://github.com/MaoSong2022/assignment1-basics/blob/main/cs336_basics/efficient_bpe.py)
+基于这两点改进，BPE 的训练效率有巨大提升。Efficient BPE algorithm 的实现如下所示
 
 <Accordion title="Efficient BPE Algorithm Implementation">
 
@@ -305,7 +296,7 @@ def train_bpe_efficient(
 
 </Accordion>
 
-Naive BPE, Efficient BPE, HuggingFace tokenizers (Rust) 的训练效率对比如下
+首先，我们在训练集中采样 1MB EN 数据和 1MB ZH 数据，对比 Naive BPE, Efficient BPE, HuggingFace tokenizers (Rust) 在不同 vocabulary size 下的的训练效率，结果如下表所示
 
 | Vocab Size | Naive    | Efficient | HF     | Efficient vs Naive | HF vs Naive |
 | ---------- | -------- | --------- | ------ | ------------------ | ----------- |
@@ -313,7 +304,9 @@ Naive BPE, Efficient BPE, HuggingFace tokenizers (Rust) 的训练效率对比如
 | 1,000      | 340.11s  | 56.263s   | 2.562s | 6.0x               | 132.8x      |
 | 2,000      | 730.805s | 117.602s  | 2.345s | 6.2x               | 311.6x      |
 
-对于不同大小训练语料，三种方法的效率对比如下
+从实验结果可以看到，naive BPE 的效率最低，efficient BPE 效率是 naive BPE 的 6 倍左右，而 HuggingFace tokenizers (Rust) 由于进行了大量的优化，其训练效率非常高。
+
+接下来，我们固定 vocabulary size 为 1000, 使用不同大小训练语料来对比三种方法的效率，实验结果如下表所示
 
 | Corpus | Unique Words | Pre-tok | Naive    | Efficient | HF     | Efficient vs Naive | HF vs Naive |
 | ------ | ------------ | ------- | -------- | --------- | ------ | ------------------ | ----------- |
@@ -322,30 +315,24 @@ Naive BPE, Efficient BPE, HuggingFace tokenizers (Rust) 的训练效率对比如
 | 2.0MB  | 53,543       | 0.384s  | 349.746s | 57.633s   | 2.203s | 6.1x               | 158.8x      |
 | 5.0MB  | 116,484      | 0.961s  | 821.142s | 126.147s  | 7.099s | 6.5x               | 115.7x      |
 
+可以看到，效率对比的结果与上一个实验结果基本一致。
+
+[TODO] 这个 plot 完全复现上面两个表格的结果，是否有必要？
+
 <Image
   src={bpe_performance}
   alt="Naive BPE, Efficient BPE 与 HuggingFace Tokenizers (Rust) 在不同词表大小和语料规模下的训练耗时对比"
   caption="Naive BPE (Python)、Efficient BPE (Python) 与 HF Tokenizers (Rust) 在不同词表大小（左，2 MB 语料）与不同语料规模（右，Vocab = 1000）下的训练耗时对比（对数坐标）。"
 />
 
-效率对比如下所示
-
-|       Tokenizer        | Vocab Size |   Enc    |    Dec    |
-| :--------------------: | :--------: | :------: | :-------: |
-|  Python BPETokenizer   |   2,000    | 0.11MB/s | 16.39MB/s |
-| HF BPE (Rust, single)  |   2,000    | 0.99MB/s | 6.35MB/s  |
-| HF BPE (Rust, batched) |   2,000    | 1.51MB/s | 8.01MB/s  |
-
-可以看到，Efficient BPE 相比于 Naive BPE 有 4 倍以上提升，并且随 vocab size 提升而逐渐增加。 HuggingFace tokenizers 由于进行了更多优化，其效率会进一步提高
-
 ### Encoding and Decoding
 
-当训练好 BPE tokenizer 之后，我们就可以基于算法输出的 merge pair $\mathcal{M}$ 和词表 $\mathcal{V}$ 将新的文本序列转换为 token ID sequence 了。
+当训练好 BPE tokenizer 之后，我们就可以基于算法输出的合并列表 $\mathcal{M}$ 和词表 $\mathcal{V}$ 将新的文本序列转换为 token ID 序列了。
 
-对新的文本序列进行 encode 和 decode 的流程如下：
+对文本序列进行 encode 和 decode 的流程如下：
 
-1. encode 时，我们通过 pre-tokenize 转换为 word list, 然后基于 merge pair $\mathcal{M}$ 来进行合并，直到不能合并为止，最后我们基于词表 $\mathcal{V}$ 输出最终的 token ID sequence.
-2. decode 时，我们直接使用词表 $\mathcal{V}$ 来将 token ID 映射回原本的 byte 即可。
+1. encode,我们通过 pre-tokenize 转换为 word list, 然后基于合并列表 $\mathcal{M}$ 的顺序来进行合并，直到不能合并为止，最后我们基于词表 $\mathcal{V}$ 输出最终的 token ID 序列.
+2. decode, 我们直接使用词表 $\mathcal{V}$ 来将 token ID 映射回原本的 byte 即可。
 
 代码实现如下
 
@@ -437,4 +424,15 @@ class BPETokenizer:
 
 </Accordion>
 
-注意在 encoding 阶段，与训练阶段不同的地方在于， pre-tokenize 的输出不同。训练阶段，我们输出的是 word frequency, 无需考虑文本的顺序。但是 encoding 阶段，我们则需要保持原本文本序列的顺序，因此输出的是一个有序列表 `list`.
+注意在 encoding 阶段，与训练不同的地方在于， pre-tokenize 的输出不同。训练阶段，因为我们无需考虑文本的顺序，因此我们输出的是 word frequency. 而在 encoding 阶段，我们需要保持原本文本序列的顺序，因此输出的是一个有序列表 `list`.
+
+最后，我们从测试集中采样 512KB EN/ZH 数据来对比实现的 `BPETokenizer` 与 HuggingFace tokenizers 的 encoding/decoding 效率，对比如下表所示
+
+| Tokenizer              | Vocab Size | CR (All / EN / ZH) | Util   | Enc      | Dec       |
+| ---------------------- | ---------- | ------------------ | ------ | -------- | --------- |
+| BPETokenizer           | 2,000      | 2.53 / 2.49 / 2.57 | 95.55% | 0.11MB/s | 16.39MB/s |
+| HF BPE (Rust, single)  | 2,000      | 2.53 / 2.49 / 2.57 | 95.55% | 0.99MB/s | 6.35MB/s  |
+| HF BPE (Rust, batched) | 2,000      | 2.53 / 2.49 / 2.57 | 95.55% | 1.51MB/s | 8.01MB/s  |
+
+可以看到，HuggingFace tokenizers 由于进行了更多优化，其 encoding 效率更高。
+[TODO] 为什么实现的 BPETokenizer 的 decoding 效率会更高？

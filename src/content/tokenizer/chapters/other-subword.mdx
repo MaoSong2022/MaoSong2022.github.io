@@ -7,31 +7,33 @@ import bpe_comparison from "../../../assets/image/bpe_comparison.png";
 
 ## Other Sub-word Tokenizers
 
+这一节，我们介绍其他集中常用的 sub-word tokenizers, 并进行对比。
+
 ### WordPiece
 
 WordPiece [@WordPiece] 是 Google 在预训练 BERT [@BERT] 时采用的 tokenizer, WordPiece 的基本思想和 BPE 差不多，都是从一个较小的 vocab 开始。
 
-WordPiece 的不同之处有三点。首先，WordPiece 会在单词切分的过程中加入 `##` 来标记 sub-word continuation, 比如 `'word'` 会被拆分为：
+WordPiece 与 BPE 的不同之处有三点。首先，WordPiece 会在单词切分的过程中加入 `##` 来标记 sub-word continuation 用于区分首字母与非首字母，比如 `'word'` 会被拆分为：
 
 ```python
 ['w', '##o', '##r', '##d']
 ```
 
-其次，对于 `max_pair`, 与 BPE 使用频率作为 score 来决定不同，WordPiece 使用了 [MLE](https://maosong.website/blog/math/#mle) 思想, 即 **选择的 `max_pair` 应使得当 merge 之后，训练集的概率最大**，对应的 score 的计算方式如下：
+其次，与 BPE 使用频率作为 score 来决定 `max_pair` 不同，WordPiece 使用了 [MLE](https://maosong.website/blog/math/#mle) 思想, 即 **选择的 `max_pair` 应使得当 merge 之后，训练集的概率最大**，对应的 score 的计算方式如下：
 
 $$
 \mathrm{score}((a, b)) = \frac{\#(a, b)}{\#a \times \#b}
 $$
 
-其中 $\#(a, b)$, $\#a$, $\#b$ 分别代表 pair $(a, b)$, 元素 $a$ 和元素 $b$ 的频率。
+其中 $\#(a, b)$, $\#a$, $\#b$ 分别代表 pair $(a, b)$, 元素 $a$ 和元素 $b$ 在训练集中的频率。
 
 通过这个方式，我们会给予包含元素 ($a$ 和 $b$)出现频率较低但是 merge 之后出现频率较高的 pair 更高的优先级。
-计算完之后，我们选取 score 最高的 pair, 然后将其用一个新的 token 表示，然后和 BPE 算法一样，继续这一过程直到我们的 vocabulary 达到指定大小。
+按照上面的定义计算完 score 之后，我们选取 score 最高的 pair 作为 `max_pair`, 然后将 `max_pair` 用一个新的 token 表示，继续这一过程直到我们的词表达到指定大小。
 
-最后，在 tokenize 的时候，WordPiece 使用 longest-match-first 策略，即会找出现在 vocab 中的最长的 sub-word, 比如 `'hugs'`, 假设有 `['hu', '##gs']` 和 `['hug', '##s']` 两种拆分方式，按照这个策略，由于从左向右在词典中的最长 sub-word 是`'hug'`, 所以 `'hugs'` 会被拆分为 `['hug', '##s']`.
+最后，在 tokenize 的时候，WordPiece 使用 longest-match-first 策略，即我们会找出现在词表中的最长的 sub-word, 比如 `'hugs'`, 假设有 `['hu', '##gs']` 和 `['hug', '##s']` 两种拆分方式，按照这个策略，由于从左向右在词典中的最长 sub-word 是`'hug'`, 所以 `'hugs'` 会被拆分为 `['hug', '##s']`.
 如果我们在词表中找不到对应的 sub-word, 这个时候我们就会使用 `'[UNK]'` 来表示。
 
-算法流程如下 [@WordPiece]：
+WordPiece 算法如下所示：
 
 <Algorithm id="alg_wordpiece" title="WordPiece Algorithm">
 
@@ -288,14 +290,14 @@ class WordPieceTokenizer:
 
 ### Unigram
 
-Unigram [@Unigram] 也是由 Google 提出来的 tokenizer，与 BPE 和 WordPiece 不同，unigram 从一个非常大的词表开始，然后通过 prune token 来降低 vocab size, 直到达到指定大小。对于初始的大词表，我们可以基于 BPE 算法或者使用 prefix sub-word 来构建。为了保证所有的单词都可以被 tokenize, 我们还会在初始词表中加入所有 base characters.
+Unigram [@Unigram] 也是由 Google 提出来的 tokenizer，与 BPE 和 WordPiece 不同，Unigram 从一个非常大的词表开始，然后通过 prune token 来降低词表大小, 直到达到指定大小。对于初始的大词表，我们可以基于 BPE 算法或者使用 prefix sub-word 来构建。为了保证所有的单词都可以被 tokenize, 我们还会在初始词表中加入所有 base characters.
 
 Unigram 算法的重点在于 pruning. 对于一个单词 $\mathbf{x}$, 我们有多种切分方式，比如单词 `'bug'` 可以被切分为如下三种形式:
 
 ```python
-['b', 'u', 'g']
-['b', 'ug']
-['bu', 'g']
+['b', 'u', 'g'] # Case 1
+['b', 'ug']     # Case 2
+['bu', 'g']     # Case 3
 ```
 
 我们将一个单词 $\mathbf{x}$ 所有可能的切分方式用 $S(x)$ 来表示，比如单词 `'bug'` 的切分方式就是上面这三种，即
@@ -313,34 +315,37 @@ $$
 在上面的三种表示中，我们有
 
 $$
-P(\mathrm{bug}) = \begin{cases}
-    P(\mathrm{b})\cdot P(\mathrm{u})\cdot P(\mathrm{g}),& \text{ Case 1}\\
-    P(\mathrm{b})\cdot P(\mathrm{ug}),& \text{ Case 2}\\
-    P(\mathrm{bu})\cdot P(\mathrm{g}),& \text{ Case 3}
-\end{cases}
+\begin{aligned}
+P(\mathrm{Case\ 1}) &=P(\mathrm{b})\cdot P(\mathrm{u})\cdot P(\mathrm{g})\\
+P(\mathrm{Case\ 2}) &=P(\mathrm{b})\cdot P(\mathrm{ug})\\
+P(\mathrm{Case\ 3}) &=P(\mathrm{bu})\cdot P(\mathrm{g})
+\end{aligned}
 $$
 
 Unigram 的目的就是选择合适的切分 $x\in S(\mathbf{x})$, 使得 $P(x)$ 的概率最大，其似然函数为:
 
 $$
-\mathcal{L} = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}\prod_{i=1}^{n_x}P(x_i)\right)
+\mathcal{L} = \sum_{\mathbf{x}\in D} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in D} \log\left(\sum_{x\in S(\mathbf{x})}\prod_{i=1}^{n_x}P(x_i)\right)
 $$
 
-这里 $\mathrm{Corpus}$ 是我们的训练集。可以看出，Unigram 实际上与 WordPiece 类似，都是用了 MLE 的思想，只不过 WordPiece 要求 merge 之后概率最大化，而 Unigram 要求切分之后概率最大化。
+这里 $D$ 是我们的训练集。可以看出，Unigram 实际上与 WordPiece 类似，都是用了 MLE 的思想，只不过 WordPiece 要求 merge 之后概率最大化，而 Unigram 要求切分之后概率最大化。
 
-由于每个 sub-word 的概率 $p(x_i)$ 是未知的，我们无法直接求解上面这个 MLE 问题。Unigram 的做法是使用 [EM algorithm](https://maosong.website/blog/math/#mle) 来进行求解。
+由于每个 sub-word 的概率 $P(x_i)$ 是未知的，我们无法直接求解上面这个 MLE 问题。Unigram 的解决方法是使用 [EM algorithm](https://maosong.website/blog/math/#mle) 来进行求解。
 
 我们将词表纳入 MLE 的求解过程，假设当前词表为 $\mathcal{V}$, 我们的目标是最大化训练集的 log likelihood:
 
 $$
-\mathcal{L}(\mathcal{V}, P) = \sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in\mathrm{Corpus}} \log\left(\sum_{x\in S(\mathbf{x}, \mathcal{V})}\prod_{i=1}^{n_x}P(x_i)\right)
+\mathcal{L}(\mathcal{V}, P) = \sum_{\mathbf{x}\in D} \log\left(\sum_{x\in S(\mathbf{x})}P(x)\right)=\sum_{\mathbf{x}\in D} \log\left(\sum_{x\in S(\mathbf{x}, \mathcal{V})}\prod_{i=1}^{n_x}P(x_i)\right)
 $$
 
 这里 $S(\mathbf{x}, \mathcal{V})$ 表示我们使用 $\mathcal{V}$ 来对 $\mathbf{x}$ 进行切分。
 
-求解过程包含多个循环，每一轮循环包含两个阶段：1. 基于 EM 算法更新 sub-word 概率来最大化上面的 log likelihood; 2. 对贡献程度最小的 token 进行剪枝。
+求解过程的每一轮循环包含两个阶段：
 
-阶段 1 采用 Viterbi 近似（Hard EM）来估计每个 sub-word 的概率：E-step 使用动态规划（Viterbi 算法 [@Viterbi]）为每个词求最大对数概率切分路径并统计硬计数，M-step 对计数做平滑后归一化更新概率。其算法流程如下所示：
+1. 基于 EM 算法更新 sub-word 概率来最大化上面的 log likelihood.
+2. 对贡献程度最小的 token 进行剪枝。
+
+阶段 1 采用 Viterbi 近似（Hard EM）来估计每个 sub-word 的概率：E-step 使用 Viterbi algorithm [@Viterbi] 为每个词求最大对数概率的切分并统计频率，M-step 对计数做平滑后归一化更新概率。算法流程如下所示：
 
 <Algorithm id="alg_unigram_em_viterbi" title="Unigram EM Algorithm (Viterbi)">
 
@@ -368,11 +373,11 @@ $$
 
 </Algorithm>
 
-当我们求解完成之后，对每个 sub-word, 我们都尝试将其从 $\mathcal{V}$ 中移除，然后计算移除后的损失, 我们依照移除后的损失变化情况对 sub-word 进行排序，然后我们保留 $\eta \%$ 比例的 sub-word, 这里 $\eta$ 是一个超参数，用于减少计算开销。
+获取每个 sub-word 的概率 $\{P(x)\}_{x \in \mathcal{V}}$ 之后，我们都尝试将每个 sub-word 从 $\mathcal{V}$ 中移除，然后计算移除后的损失, 我们依照移除后的损失变化情况对 sub-word 进行排序，然后我们保留 $\eta \%$ 比例的 sub-word, 这里 $\eta$ 是一个超参数，用于减少计算开销。
 
 Unigram 算法总的流程如下所示：
 
-<Algorithm id="alg_unigram" title="Unigram Language Model Algorithm">
+<Algorithm id="alg_unigram" title="Unigram Algorithm">
 
 - **Input**: Pre-tokenized word-frequency dictionary $D = \{(w, f)\}$，目标词表大小 $V$，每轮保留比例 $\eta \in (0, 1)$（如 $\eta = 0.8$）.
 - **Output**: 词表 $\mathcal{V}$ 及各 sub-word 的概率分布 $\{P(x)\}_{x \in \mathcal{V}}$.
@@ -657,21 +662,26 @@ class UnigramTokenizer:
 
 ### Overview
 
-我们仍然通过实验来进行对比，实验配置如下：TODO
+这一节我们对比 BPE, WordPiece 和 Unigram 三种 sub-word tokenizers.
+
+首先，我们在训练集中采样 20MB (10MB EN + 10MB ZH) 用于训练，在测试集中采样 2MB (1MB EN + 1MB ZH) 用于测试，词表大小设置为 10,000, 我们实现的三种算法表现如下表所示：
 
 | Tokenizer | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) |
 | --------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- |
-| BPE       | 4,000      | 100.54    | 2.95 / 2.90 / 3.00 | 0.00%   | 83.85%   | 0.12       | 6.82       |
-| WordPiece | 4,000      | 16.31     | 1.75 / 1.19 / 3.42 | 0.59%   | 50.15%   | 0.86       | 4.42       |
-| Unigram   | 4,000      | 15.55     | 2.99 / 2.66 / 3.41 | 0.65%   | 73.40%   | 0.41       | 4.66       |
+| BPE       | 10,318     | 5082.31   | 3.67 / 3.63 / 3.72 | 0.00%   | 97.56%   | 0.1        | 6.61       |
+| WordPiece | 10,318     | 227.39    | 1.69 / 1.20 / 2.87 | 0.03%   | 52.23%   | 0.73       | 4.07       |
+| Unigram   | 10,318     | 555.32    | 3.25 / 3.12 / 3.38 | 0.04%   | 73.16%   | 0.55       | 7.7        |
 
-实验结果如下表所示
+其次，我们使用全量训练数据集 （50 MB EN/ZH) 来进行训练，词表大小设置为 $16,000$, encoding/decoding 效率使用完整测试集来评测。
+为了提高对比效率，这里我们采用了 HuggingFace tokenizers 的实现，结果如下表所示：
 
-| Tokenizer           | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) | Batch Enc (MB/s) | Batch Dec (MB/s) |
-| ------------------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- | ---------------- | ---------------- |
-| BPE (Byte-Level)    | 16,000     | 160.27    | 3.97 / 3.92 / 4.02 | 0.00%   | 99.28%   | 0.68       | 5.29       | 1.39             | 10.29            |
-| WordPiece (BERT)    | 16,761     | 46.66     | 1.69 / 1.20 / 2.85 | 0.00%   | 48.18%   | 0.56       | 0.84       | 0.95             | 1.17             |
-| Unigram (Metaspace) | 16,000     | 2157.52   | 3.83 / 3.70 / 3.96 | 0.01%   | 76.97%   | 0.56       | 6.03       | 2.29             | 8.72             |
+| Tokenizer           | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) |
+| ------------------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- |
+| BPE (Byte-Level)    | 16,000     | 160.27    | 3.97 / 3.92 / 4.02 | 0.00%   | 99.28%   | 0.68       | 5.29       |
+| WordPiece (BERT)    | 16,761     | 46.66     | 1.69 / 1.20 / 2.85 | 0.00%   | 48.18%   | 0.56       | 0.84       |
+| Unigram (Metaspace) | 16,000     | 2157.52   | 3.83 / 3.70 / 3.96 | 0.01%   | 76.97%   | 0.56       | 6.03       |
+
+[TODO] 这个 plot 是上表的一个可视化展示，是否需要保留
 
 <Image
   src={bpe_comparison}
@@ -679,14 +689,17 @@ class UnigramTokenizer:
   caption="BPE (Byte-Level)、WordPiece (BERT) 与 Unigram (Metaspace) 在 100 MB 语料、16k 词表配置下的训练耗时、压缩率（bytes/token）及单条编解码吞吐（MB/s）对比。"
 />
 
-下面是几个具体的案例：
+从上面的实验结果我们可以看出，WordPiece 和 Unigram 的词表利用率都不算高（前者 $50\%$ 左右，后者 $75\%$ 左右），Unigram 还存在 OOV 现象，且训练效率最低。encoding 效率三者差不多，decoding 效率 BPE 和 Unigram 差不多，压缩率 BPE 与 Unigram 差不多。
+综合来看，BPE tokenizer 优于其他两者。
+
+下面是几个具体的案例：[TODO] 是否需要放到 introduction 部分，放的话，与 BPE 算法展示哪个更好
 
 <HtmlEmbed
   src="embeds/tokenizer-subword-cases.html"
   title="Sub-word Tokenizer 分词案例对比"
 />
 
-BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比如下表所示
+最后，我们将 BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比总结为下表：
 
 | 维度         | BPE                                         | WordPiece          | Unigram                         |
 | :----------- | :------------------------------------------ | :----------------- | :------------------------------ |
@@ -698,15 +711,4 @@ BPE、WordPiece 与 Unigram 三种主流 sub-word 算法的对比如下表所示
 | **OOV**      | 无 OOV                                      | 依赖 `[UNK]`       | 依赖 byte fallback              |
 | **代表模型** | LLaMA [@LLaMA]                              | BERT [@BERT]       | T5 [@T5]                        |
 
-从上表我们得到如下结论：
-
-1. 三种算法的构造方式不同：
-   - **BPE** 与 **WordPiece** 都属于自底向上的贪心构造，一旦完成合并就无法回退；区别在于两者选择合并的策略不同。
-   - **Unigram** 则从全局概率语言模型出发，对同一个词显式建模多种合法切分的概率分布，通过 EM 与动态规划寻找全局最优切分。
-
-2. 现代 LLM 选择 BPE 的原因：
-   - **OOV**：基于 byte representation, 不存在 OOV 问题
-   - **训练与推理效率**：相比于其他两种算法，BPE 逻辑简单、易于并行化和工程优化；
-   - **序列长度**：BPE 能够比较好控制生成 token ID 序列的长度，避免 transformer 计算开销过大
-
-以上我们从算法层面对比了三种主流 sub-word tokenizer。但在实际 LLM 研发中，我们通常依赖经过深度工程优化的开源库。接下来，我们介绍工业界最常用的三个 tokenizer 实现。
+这一节我们介绍并对比了三种主流 sub-word tokenizer. 但在实际 LLM 研发中，我们需要考虑到工程实践，因此在下一节我们介绍工业界如何使用和优化 tokenizer 的。
