@@ -4,19 +4,21 @@
 
 ### Tiktoken
 
-[tiktoken](https://github.com/openai/tiktoken) 是 OpenAI 开源的高性能 BPE tokenizer（Rust 核心 + Python 绑定），OpenAI 的模型（如 GPT-4 的 `cl100k_base`、GPT-4o 的 `o200k_base`）均基于此实现，主要用于推理与 API 调用阶段的快速编解码和 token 计数。我们可以在 [OpenAI Tokenizer](https://platform.openai.com/tokenizer) 网站直观查看其分词效果。需要注意的是，`tiktoken` 主要面向**推理侧编解码**，不提供开箱即用的词表训练框架。
+[tiktoken](https://github.com/openai/tiktoken) 是 OpenAI 开源的高性能 BPE tokenizer. `tiktoken` 底层基于 Rust 实现，并暴露 Python 接口，OpenAI 的模型（如 GPT-4 的 `cl100k_base`、GPT-4o 的 `o200k_base`）均基于 `tiktoken`. 我们可以在 [OpenAI Tokenizer](https://platform.openai.com/tokenizer) 网站查看其分词效果。需要注意的是，`tiktoken` 主要面向**推理侧编解码**，不提供词表训练框架。
 
 ### SentencePiece
 
-[SentencePiece](https://github.com/google/sentencepiece) 是 Google 开源的无监督 text tokenizer [@SentencePiece]（C++ 实现），支持 BPE 与 Unigram 两种算法。其最大特点是**语言无关**：直接将原始文本视为 Unicode 字符流，将空格显式编码为特殊符号 `▁`（Metaspace），从而无需依赖特定语言的预分词器，非常适合多语种模型开发（配合 `byte_fallback=True` 可彻底消除 OOV）。使用 SentencePiece 的代表模型包括 T5 [@T5]、ALBERT、XLNet、mBART、LLaMA 1/2 以及 Gemma 系列等。
+[SentencePiece](https://github.com/google/sentencepiece) 是 Google 开源的无监督 text tokenizer [@SentencePiece]. `SentencePiece` 底层基于 C++ 实现，支持 BPE 与 Unigram 两种算法。其最大特点是 **语言无关**：直接将原始文本视为 Unicode 字符流，将空格显式编码为特殊符号 `▁`（Metaspace），从而无需依赖特定语言的预分词器，非常适合多语种模型开发。并且与 `tiktoken` 不同，`SentencePiece` 同时支持训练和推理。使用 SentencePiece 的代表模型包括 T5 [@T5], LLaMA 1/2 以及 Gemma 系列等。
 
 ### HuggingFace Tokenizers
 
-[tokenizers](https://github.com/huggingface/tokenizers) 是 HuggingFace 推出的面向 Transformer 生态的通用分词库，支持 BPE、WordPiece 和 Unigram 等主流算法，兼具训练与推理能力。HuggingFace 的 tokenizer 流水线包含 [四个步骤](https://huggingface.co/docs/tokenizers/pipeline)：
+[tokenizers](https://github.com/huggingface/tokenizers) 是 HuggingFace 推出的面向 [transformers](https://github.com/huggingface/transformers) 生态的通用 tokenizers, `tokenizers` 支持 BPE、WordPiece 和 Unigram 等主流算法，同时支持训练与推理。
+
+HuggingFace 的 tokenizers 流水线包含 [四个步骤](https://huggingface.co/docs/tokenizers/pipeline)：
 
 1. **Normalization**：对原始文本序列进行 lowercase、Unicode 规范化（如 NFC/NFKC）等；
-2. **Pre-tokenize**：按正则或空白规则将文本切分为词块或字节序列；
-3. **Model (Tokenize)**：基于 BPE / WordPiece / Unigram 等模型将词块映射为 token ID 序列；
+2. **Pre-tokenize**：按正则或空白规则将文本切分为 chunk 序列；
+3. **Tokenize**：基于 BPE / WordPiece / Unigram 等模型将 chunk 映射为 token ID 序列；
 4. **Post-processing**：在 token ID 序列上添加 special tokens，例如 BERT [@BERT] 会在序列前后自动加入 `[CLS]` 和 `[SEP]`。
 
 HuggingFace 的 tokenizer 包括两种实现：
@@ -24,57 +26,14 @@ HuggingFace 的 tokenizer 包括两种实现：
 1. **Fast Tokenizer**：即 [tokenizers](https://github.com/huggingface/tokenizers) 包，基于 Rust 开发，支持多线程批处理，追求极致吞吐；
 2. **Slow Tokenizer**：纯 Python 实现，位于 [transformers](https://github.com/huggingface/transformers) 包中，便于快速原型与自定义逻辑（例如早期 ChatGLM [@GLM] 的 [tokenization_chatglm.py](https://huggingface.co/zai-org/chatglm-6b/blob/main/tokenization_chatglm.py)）。
 
-HuggingFace 比较了并行处理时两者的耗时差异：
+三种 tokenizer packages 对比总结如下表所示
 
-| Setting         | Fast Tokenizer | Slow Tokenizer |
-| --------------- | -------------- | -------------- |
-| `batched=True`  | 10.8s          | 4min41s        |
-| `batched=False` | 59.2s          | 5min3s         |
-
-如果从零训练或微调基于 Transformer 的模型，建议优先使用 HuggingFace 的 `AutoTokenizer`（底层默认调用 Rust Fast Tokenizer）。更多使用方式可参考 [Tokenization in Transformers v5: Simpler, Clearer, and More Modular](https://huggingface.co/blog/tokenizers)。
-
-此外，HuggingFace 推出的 [tokenizers v1](https://huggingface.co/blog/tokenizers-v1) 进一步优化了推理吞吐，核心改进包括：
-
-1. **Bitstreams**：传统流程依赖正则表达式将文本拆分为 word 列表，tokenizers v1 引入基于位流（bitstreams）的扫描方式大幅加速预分词过程；
-2. **Word cache**：在 tokenize 过程中缓存已处理过的高频 word 切分结果，直接复用以避免重复计算。
-
-### 主流开源库横向对比
-
-| 维度             | tiktoken                       | SentencePiece                         | HuggingFace Tokenizers                  |
-| :--------------- | :----------------------------- | :------------------------------------ | :-------------------------------------- |
-| **支持算法**     | Byte-Level BPE                 | BPE、Unigram                          | BPE、WordPiece、Unigram                 |
-| **底层实现**     | Rust                           | C++                                   | Rust（Fast）/ Python（Slow）            |
-| **预分词方式**   | 基于正则切分                   | 无需语言相关预分词（Metaspace `▁`）   | 模块化流水线（可自由组合正则/字节级等） |
-| **多语言与 OOV** | Byte-Level 天然无 OOV          | 需开启 `byte_fallback` 消除 OOV       | 支持 Byte-Level / Byte Fallback         |
-| **训练支持**     | 侧重推理编解码，不内置训练流程 | 支持端到端训练                        | 支持完整训练与推理                      |
-| **代表模型**     | GPT-3.5 / GPT-4 / GPT-4o       | T5、LLaMA 1/2、Gemma、mBART           | BERT、LLaMA 3、Qwen、DeepSeek 等生态    |
-| **适用场景**     | OpenAI 生态计数与高速推理      | 多语言模型、无需外部预分词器的场景    | 通用 LLM 训练、微调与统一部署           |
-
-### 现代 LLM Tokenizer 设计要点
-
-在掌握算法与工具之后，实际为 LLM 设计或选型 tokenizer 时，还需要关注以下几个核心工程问题：
-
-#### 1. 词表规模的权衡：大词表浪潮与“小词表”反思
-
-- **大词表的兴起与 Scaling Law**：早期开源模型（如 LLaMA 1/2）普遍沿用 32k 词表，但 *Scaling Laws with Vocabulary*（NeurIPS 2024）指出，计算最优的词表规模应随模型参数量与训练算力同步扩大（例如该研究估算 LLaMA 2-70B 的理论最优词表超过 200k）。扩大词表能够显著提高压缩率、缩短上下文序列长度，因此在 70B+ 级旗舰模型上，词表规模普遍走向 128k–256k（如 LLaMA 3 的 128k、Qwen2.5/3 的 152k、GPT-4o `o200k` 的 200k、Gemma 2/3 的 256k）。
-- **为什么最新实践开始重新审视“更小的词表”？** 词表并非越大越好，近年来针对小模型、长尾分布与端到端架构的研究对超大词表提出了重要反思：
-  1. **小模型（SLM）的参数与显存陷阱**：Embedding 与 LM Head 的参数量为 $O(V \cdot d_{\text{model}})$。对于 0.5B–3B 的端侧或小参数模型，若盲目套用 128k–256k 大词表，仅词表层就可能吃掉 20%–35% 以上的总参数预算（例如 $d_{\text{model}}=1024, V=128\text{k}$ 时单侧 Embedding 即超 130M 参数），同时大幅增加训练与推理阶段 LM Head 的显存和 Softmax 计算开销。将这部分参数释放给更深的 Transformer 层，往往比堆叠大词表更有效，因此面向小模型或垂类场景的词表剪枝（如将词表控制在 32k–64k）重新受到重视。
-  2. **长尾 Token 欠训练与输入/输出解耦**：词表过大时，大量低频长尾 token 在预训练中曝光不足（under-trained / glitch tokens），容易损害字符级理解与推理稳定性。部分前沿工作（如 *Over-Tokenized Transformers*）提出将**输入词表**与**输出词表**解耦——输入端保留较大词表以提升压缩率，输出端使用较小词表以降低预测难度与 LM Head 开销。
-  3. **迈向字节级与 Tokenizer-Free**：更激进的方向（如 Meta 的 **Byte Latent Transformer (BLT)** 与 **H-Net**）干脆摒弃静态大词表，直接以 256 个原始字节作为输入，通过熵路由（entropy-based patching）或动态分块（Dynamic Chunking）在模型内部自适应合并 patch，试图从根本上消除静态分词器带来的噪声脆弱与跨语言偏差。
-
-#### 2. 多语言（Multilingual）设计
-
-多语言能力是现代 tokenizer 最核心的瓶颈之一：
-
-- **“分词税”（Tokenization Tax）**：如果直接按自然语料比例训练 BPE，词表空间会被英文和代码主导，导致中文、日文、阿拉伯语、印地语等非拉丁语系或低资源语言的 **Fertility（平均每个词被切分成的 token 数）** 远高于英文（差距可达数倍）。这不仅意味着相同语义消耗更多 token、拉高推理延迟与成本，还会直接压缩非英文用户的有效上下文窗口。
-- **超越单一压缩率的评估**：仅看 Fertility 或 CR 容易掩盖**形态学切分失真**（例如把词根和词缀生硬切碎，迫使模型中间层额外消耗容量去“拼回”语义）。近期多语言评测开始结合 **Single-Token Retention Rate (STRR)**（整词保留率）、**Normalized Sequence Length (NSL)** 与跨语言长度一致性来更全面地衡量词表公平性。
-- **多语言词表工程策略**：
-  - **语料重采样**：训练 tokenizer 时对低资源语言采用温度采样（Temperature Sampling）适当上采样，避免其词表配额被高资源语言淹没；
-  - **Byte-Level / Byte Fallback 兜底**：保证生僻字、小语种字符与 Emoji 绝不退化为 `[UNK]`；
-  - **语系感知的预分词**：合理处理 CJK 无空格特性与标点分离，或在黏着语/多语言场景探索跨词边界合并（如 SuperBPE）以进一步降低 Fertility。
-
-#### 3. 其他关键工程细节
-
-- **数字切分策略**：多位数字若按语料频次任意合并（如 `2024` 是一个 token 而 `2027` 被拆成 `20` + `27`），会破坏数位对齐并损害算术能力。现代 LLM 通常在预分词正则中强制将数字按**单数字**（如 LLaMA 1/2、Gemma）或**固定 1–3 位**（如 LLaMA 3、GPT-4o）切分。
-- **代码缩进与空白处理**：面向代码任务时，保留连续空格或将常见缩进（2/4/8 个空格）合并为独立 token，可大幅降低代码文件的 token 长度并改善格式生成质量。
-- **预留 Special Token 槽位**：在词表末尾预留充足的未分配 special token（通常几十到上百个），方便后续 Post-training（SFT / RL）阶段引入 `<think>`、Tool Call 标记或多模态占位符，避免后期扩词表带来的 Embedding 迁移与重训成本。
+|       维度       |  tiktoken   |        SentencePiece         | HuggingFace Tokenizers  |
+| :--------------: | :---------: | :--------------------------: | :---------------------: |
+|   **支持算法**   |     BPE     |         BPE, Unigram         | BPE, WordPiece, Unigram |
+|   **底层实现**   |    Rust     |             C++              |          Rust           |
+|  **预分词方式**  |    正则     |          Metaspace           |         模块化          |
+| **多语言与 OOV** |     无      |    需开启 `byte_fallback`    |   无/`byte_fallback`    |
+|     **训练**     |     弱      |             支持             |          支持           |
+|   **代表模型**   |  GPT 系列   |     T5、LLaMA 1/2、Gemma     |     当前主流大模型      |
+|   **适用场景**   | OpenAI 生态 | 多语言模型、无需外部预分词器 |      通用 LLM 训练      |

@@ -4,10 +4,7 @@ import Note from "../../../components/Note.astro";
 
 <Note title="Takeaway" emoji="💡" variant="info">
 
-1. **本质是在词表规模与序列长度之间做权衡**：Word 级词表过大且 OOV 严重，Byte 级无 OOV 但序列过长导致 Attention 二次方开销激增；Sub-word tokenizer 正是两者之间的折中，需要综合压缩率（CR）、OOV 率、词表利用率与编解码吞吐共同评估。
-2. **三大主流 Sub-word 算法各有取舍，Byte-Level BPE 成为现代 LLM 主流**：BPE 自底向上按频次合并、WordPiece 按互信息得分合并、Unigram 自顶向下通过 EM 与动态规划剪枝；Byte-Level BPE 凭借天然无 OOV、实现简洁、易于并行与良好的压缩率，成为当前大多数 LLM 的首选。
-3. **增量索引与工程实现带来数量级加速**：相比 Naive BPE，通过 `pair_to_word` 倒排索引与局部增量更新 `pair_freq` 即可获得数倍提速；进一步借助 Rust 实现（如 HuggingFace `tokenizers`、`tiktoken`）与缓存/位流等工程优化，可将训练与编解码吞吐再提升一至两个数量级。
-4. **词表规模应与模型规模匹配，而非盲目追求“越大越好”**：大参数旗舰模型受益于 128k–256k 大词表带来的压缩率与多语言收益，但小模型（SLM）容易陷入 Embedding 参数与显存占比过高的陷阱；更前沿的 Byte-Level / Tokenizer-Free 架构（如 BLT、H-Net）也在探索通过动态分块取代静态词表。
-5. **多语言公平性与细节决定实际体验**：设计现代 LLM tokenizer 时，除了压缩率，还需通过低资源语言上采样、Byte Fallback、数字切分规则、代码缩进保留与预留 Special Token 槽位，避免“分词税”并给后续 Post-training 留出扩展空间。
+1. **本质是在词表规模与序列长度之间做权衡**：Word 级词表过大且 OOV 严重，Byte 级无 OOV 但序列过长导致 attention 计算开销激增；Sub-word tokenizer 解决 OOV 问题的同时降低了序列长度。
+2. **三大主流 Sub-word 算法各有取舍，Byte-Level BPE 成为现代 LLM 主流**：Byte-Level BPE 凭借无 OOV, 压缩率高，词表使用率高，易于并行，多语言支持好而成为当前大多数 LLM 的首选。
 
 </Note>
