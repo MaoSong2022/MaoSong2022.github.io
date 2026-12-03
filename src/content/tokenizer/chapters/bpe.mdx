@@ -7,7 +7,7 @@ import bpe_performance from "../../../assets/image/bpe_performance.png";
 
 ## Sub-word Tokenizer: Byte Pair Encoding
 
-### 基本原理与实现
+### Naive BPE
 
 实际生活中，对于出现频率比较高的词，我们会有一个简写的方式，也就是我们使用一个新的单词来表示这个词。
 比如在英语中，我们会使用 `plz` 来代替 `please` 以及使用 `how r u` 来代替 `how are you`.
@@ -43,11 +43,11 @@ BPE 算法流程如下 [@BPE]：
 
 </Algorithm>
 
-下面是一个交互式示例，逐步演了示 BPE 统计 adjacent pair 频次、选择最高频 pair 并执行合并的全过程：
+下面是一个交互式示例，逐步演示 BPE 统计 adjacent pair 频次、选择最高频 pair 并执行合并的全过程：
 
 <HtmlEmbed src="embeds/bpe-merge-demo.html" title="BPE Merge 交互式步骤演示" />
 
-BPE 算法代码实现代码如下
+BPE 算法代码实现如下
 
 <Accordion title="Naive BPE Algorithm Implementation">
 
@@ -119,7 +119,7 @@ def train_bpe_naive(
 
 </Accordion>
 
-### 高效实现
+### Efficient BPE
 
 BPE 的原理很简单：每一轮，我们对 adjacent byte pair 进行计数，然后挑选出现频率最高的 adjacent byte pair, 最后将其替换为一个新的 byte pair. 但是这样做的问题是效率太低，因此这一节我们将要优化 BPE 算法的效率。
 
@@ -296,7 +296,17 @@ def train_bpe_efficient(
 
 </Accordion>
 
-首先，我们在训练集中采样 1MB EN 数据和 1MB ZH 数据，对比 Naive BPE, Efficient BPE, HuggingFace tokenizers (Rust) 在不同 vocabulary size 下的的训练效率，结果如下表所示
+接下来，我们通过两组实验对比 Naive BPE、Efficient BPE 与 HuggingFace tokenizers (Rust) 的训练效率：一组固定 2 MB 语料（1 MB EN + 1 MB ZH）并改变 vocabulary size，另一组固定 vocabulary size 为 1,000 并改变训练语料规模，结果如下图所示：
+
+<Image
+  src={bpe_performance}
+  alt="Naive BPE, Efficient BPE 与 HuggingFace Tokenizers (Rust) 在不同词表大小和语料规模下的训练耗时对比"
+  caption="Naive BPE (Python)、Efficient BPE (Python) 与 HF Tokenizers (Rust) 在不同词表大小（左，2 MB 语料）与不同语料规模（右，Vocab = 1000）下的训练耗时对比（对数坐标）。"
+/>
+
+从图中可以看到，Efficient BPE 相比 Naive BPE 稳定获得 4–6.5 倍加速，而 HuggingFace tokenizers (Rust) 则进一步领先两个数量级。详细耗时数据可展开下方表格查看：
+
+<Accordion title="详细数据：不同 Vocabulary Size 下的训练耗时（2 MB 语料）">
 
 | Vocab Size | Naive    | Efficient | HF     | Efficient vs Naive | HF vs Naive |
 | ---------- | -------- | --------- | ------ | ------------------ | ----------- |
@@ -304,9 +314,9 @@ def train_bpe_efficient(
 | 1,000      | 340.11s  | 56.263s   | 2.562s | 6.0x               | 132.8x      |
 | 2,000      | 730.805s | 117.602s  | 2.345s | 6.2x               | 311.6x      |
 
-从实验结果可以看到，naive BPE 的效率最低，efficient BPE 效率是 naive BPE 的 6 倍左右，而 HuggingFace tokenizers (Rust) 由于进行了大量的优化，其训练效率非常高。
+</Accordion>
 
-接下来，我们固定 vocabulary size 为 1000, 使用不同大小训练语料来对比三种方法的效率，实验结果如下表所示
+<Accordion title="详细数据：不同训练语料规模下的训练耗时（Vocab = 1,000）">
 
 | Corpus | Unique Words | Pre-tok | Naive    | Efficient | HF     | Efficient vs Naive | HF vs Naive |
 | ------ | ------------ | ------- | -------- | --------- | ------ | ------------------ | ----------- |
@@ -315,15 +325,7 @@ def train_bpe_efficient(
 | 2.0MB  | 53,543       | 0.384s  | 349.746s | 57.633s   | 2.203s | 6.1x               | 158.8x      |
 | 5.0MB  | 116,484      | 0.961s  | 821.142s | 126.147s  | 7.099s | 6.5x               | 115.7x      |
 
-可以看到，效率对比的结果与上一个实验结果基本一致。
-
-[TODO] 这个 plot 完全复现上面两个表格的结果，是否有必要？
-
-<Image
-  src={bpe_performance}
-  alt="Naive BPE, Efficient BPE 与 HuggingFace Tokenizers (Rust) 在不同词表大小和语料规模下的训练耗时对比"
-  caption="Naive BPE (Python)、Efficient BPE (Python) 与 HF Tokenizers (Rust) 在不同词表大小（左，2 MB 语料）与不同语料规模（右，Vocab = 1000）下的训练耗时对比（对数坐标）。"
-/>
+</Accordion>
 
 ### Encoding and Decoding
 
@@ -331,7 +333,7 @@ def train_bpe_efficient(
 
 对文本序列进行 encode 和 decode 的流程如下：
 
-1. encode,我们通过 pre-tokenize 转换为 word list, 然后基于合并列表 $\mathcal{M}$ 的顺序来进行合并，直到不能合并为止，最后我们基于词表 $\mathcal{V}$ 输出最终的 token ID 序列.
+1. encode, 我们通过 pre-tokenize 转换为 word list, 然后基于合并列表 $\mathcal{M}$ 的顺序来进行合并，直到不能合并为止，最后我们基于词表 $\mathcal{V}$ 输出最终的 token ID 序列.
 2. decode, 我们直接使用词表 $\mathcal{V}$ 来将 token ID 映射回原本的 byte 即可。
 
 代码实现如下
@@ -434,5 +436,7 @@ class BPETokenizer:
 | HF BPE (Rust, single)  | 2,000      | 2.53 / 2.49 / 2.57 | 95.55% | 0.99MB/s | 6.35MB/s  |
 | HF BPE (Rust, batched) | 2,000      | 2.53 / 2.49 / 2.57 | 95.55% | 1.51MB/s | 8.01MB/s  |
 
-可以看到，HuggingFace tokenizers 由于进行了更多优化，其 encoding 效率更高。
-[TODO] 为什么实现的 BPETokenizer 的 decoding 效率会更高？
+可以看到，HuggingFace tokenizers 由于进行了更多优化，其 encoding 效率明显更高。而自研的 `BPETokenizer` 在 decoding 上反而更快，主要有两个原因：
+
+1. **FFI 跨语言转换开销**：decoding 本身计算量极轻，自研实现的 `b"".join(...).decode("utf-8")` 直接走 CPython 底层 C 实现；而调用 HuggingFace Rust 接口时，每次都需要跨 PyO3 边界将 Python `list[int]` 转换为 Rust `Vec<u32>` 并将结果再拷回 Python `str`，在单条小批量场景下固定开销占比更高（表中 `batched` 相比 `single` 明显提速也印证了这一点）。
+2. **Decoder 流水线更短**：自研 `vocab` 直接存储原始 `bytes`，查表拼接即可还原；而 HuggingFace Byte-Level BPE 的词表存储的是 GPT-2 Unicode 映射字符（如 `Ġ`、`å¤§`），解码时还需经过逆向字节映射、UTF-8 解码与 `skip_special_tokens` 等后处理步骤。

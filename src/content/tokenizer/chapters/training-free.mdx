@@ -1,4 +1,4 @@
-## Training-Free Tokenizer
+## Training-Free Tokenizers
 
 本节我们将要介绍 word tokenizer, character tokenizer 以及 byte tokenizer, 它们的特点就是实现简单，不需要额外的规则和学习，直接就可以使用。
 
@@ -208,7 +208,7 @@ Byte tokenizer 的词表大小固定为 $256$（一个 byte 有 $2^8 = 256$ 种�
 2. 【缺点】产生的 token 序列过长（对于非英文文本），大幅增加了 attention 的计算与显存开销
 3. 【缺点】单个 token (byte) 本身几乎没有语义信息，增加了模型的学习难度
 
-### 总结
+### Overview of Training-Free Tokenizers
 
 我们通过实验对比三种 training-free tokenizer, 对于 word tokenizer 和 char tokenizer, 我们提供训练集用于构建和对比，测试集的结果如下表所示
 
@@ -217,7 +217,7 @@ Byte tokenizer 的词表大小固定为 $256$（一个 byte 有 $2^8 = 256$ 种�
 | Word (Train)   | 520,447    | 5.05 / 5.38 / 4.75 | 2.28% / 2.60% / 2.00%   | 19.34%   | 0.39       | 9.72       |
 | Char (ASCII)   | 129        | 1.48 / 1.00 / 2.79 | 23.86% / 0.26% / 89.34% | 99.22%   | 5.66       | 8.21       |
 | Char (Train)   | 8,724      | 1.48 / 1.00 / 2.79 | 0.00% / 0.00% / 0.01%   | 58.05%   | 4.12       | 5.18       |
-| Char (Unicode) | 1,114,112  | 1.48 / 1.00 / 2.79 | 0.00% /0.00% / 0.00%    | 0.47%    | 24.27      | 24.04      |
+| Char (Unicode) | 1,114,112  | 1.48 / 1.00 / 2.79 | 0.00% / 0.00% / 0.00%   | 0.47%    | 24.27      | 24.04      |
 | Byte (UTF-8)   | 256        | 1.00 / 1.00 / 1.00 | 0.00% / 0.00% / 0.00%   | 89.45%   | 189.22     | 133.73     |
 
 可以看到：
@@ -239,4 +239,4 @@ Byte tokenizer 的词表大小固定为 $256$（一个 byte 有 $2^8 = 256$ 种�
 |    语义信息    |       强       |        一般         |      极弱      |
 | 拼写错误鲁棒性 |       差       |         好          |       好       |
 
-为了在 **词表大小**，OOV 与 **序列长度** 之间取得平衡，现代大语言模型普遍采用折中方案：使用 **sub-word tokenizer**, 也就是介于 word tokenizer 和 byte tokenizer 之间的方法。
+为了在 **词表大小**、**OOV** 与 **序列长度** 之间取得平衡，现代大语言模型普遍采用折中方案：使用 **sub-word tokenizer**, 也就是介于 word tokenizer 和 byte tokenizer 之间的方法。

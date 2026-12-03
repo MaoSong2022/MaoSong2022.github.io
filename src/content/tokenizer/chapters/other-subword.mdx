@@ -660,7 +660,7 @@ class UnigramTokenizer:
 
 </Accordion>
 
-### Overview
+### Overview of Sub-word Tokenizers
 
 这一节我们对比 BPE, WordPiece 和 Unigram 三种 sub-word tokenizers.
 
@@ -668,11 +668,11 @@ class UnigramTokenizer:
 
 | Tokenizer | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) |
 | --------- | ---------- | --------- | ------------------ | ------- | -------- | ---------- | ---------- |
-| BPE       | 10,318     | 5082.31   | 3.67 / 3.63 / 3.72 | 0.00%   | 97.56%   | 0.1        | 6.61       |
+| BPE       | 10,318     | 5082.31   | 3.67 / 3.63 / 3.72 | 0.00%   | 97.56%   | 0.10       | 6.61       |
 | WordPiece | 10,318     | 227.39    | 1.69 / 1.20 / 2.87 | 0.03%   | 52.23%   | 0.73       | 4.07       |
-| Unigram   | 10,318     | 555.32    | 3.25 / 3.12 / 3.38 | 0.04%   | 73.16%   | 0.55       | 7.7        |
+| Unigram   | 10,318     | 555.32    | 3.25 / 3.12 / 3.38 | 0.04%   | 73.16%   | 0.55       | 7.70       |
 
-其次，我们使用全量训练数据集 （50 MB EN/ZH) 来进行训练，词表大小设置为 $16,000$, encoding/decoding 效率使用完整测试集来评测。
+其次，我们使用全量训练数据集（100 MB，即 50 MB EN + 50 MB ZH）来进行训练，词表大小设置为 $16,000$，encoding/decoding 效率使用完整测试集来评测。
 为了提高对比效率，这里我们采用了 HuggingFace tokenizers 的实现，结果如下表所示：
 
 | Tokenizer           | Vocab Size | Train (s) | CR (All / EN / ZH) | OOV (%) | Util (%) | Enc (MB/s) | Dec (MB/s) |
@@ -680,8 +680,6 @@ class UnigramTokenizer:
 | BPE (Byte-Level)    | 16,000     | 160.27    | 3.97 / 3.92 / 4.02 | 0.00%   | 99.28%   | 0.68       | 5.29       |
 | WordPiece (BERT)    | 16,761     | 46.66     | 1.69 / 1.20 / 2.85 | 0.00%   | 48.18%   | 0.56       | 0.84       |
 | Unigram (Metaspace) | 16,000     | 2157.52   | 3.83 / 3.70 / 3.96 | 0.01%   | 76.97%   | 0.56       | 6.03       |
-
-[TODO] 这个 plot 是上表的一个可视化展示，是否需要保留
 
 <Image
   src={bpe_comparison}
@@ -692,7 +690,7 @@ class UnigramTokenizer:
 从上面的实验结果我们可以看出，WordPiece 和 Unigram 的词表利用率都不算高（前者 $50\%$ 左右，后者 $75\%$ 左右），Unigram 还存在 OOV 现象，且训练效率最低。encoding 效率三者差不多，decoding 效率 BPE 和 Unigram 差不多，压缩率 BPE 与 Unigram 差不多。
 综合来看，BPE tokenizer 优于其他两者。
 
-下面是几个具体的案例：[TODO] 是否需要放到 introduction 部分，放的话，与 BPE 算法展示哪个更好
+下面是几个具体的案例：
 
 <HtmlEmbed
   src="embeds/tokenizer-subword-cases.html"
