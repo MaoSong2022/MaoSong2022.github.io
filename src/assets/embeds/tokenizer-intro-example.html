@@ -1,0 +1,234 @@
+<div class="tok-intro-embed"></div>
+<style>
+  .tok-intro-embed {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tok-intro-embed .tie-card {
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .tok-intro-embed .tie-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    background: var(--surface-bg);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .tok-intro-embed .tie-text-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tok-intro-embed .tie-tag {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-color);
+    flex-shrink: 0;
+  }
+
+  .tok-intro-embed .tie-text {
+    font-family: var(--font-mono, monospace);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-color);
+    word-break: break-word;
+  }
+
+  .tok-intro-embed .tie-count {
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    color: var(--muted-color);
+  }
+
+  .tok-intro-embed .tie-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  .tok-intro-embed .tie-pair {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    overflow: hidden;
+    min-width: 44px;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .tok-intro-embed .tie-pair:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+  }
+
+  .tok-intro-embed .tie-tok {
+    width: 100%;
+    text-align: center;
+    font-family: var(--font-mono, monospace);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 3px 8px;
+    white-space: pre;
+  }
+
+  .tok-intro-embed .tie-id {
+    width: 100%;
+    text-align: center;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    padding: 2px 8px;
+    background: var(--code-bg);
+    color: var(--muted-color);
+    border-top: 1px solid var(--border-color);
+  }
+
+  /* Rotating soft hues matching tokenizer-subword-cases */
+  .tok-intro-embed .tie-pair.c0 { border-color: rgba(59, 130, 246, 0.3); }
+  .tok-intro-embed .tie-pair.c0 .tie-tok { background: rgba(59, 130, 246, 0.13); color: #1e3a8a; }
+  .tok-intro-embed .tie-pair.c1 { border-color: rgba(16, 185, 129, 0.3); }
+  .tok-intro-embed .tie-pair.c1 .tie-tok { background: rgba(16, 185, 129, 0.13); color: #065f46; }
+  .tok-intro-embed .tie-pair.c2 { border-color: rgba(245, 158, 11, 0.32); }
+  .tok-intro-embed .tie-pair.c2 .tie-tok { background: rgba(245, 158, 11, 0.14); color: #92400e; }
+  .tok-intro-embed .tie-pair.c3 { border-color: rgba(139, 92, 246, 0.3); }
+  .tok-intro-embed .tie-pair.c3 .tie-tok { background: rgba(139, 92, 246, 0.13); color: #4c1d95; }
+  .tok-intro-embed .tie-pair.c4 { border-color: rgba(236, 72, 153, 0.28); }
+  .tok-intro-embed .tie-pair.c4 .tie-tok { background: rgba(236, 72, 153, 0.12); color: #831843; }
+
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c0 { border-color: rgba(96, 165, 250, 0.35); }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c0 .tie-tok { background: rgba(59, 130, 246, 0.22); color: #bfdbfe; }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c1 { border-color: rgba(52, 211, 153, 0.35); }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c1 .tie-tok { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c2 { border-color: rgba(251, 191, 36, 0.35); }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c2 .tie-tok { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c3 { border-color: rgba(167, 139, 250, 0.38); }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c3 .tie-tok { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c4 { border-color: rgba(244, 114, 182, 0.35); }
+  [data-theme="dark"] .tok-intro-embed .tie-pair.c4 .tie-tok { background: rgba(236, 72, 153, 0.22); color: #fbcfe8; }
+
+  /* Special tokens ([CLS], [SEP]) */
+  .tok-intro-embed .tie-pair.is-special {
+    border-style: dashed;
+    border-color: var(--border-color);
+  }
+  .tok-intro-embed .tie-pair.is-special .tie-tok {
+    background: var(--surface-bg);
+    color: var(--muted-color);
+    font-weight: 500;
+  }
+
+  .tok-intro-embed .tie-footer {
+    padding: 7px 14px;
+    border-top: 1px dashed var(--border-color);
+    background: var(--code-bg);
+    font-size: 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .tok-intro-embed .tie-ids-seq {
+    font-family: var(--font-mono, monospace);
+    color: var(--text-color);
+    word-break: break-all;
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let container = scriptEl ? scriptEl.previousElementSibling : null;
+    while (container && !(container.classList && container.classList.contains('tok-intro-embed'))) {
+      container = container.previousElementSibling;
+    }
+    if (!container) {
+      const all = Array.from(document.querySelectorAll('.tok-intro-embed')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      container = all[all.length - 1] || null;
+    }
+    if (!container) return;
+    if (container.dataset && container.dataset.mounted === 'true') return;
+    if (container.dataset) container.dataset.mounted = 'true';
+
+    const EXAMPLES = [
+      {
+        text: 'I love NLP.',
+        pairs: [
+          { tok: '[CLS]', id: 101, special: true },
+          { tok: 'I', id: 146 },
+          { tok: 'love', id: 1567 },
+          { tok: 'NL', id: 21239 },
+          { tok: '##P', id: 2101 },
+          { tok: '.', id: 119 },
+          { tok: '[SEP]', id: 102, special: true },
+        ],
+      },
+      {
+        text: 'Deep learning is fun.',
+        pairs: [
+          { tok: '[CLS]', id: 101, special: true },
+          { tok: 'Deep', id: 5660 },
+          { tok: 'learning', id: 4083 },
+          { tok: 'is', id: 1110 },
+          { tok: 'fun', id: 5018 },
+          { tok: '.', id: 119 },
+          { tok: '[SEP]', id: 102, special: true },
+        ],
+      },
+    ];
+
+    const esc = (s) =>
+      String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    container.innerHTML = EXAMPLES.map((ex) => {
+      let colorIdx = 0;
+      const tiles = ex.pairs
+        .map((p) => {
+          const cls = p.special ? 'tie-pair is-special' : `tie-pair c${colorIdx++ % 5}`;
+          return `
+            <div class="${cls}" title="${esc(p.tok)} → ID ${p.id}">
+              <span class="tie-tok">${esc(p.tok)}</span>
+              <span class="tie-id">${p.id}</span>
+            </div>
+          `;
+        })
+        .join('');
+      const idList = `[${ex.pairs.map((p) => p.id).join(', ')}]`;
+      return `
+        <div class="tie-card">
+          <div class="tie-header">
+            <div class="tie-text-wrap">
+              <span class="tie-tag">Text</span>
+              <span class="tie-text">"${esc(ex.text)}"</span>
+            </div>
+            <span class="tie-count">${ex.pairs.length} tokens</span>
+          </div>
+          <div class="tie-body">${tiles}</div>
+          <div class="tie-footer">
+            <span class="tie-tag">Token IDs</span>
+            <span class="tie-ids-seq">${idList}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  })();
+</script>

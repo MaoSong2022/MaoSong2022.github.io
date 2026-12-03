@@ -1,11 +1,12 @@
 import Note from "../../../components/Note.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 <Note title="TL;DR" emoji="💡" variant="info">
 
-Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，核心要点如下：
+Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，要点如下：
 
-- **核心思想**：一方面，attention 计算与 token ID sequence length 呈平方复杂度关系，另一方面，设计词表时需要考虑词表的长尾分布和 OOV 问题，sub-word tokenizer 在这两者之间达到了一个比较好的平衡。
-- **主流算法**：**BBPE** 是目前大模型使用的主流算法，其特点为压缩率高，无 OOV 现象，可扩展性强，可并行。
+- **核心思想**：一方面，attention 计算与 token ID sequence length 呈平方复杂度关系，因此设计词表时需要考虑压缩率问题；另一方面，设计词表时需要考虑词表的长尾分布和 OOV 问题，sub-word tokenizer 在这两者之间达到了一个比较好的平衡。
+- **主流算法**：**Byte-Level BPE (BBPE)** 是目前大模型使用的主流算法，其特点为压缩率高，无 OOV 现象，可扩展性强，可并行。
 - **工程实践**： [HuggingFace Tokenizers](https://github.com/huggingface/tokenizers) 对各种 tokenizer 已经有比较成熟高效的支持，是第一选择。
 
 </Note>
@@ -16,12 +17,12 @@ Tokenizer 是将 text sequence 转换为 token ID sequence 的接口，核心要
 
 在自然语言处理中，tokenizer 的作用是**将一个文本序列通过一个字典转化为一个 token ID 序列**。
 回顾图片分类 (image classification) 任务，我们将类别 (cat, dog, string 类型) 映射为一个类别对应的 ID ( int 类型), 然后让模型预测的是这个类别对应的 ID，而不是类别本身。
-tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 的字典，[TODO: 是否直接使用 sub-word tokenizer 分词案例对比]下表展示了两个例子：
+tokenizer 做的事情就是为文本提供一个类似于从类别到对应 ID 的字典，下面展示了两个例子：
 
-|          Text           |                Token IDs                |
-| :---------------------: | :-------------------------------------: |
-|      "I love NLP."      | [101, 146, 1567, 21239, 2101, 119, 102] |
-| "Deep learning is fun." | [101, 5660, 4083, 1110, 5018, 119, 102] |
+<HtmlEmbed
+  src="embeds/tokenizer-intro-example.html"
+  title="Text → Tokens → Token IDs 示例"
+/>
 
 ### Why Tokenization
 
@@ -43,7 +44,7 @@ Tokenization 将文本序列（非结构化输入）转化为 token ID 序列 (�
 1. `encoding`, 给定文本序列，将其映射到字典中去得到对应的 token ID 序列
 2. `decoding`, 给定 token ID 序列，将其解码成原始的文本序列
 
-### Metric
+### Metrics
 
 假设训练测试集为 $\mathcal{D}=\{s_1,\dots,s_N\}$, 对每条文本 $s\in\mathcal{D}$, 令 $B(s)$ 为这条文本的 UTF-8 bytes 长度, 经过 tokenizer 编码之后的 token ID 序列为 $T(s)=\mathrm{encode}(s)$, 序列长度为 $|T(s)|$. 我们假设 tokenizer 的 vocabulary 为 $\mathcal{V}$, vocabulary size 为 $V$.
 
@@ -84,6 +85,6 @@ $$
 
 ---
 
-接下来，我们将首先介绍 [training-free tokenizer](#training-free-tokenizer), 包括 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
+接下来，我们将首先介绍 [training-free tokenizers](#training-free-tokenizers), 包括 word tokenizer, character tokenizer 以及 byte tokenizer, 并分析它们各自的不足。
 然后，我们介绍现代大语言模型中使用最多的 [BPE tokenizer](#sub-word-tokenizer-byte-pair-encoding) 以及其他 [sub-word tokenizers](#other-sub-word-tokenizers).
-最后，我们总结一下当前关于 tokenizer 的一些 [practice](#practice) 并进行 [总结](#takeaway)。
+最后，我们总结一下工业界常用的 tokenizer 开源工具与 [实践方案](#practice)。
