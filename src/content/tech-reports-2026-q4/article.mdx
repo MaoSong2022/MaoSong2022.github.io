@@ -1,6 +1,6 @@
 ---
 title: "Tech Reports Review (2026 Q4)：单篇大模型进展季度总结"
-description: "2026 年第 4 季度单篇大模型技术报告的行业趋势复盘与精读导航，聚焦 Hybrid Attention 架构收敛、强开源基座后训练爆发与 Agentic RL 工程共识。"
+description: "2026 年第 4 季度单篇大模型技术报告的行业趋势复盘，聚焦 Hybrid Attention 架构收敛、强开源基座后训练爆发与 Agentic RL 工程共识。"
 authors:
   - name: "Mao Song"
     url: "https://maosong.website/"
@@ -18,34 +18,46 @@ pdfProOnly: false
 showPdf: false
 ---
 
-import ReportDigestTable from "../../components/ReportDigestTable.astro";
-
-本文是对 **2026 Q4** 期间阅读的单篇（尚未独立成系列）前沿大模型技术报告的**简略复盘与行业趋势总结**。每篇报告的完整公式推导、数据配比表与训练细节均保存在各自独立的阅读心得页中，可从下方速览表或 [跨季度单篇索引表](/blog/collections/reports/#single-report-index) 进入查阅。
+本文是对 **2026 Q4** 期间单篇（尚未独立成系列）前沿大模型技术报告的**阶段性复盘与行业趋势总结**，聚焦本季度在底层架构、基于开源基座的后训练配方以及 Agentic RL 工程实践上的共性演进。
 
 ## 本期行业进展总结
 
 ### 1. 架构趋同与训练稳定性微创新
 
-- **Hybrid Attention 成为默认基座范式**：本季度多篇从头预训练报告几乎一致采用 `SWA + GQA` 混合注意力（常见 3:1 或 4:1 配比），包括 [IQuest-Q1](/blog/reports/iquest-q1/)、[North Mini Code](/blog/reports/north-mini-code/)、[Ripple 65B](/blog/reports/ripple-65b/) 与 [Marin 535B](/blog/reports/marin/)。
-- **Normalization 与门控持续演进**：针对超深/超宽模型的训练不稳定问题，各家给出了不同角度的精细改动——[K2-Horizon](/blog/reports/k2-horizon/) 提出 Grouped RMSNorm、MoVA 与 Softplus Gating；[IQuest-Q1](/blog/reports/iquest-q1/) 引入 Stable Split Norm；[Ripple 65B](/blog/reports/ripple-65b/) 则以 80 层瘦深 Dense 架构（MFU 40%）验证了 Pre+Post Norm、Gated Attention、Global NoPE 与 Value Residual 的组合收益。
+- **Hybrid Attention 成为默认基座范式**：本季度多篇从头预训练报告几乎一致采用 `SWA + GQA` 混合注意力（常见 3:1 或 4:1 配比），包括 **IQuest-Q1**、**North Mini Code**、**Ripple 65B** 与 **Marin 535B**。
+- **Normalization 与门控持续演进**：针对超深/超宽模型的训练不稳定问题，各家给出了不同角度的精细改动——**K2-Horizon** 提出 Grouped RMSNorm、MoVA 与 Softplus Gating；**IQuest-Q1** 引入 Stable Split Norm；**Ripple 65B** 则以 80 层瘦深 Dense 架构（MFU 40%）验证了 Pre+Post Norm、Gated Attention、Global NoPE 与 Value Residual 的组合收益。
 
 ### 2. 基于强开源基座的垂直后训练爆发
 
 越来越多团队跳过高昂的预训练，直接基于 `GLM-4.5 / 5.1 / 5.3 Flash` 或 `Qwen3.5 / 3.6` 专注打磨后训练数据、沙箱环境与强化学习配方：
 
-- **通用与多阶段后训练配方**：Amazon 的 [Rufus-Air](/blog/reports/rufus-air/) 基于 GLM-4.5-Air-Base 完整公开了 `SFT → RLVR → Agentic RL → RLHF` 的四阶段渐进方案及细粒度数据配比。
-- **垂直 Agentic / 知识工作模型**：[FireFlash](/blog/reports/fireflash/) 与 [Ultramarine 1 Flash](/blog/reports/ultramarine-1-flash/) 均基于 GLM-5.3 Flash 探索长程 Agentic RL；[Apex Agents](/blog/reports/apex-agents/) 基于 Qwen3.5/3.6 在知识工作场景给出详尽消融；[Macaron-V1-Preview](/blog/reports/macaron-v1-preview/) 则在 GLM-5.1 上探索了 Mixture of LoRA（MoL）与跨 LoRA KV Cache 复用。
+- **通用与多阶段后训练配方**：Amazon 的 **Rufus-Air** 基于 GLM-4.5-Air-Base 完整公开了 `SFT → RLVR → Agentic RL → RLHF` 的四阶段渐进方案及细粒度数据配比。
+- **垂直 Agentic / 知识工作模型**：**FireFlash** 与 **Ultramarine 1 Flash** 均基于 GLM-5.3 Flash 探索长程 Agentic RL；**Apex Agents** 基于 Qwen3.5/3.6 在知识工作场景给出详尽消融；**Macaron-V1-Preview** 则在 GLM-5.1 上探索了 Mixture of LoRA（MoL）与跨 LoRA KV Cache 复用。
 
 ### 3. Agentic RL 工程共识正在形成
 
-从多篇实战报告（[Apex Agents](/blog/reports/apex-agents/)、[FireFlash](/blog/reports/fireflash/)、[Ultramarine 1 Flash](/blog/reports/ultramarine-1-flash/)、[Rufus-Air](/blog/reports/rufus-air/)、[North Mini Code](/blog/reports/north-mini-code/)、[Laguna](/blog/reports/laguna/)、[Ornith 1.0](/blog/reports/ornith-1-0/)）可以明显看到几个高度一致的工程实践：
+从多篇实战报告（**Apex Agents**、**FireFlash**、**Ultramarine 1 Flash**、**Rufus-Air**、**North Mini Code**、**Laguna**、**Ornith 1.0**）可以明显看到几个高度一致的工程实践：
 
 - **异步训练与 TIM 修正**：Async RL（SkyRL、PipelineRL 等）配合 Staleness 控制已成为主流；针对训练推理不一致（[TIM](/blog/train-inference-mismatch/)），`TIS` 与 `R3` 几乎成为标配，部分团队辅以 Score Centering 进一步抑制漂移。
 - **策略优化与数据过滤**：算法集中在 `CISPO`、`GSPO`、`DPPO` 与长度惩罚改进版 `GRPO`；数据侧高度重视**难度/可学习性过滤**（如保留通过率 `[15%, 85%]` 的任务以降低 zero-signal groups 比例）。
-- **超越纯可验证环境**：在不可验证的长程任务上，Rubric Grading 奖励框架（[Ultramarine 1 Flash](/blog/reports/ultramarine-1-flash/)、[Rufus-Air](/blog/reports/rufus-air/)）与 LLM-Harness 协同自演化（[Ornith 1.0](/blog/reports/ornith-1-0/)、[Macaron-V1-Preview](/blog/reports/macaron-v1-preview/)）正成为新的探索重点。
+- **超越纯可验证环境**：在不可验证的长程任务上，Rubric Grading 奖励框架（**Ultramarine 1 Flash**、**Rufus-Air**）与 LLM-Harness 协同自演化（**Ornith 1.0**、**Macaron-V1-Preview**）正成为新的探索重点。
 
-## 本期单篇报告速览
+## 本期代表报告速览
 
-点击模型名可进入对应的独立阅读心得页查看完整公式、表格与训练配置：
-
-<ReportDigestTable digest="tech-reports-2026-q4" />
+| Model | Org | Release | Base / Arch | Highlights |
+| :--- | :--- | :--- | :--- | :--- |
+| Rufus-Air | Amazon | 2026-09 | GLM-4.5-Air-Base | 四阶段渐进式后训练配方（SFT → RLVR → Agentic RL → RLHF） |
+| Intellect 3 | Prime Intellect Team | 2025-12 | GLM-4.5-Air-Base | 基于 GLM 4.5-Air 的后训练配方与 RL 基础设施实践 |
+| Apex Agents | Mercor & SkyRL | 2026-11 | Qwen3.5 / Qwen3.6 | 知识工作 Agentic RL：Harbor + Modal 沙箱、TITO、DPPO 消融 |
+| K2-Horizon | IFM | 2026-11 | 0.9B–375B-A23B (Dense/MoE) | 6 尺寸开源模型族；Grouped RMSNorm、MoVA、Softplus Gating、Uno |
+| Ripple 65B | Ricursive Intelligence | 2026-11 | 65B Dense (Thin & Deep) | 80 层瘦深 Dense 架构（MFU 40%），SWA/GQA + Gated Attention + Value Residual |
+| FireFlash | Agent Economics | 2026-11 | GLM-5.3 Flash | 64×B300 上 5 天异步 RL：通过率 [15%, 85%] 过滤、长度奖励、TIS 与 score centering |
+| Ultramarine 1 Flash | Paper Instruments | 2026-10 | GLM-5.3 Flash | 面向不可验证环境的 Rubric Grading 奖励框架，CISPO + PipelineRL + R3 |
+| Laguna M.1 / XS.2 | Poolside | 2026-05 | 226B-A23B / 33B-A3B MoE | Agentic Coding 后训练：special token 嵌入预热防尖峰与长度加权 LOO baseline |
+| Beam | Reflection | 2026-10 | 501B-A23B MoE (1M ctx) | 聚焦 Coding 与 Agentic 场景的 501B-A23B 开源权重 MoE |
+| Ornith 1.0 | DeepReinforce | 2026-06 | Gemma 4 / Qwen3.5 (9B–397B) | 同步优化 LLM 与 Scaffold 的自演化训练、安全边界隔离与 Staleness 加权异步 RL |
+| AliceAI-Foundation-80B-A3B-Base | Yandex | 2026-11 | 80B-A3B MoE | KDA + Gated GQA Hybrid Attention、aux-loss-free MoE、Router Z-loss、Block Attention Residuals |
+| North Mini Code | Cohere | 2026-09 | 30B-A3B MoE | SWA:GQA=3:1，70K 可验证仓库任务 Async RLVR（CISPO + Harbor/SWE-agent） |
+| Macaron-V1-Preview | Mind Lab | 2026-10 | GLM-5.1 (749B MoL) | Mixture of LoRA（MoL）专家工具路由、跨 LoRA KV Cache 复用与 Self-Evolution |
+| Marin 535B | Open Athena / Stanford | 2026-10 | 535B-A23B LatentMoE | 完全开源的大规模 MoE 训练项目，SWA:GQA=2:1 与 LatentMoE（384 选 8） |
+| IQuest-Q1 | IQuest | 2026-09 | 320B-A15B MoE | 29T Token 预训练与中训练；SWA:GQA=3:1、Stable Split Norm、MTP 递归草稿与 4 专家 MOPD |

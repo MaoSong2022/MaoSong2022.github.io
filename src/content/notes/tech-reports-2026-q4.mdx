@@ -1,0 +1,641 @@
+---
+title: "Tech Reports (2026 Q4)"
+description: "2026 Q4 单篇大模型技术报告阅读笔记，涵盖架构演进、后训练配方与 Agentic RL 实践。"
+updatedDate: 2026-11-28
+topic: "Reports"
+---
+
+import HtmlEmbed from "../../components/HtmlEmbed.astro";
+import Image from "../../components/Image.astro";
+import MarcronV1Preview from "../../assets/image/Macron_V1_MoL.png";
+
+## 2026-11-28 | Rufus-Air
+
+*Amazon · 2026-09 · GLM-4.5-Air-Base*
+
+Rufus-Air [@Rufus-Air] 是 Amazon 在 26 年 9 月发布的一个开源的大语言模型，模型基于 GLM-4.5-Air-Base [@glm45] post-training 得到
+
+### Training
+
+Post-training 包含 SFT, RLVR, agentic RL, RLHF 四个大的 stage, RLVR 和 agentic RL 又分为若干个小的 stage.
+
+RL 的训练遵循了两个原则：1. 能力从基础到高级；2. reward 从 verifiable 到 judge-based.
+
+SFT 阶段的数据配比如下表所示
+
+| Category      | Samples       | Sample ratio | Train tokens | Token ratio |
+| ------------- | ------------- | ------------ | ------------ | ----------- |
+| General Agent | 3,568,388     | $39.6\%$     | 3.84B        | $14.2\%$    |
+| General Chat  | 1,599,070     | $17.7\%$     | 3.30B        | $12.2\%$    |
+| STEM          | 1,359,334     | $15.1\%$     | 2.37B        | $8.8\%$     |
+| Math          | 1,146,108     | $12.7\%$     | 7.96B        | $29.4\%$    |
+| Code          | 792,807       | $8.8\%$      | 4.25B        | $15.7\%$    |
+| Coding Agent  | 549,222       | $6.1\%$      | 5.32B        | $19.7\%$    |
+| **Total**     | **9,014,929** | **100%**     | **27.04B**   | **100%**    |
+
+最终 SFT 共使用了 9.01M samples, 44.5B tokens, 其中 27.0B tokens 参与 loss 计算。
+
+训练基于 slime, 训练后端为 megatron, 一共使用了 64 个 8\*H200 nodes.
+
+RLVR 分为了 reasoning 和 coding 两个小的 stage.
+
+对 reasoning RL, 作者使用了 math reasoning, puzzle 和 science 三个 domain 的数据，数据分布如下表所示
+
+| task    | sources                | verifier                   | prompts (count) | prompts (ratio) | tokens (count) | tokens (ratio) |
+| ------- | ---------------------- | -------------------------- | --------------: | --------------: | -------------: | -------------: |
+| Math    | HF crawl; synthesis    | Math-Verify [@Math-Verify] |          57,736 |           47.7% |          6.34M |          25.3% |
+| Science | HF crawl               | Fuzzy string matching      |          43,199 |           35.7% |          4.81M |          19.2% |
+| Puzzles | Enigmata; ReasoningGym | Generated Python Checkers  |          20,226 |           16.7% |         13.91M |          55.5% |
+| Total   | —                      | —                          |     **121,161** |        **100%** |     **25.07M** |       **100%** |
+
+为了得到高质量数据，作者进一步对数据进行了过滤，作者首先使用一个 strong teacher 来过滤无法做对的任务，然后，作者使用了一个可学习的 filter 来得到对于当前 policy 高质量的数据。
+
+训练时，作者使用了 GSPO [@GSPO] 算法来进行训练，同时使用了 R3 [@R3] 来减少 [TIM](https://maosong.website/blog/train-inference-mismatch/). batch size 为 256, group size 为 16, 更新 2 次。训练策略为 sync, colocated mode. generator 使用了 FP8 quantization.
+
+对于 coding RL, 作者使用了多个 domain 的数据，数据分布如下表所示
+
+| Source                  | Modality                 |   Problems | % of set |
+| ----------------------- | ------------------------ | ---------: | -------: |
+| EvolveCoder (synthetic) | functional               |     14,743 |    50.1% |
+| Nemotron (competitive)  | stdin/stdout             |      9,393 |    31.9% |
+| Dolci (mixed)†          | mixed                    |      3,109 |    10.6% |
+| ADR (algorithmic)       | stdin/stdout             |      2,160 |     7.3% |
+| **Total**               | **53.2% fn / 46.8% i/o** | **29,405** | **100%** |
+
+训练时，算法仍然是 GSPO, 使用了 TIS 来减少 TIM, batch size 为 128, group size 为 64, 更新 8 次。
+
+对于 instruction following RL, 作者按照 multi-constraint 和 multi-turn 两个维度来构造训练数据，前者合成了 python 可以检查的 14K single turn 数据，后者合成了 13K 数据。reward 使用了 rubric-based binary reward, 包含 code-verifiable rubrics 和 LLM-as-a-judge rubrics. 训练算法使用了 GRPO, batch size 为 256, group size 为 16.
+
+对于 general agentic RL, 这一阶段的目的是提高模型的 general tool use 能力，作者使用了 AgentWorldModel [@AgentWorldModel] 的 MCP 任务，经过正确性和难度过滤后留下了 2K 任务。
+
+对于 coding agentic RL, 这一阶段用于提高模型的 terminal 以及 SWE 能力，数据使用了 Endless-Terminal, SETA-Env 和 Scale-SWE, 作者还使用了 structural filters 以及 learnability filter 来对数据进行过滤。
+
+对于 search agentic RL, 作者使用了 MiroVerse 的 verifiable QA pairs, 留下了 36,614 条数据和包含 4069 条数据的验证集，过滤掉不需要工具调用也可以回答的任务以及 DAPO [@DAPO] 预先过滤之后。留下了 2.2k 任务用于训练。reward 使用了 LLM-as-a-judge 和 partial credit, 算法基于 Dr.GRPO [@DrGRPO]
+
+对于 RLHF, 作者使用了 Arena Human Preferene [@ArenaHumanPreference], HelpSteer3 [@HelpSteer3], HH-RLHF [@HHRLHF] 等数据集，然后使用 Skywork-Reward-V2-Qwen3-8B 作为 reward model.对数据进行过滤之后，使用了 45,815 条 HH-RLHF prompts 来进行训练。训练算法基于 GRPO
+
+---
+
+## 2026-11-28 | Intellect 3
+
+*Prime Intellect Team · 2025-12 · GLM-4.5-Air-Base*
+
+Intellect 3 [@INTELLECT-3] 是 Prime Intellect Team 在 25 年 12 月发布的一个基于 GLM 4.5-Air post-training 的模型，论文主要强调了使用的 RL training framework.
+
+### Training
+
+Post-training 包含 SFT 和 RL 两个阶段，base model 为 GLM 4.5-Air [@GLM-4.5], 训练使用了 512\*H200.
+
+数据处理：
+
+- Math, 基于 Skywork-OR1, Acereason-Math, DAPO, ORZ-Hard, 使用了 math-verify, LLM-as-a-judge 以及 diffulty filtering, 最终得到 21.2K samples.
+- Code, 基于 DeepCoder 和 SYNTHETIC-2, 通过难度过滤后，得到 8.6K samples
+- Science, 基于 MegaScience, 得到 29.3K samples
+- Logic, 基于 SynLogic, 得到 11.6K samples
+- Deep Search, 包含 1K SFT trajectories 和 2.2K RL samples.
+- SWE, 基于 R2E-Gym 和其他数据集，最终包含 20K samples.
+
+SFT 分为 reasoning SFT 和 Agentic SFT 两个 stage. 数据配比如下表所示
+
+| Dataset                  | Num. Examples | Num. Tokens | Stage 1 | Stage 2 |
+| ------------------------ | ------------: | ----------: | :-----: | :-----: |
+| OpenReasoning-Math       |            2M |       78.1B |    ✓    |    ✓    |
+| OpenReasoning-Code       |          1.9M |       94.3B |    ✓    |    ✓    |
+| OpenReasoning-Science    |          310K |         32B |    ✓    |    ✓    |
+| OpenReasoning-Tool       |          800K |        3.8B |    ✓    |    ✓    |
+| AM General Chat          |          952K |        8.4B |    ✓    |    ✓    |
+| AM Instruction Following |           54K |        400M |    ✓    |    ✓    |
+| SWE Swiss                |         10.3K |        700M |         |    ✓    |
+| Toucan Tool              |          116K |        700M |         |    ✓    |
+| Environments Mix         |         38.4K |        1.9B |         |    ✓    |
+
+reasoning SFT 的 context 为 64K, 使用了 33M tokens, 并行方式为 DP=8. Agentic SFT 的 context 为 98K, 作者使用了 CP 来支持 long context 巡览。
+
+RL 训练时，batch size 为 256, group size 为 16, `max_staleness=8`, training 和 inference 的节点分配为 1:3. 算法为 IcePop [@IcePop2025]. 作者使用了一个 online difficulty filter 来过滤信号比较少的 group.
+
+#### ###Infra
+
+Infra 包括 `prime-rl`, 一个 async RL 训练框架, `verifiers`,
+
+`prime-rl` 包含 orchestrator, trainer 和 generator 三个 service.
+
+- Orchestrator, 一个轻量化 CPU process, 负责 data flow 以及 scheduling logic.
+- Trainer, 基于 FSDP2 [@FSDP2] 和 `torchtitan` [@TorchTitan]
+- Generator, 基于 vLLM [@vllm]
+
+`prime-rl` 使用了 trainer-generator disaggregation 的方式来实现 async RL 训练，为了提高推理效率，作者使用了 in-flight update 和 continuous batching 两个策略。
+
+作者还发现，使用 vllm 默认的多节点数据并行方案，增加节点数对推理吞吐的提升逐渐饱和，因此，作者的方法是部署多个 client, 每个 client 单独接受请求，这样可以提高整体的吞吐率。
+
+为了支持长上下文训练，作者还使用了 context parallelism 以及 activation offloading
+
+---
+
+## 2026-11-16 | Apex Agents
+
+*Mercor & SkyRL · 2026-11 · Qwen3.5 / Qwen3.6*
+
+Apex Agents [@Mercor-Agents] 是 Mercor 发布的一个用于 knowledge work 的 agentic RL model.
+
+训练数据为 APEX-Agents, 包含 1928 个训练数据集。
+
+技术改进：
+
+1. 分布式执行架构：使用 harbor 来管理 rollout 生命周期，每个 trail 作为一个独立的 ray task 执行
+   ，环境采用 Modal sandbox
+2. timeout: 为偶有操作设置超时，并区分重试错误和直接失败错误
+3. harness 与 prompt 修复：保证工具调用返回结果有效性，增加工具解析失败重试提示，单词工具返回结果诊断等
+
+作者还加入了 context nudge 策略，在模型使用的上下文超过 $80\%$ 时，提醒模型
+
+对于 TITO, 作者重写了 harness, 直接调用底层 `/completions` 借口来进行原始 token ID 级别的记录
+
+对于 RL 调优，作者使用了 SkyRL 的 async RL 训练框架：
+
+1. 使用了动态微批处理提高吞吐率
+2. 固定训练 GPU 数量之后，动态分配足够多的推理节点是的训练器等待时间为 0. 最终 35B 的训练与推理配置节点比例为 12:4, 397B 的比例为 12:8
+3. 基于 kv cache 和平均轨迹长度来计算并发上限，35B 并发设置为 550, 397B 设置为 300.
+4. 通过优化，将 logprob difference 保持在 0.03 以下
+
+在进行 RL 训练时，作者验证了以下策略：
+
+1. loss aggregation: 对比了 token-mean, sequence-mean, prompt-mean 三种方式，发现 prompt-mean 效果最好
+2. 对于 loss, 对比了 DPPO [@DPPO] 和 GLM-5 loss, 发现 DPPO 效果更好
+3. context nudge, 加入之后发现效果也有所提升
+4. length, 对比了 overlong filtering 和 adaptive length penalty, 发现效果提升均不明显。
+
+实验结果整体如下表所示：
+
+| Run                               | Loss agg    | IS variant | Context nudge | Mean Reward (%)  | Avg turns        | Tokens / turn    | Tool call success (%) |
+| --------------------------------- | ----------- | ---------- | ------------- | ---------------- | ---------------- | ---------------- | --------------------- |
+| **Untrained model**               | —           | —          | —             | 22.74 $\pm$ 1.04 | 16.80 $\pm$ 0.13 | 882.9 $\pm$ 19.0 | 96.60 $\pm$ 0.28      |
+| **1. Baseline**                   | token_mean  | GLM-5 loss | False         | 28.69 $\pm$ 0.80 | 21.21 $\pm$ 0.27 | 834.0 $\pm$ 14.7 | 98.37 $\pm$ 0.32      |
+| **2. prompt_mean**                | prompt_mean | /          | /             | 32.54 $\pm$ 1.19 | 32.12 $\pm$ 0.64 | 837.8 $\pm$ 8.2  | 95.88 $\pm$ 0.02      |
+| **3. DPPO**                       | /           | DPPO       | /             | 29.03 $\pm$ 0.45 | 32.40 $\pm$ 0.66 | 587.5 $\pm$ 13.1 | 97.16 $\pm$ 0.22      |
+| **4. Context nudge**              | /           | /          | True          | 31.64 $\pm$ 0.68 | 38.31 $\pm$ 0.64 | 685.8 $\pm$ 5.8  | 97.31 $\pm$ 0.18      |
+| **5. DPPO + prompt_mean + nudge** | prompt_mean | DPPO       | True          | 31.81 $\pm$ 0.81 | 35.99 $\pm$ 0.44 | 775.3 $\pm$ 8.4  | 97.74 $\pm$ 0.14      |
+
+最终，作者采取了 DPPO, prompt mean 和 context nudge 的方式。
+
+训练之后，基于评估结果，作者给出了以下结论：
+
+1. 训练数据相比于算法层面的改进来说更重要
+2. 模型具有跨 harness 迁移能力，并且 Qwen3.5 35B-A3B 更依赖代码执行，而 Qwen3.6 397B-A17B 更习惯使用 MCP server.
+
+---
+
+## 2026-11-13 | K2-Horizon
+
+*IFM · 2026-11 · 0.9B–375B-A23B (Dense/MoE)*
+
+K2 horizon [@K2-Horizon] 是 IFM 发布的一个大模型系列，包括 0.9B, 3.7B, 32B, 36B-A4B, 375B-A23B 6 个模型。
+
+这六个模型的架构基本上相同，预训练使用了 20T tokens, 其中包含 $17\%$ 的 problem solving trajectories.
+为了提高数据质量，预训练阶段有 $10$ T token 都是合成数据。
+为了提高多样性，作者提出了 Wzip compressor 作为一个 metric.
+
+### Architecture
+
+K2 horizon 认为 传统的 RMSNorm 的 bound $(-\sqrt{d},\sqrt{d})$ (这里 $d$ 是 hidden size) 对于 wide models 会导致训练不稳定。为了解决这个问题，作者提出了 Grouped RMSNorm
+$$
+v_{g}=\sqrt{\frac1d_g\sum_{i\in\mathcal{G}_g}x_{i}^2+\epsilon},g=1,\dots,k
+$$
+这里作者将 $x$ 的 elements 分割为 $k$ 个 group, 然后在每个 group 里单独进行 RMSNorm 的计算，这样输出的 bound 就是 $(-\sqrt{d_g},\sqrt{d_g})$, 作者通过实验发现这可以提高训练稳定性。
+
+对于 attention, K2 horizon 提出了 MoVA (mixture of value attention), 将 MoE 的 principle 扩展到 attention 上, 具体做法是将 $v=xW_V$ 转换为一个 MoE layer,
+$$
+V_i(x)=xW_V^{(i)}, V(x) = \sum_{i\in\mathcal{V}(x)}p_i(x)\phi_{silu}(V_i(x))
+$$
+这里 $|\mathcal{V}(x)|=k$ 是挑选出来的 index, $p_i(x)$ 是 routing weights.
+
+作者还对 gated mechanism 进行了改进，作者发现 [@GatedAttention] 使用的 sigmoid activation function 会 down scale attention output, 因此，作者使用了 softplus activation function:
+$$
+\begin{aligned}
+\mathrm{softplus}(x,\beta)=\frac1\beta\cdot\log(1+\exp(\beta x))
+\end{aligned}
+$$
+其中 $\beta$ 是一个超参数。
+
+### Training
+
+pre-training 阶段，3.7B, 7B, 32B, 36B-A4B 使用了 22T tokens, 375B-A23B 使用了 15T tokens. 预训练数据基于 K2-V2, 作者额外增加了 10T 的 syntheci token.
+
+Mid-training 将模型的上下文从 8k 扩展到 512k, 扩展分为多个 stage,
+
+- 在 stage1,上下文扩展到 32k, RoPE base frequency 为 1M, learning rate 通过 warmup 到 peak learning rate, 然后 decay 到 peak learning rate 的 $10\%$, 这个阶段消耗 1.1T tokens.
+
+- stage 2-stage4, 上下文分别扩展到 128k, 512k, , RoPE base frequency 为 10M, 与 [K2-V2] 一样，learning rate 保持在 peak learning rate 的 $10\%$.
+
+对于 0.9B 的模型，作者做了几点修改，首先 0.9B 的模型 pre-training 阶段使用了 cosine LR decay, 因此不再进行 model merge. 然后，模型上下文仅扩展到 128K, 以适应端侧设备内存限制。并且在 stage1 0.9B 的 context 为 40K, 这是因为其  vocab 较小，导致 sequence 更长。
+
+post-training 从 mid-training 开始, 基于 mid-training checkpoint, 作者基于 RL 训练了 knowledge work, IF, search, tool use 和 reasoning 5 个专家模型，最后通过 model merge 得到 RL checkpoint.
+基于 RL checkpoint, 作者实行了 SFT. 训练细节见 [huggingface 页面](https://huggingface.co/IFM/K2-Horizon-375B-A23B)
+
+为了提高推理效率，K2 horizon 提出了 Uno, 一个 speculative decoding 方法，Uno 使用了 diffusion distillation, 来同时并行生成多个 block.
+
+### Infra
+
+K2 horizon 的 pre-training 和 mid-trainng 基于 xLLM, 并行配制如下：
+
+1. 使用 ZeRO3
+2. 限制 TP=8, 固定在一个 node 里
+3. EP 和 TP 绑定
+4. 8k context 不开启 CP, context 升到 512k 时逐渐提高 CP
+5. 与 K2-V2 一致，不开启 PP
+
+最终，训练的并行配制如下表所示
+
+| **Model**     | **TP/EP** | **CP (Pre-training)** | **CP (Mid-1)** | **CP (Mid-2)** | **CP (Mid-3)** | **CP (Mid-4)** |
+| ------------- | --------- | --------------------- | -------------- | -------------- | -------------- | -------------- |
+| **0.9B**      | 1         | 1                     | 1              | 1              | -              | -              |
+| **3.7B**      | 1         | 1                     | 1              | 2              | 8              | 8              |
+| **7B**        | 1         | 1                     | 1              | 4              | 16             | 16             |
+| **32B**       | 2         | 1                     | 1              | 4              | 16             | 16             |
+| **36B-A4B**   | 2         | 1                     | 1              | 2              | 8              | 8              |
+| **375B-A23B** | 8         | 1                     | 1              | 1              | 4              | 4              |
+
+---
+
+## 2026-11-06 | Ripple 65B
+
+*Ricursive Intelligence · 2026-11 · 65B Dense (Thin & Deep)*
+
+Ripple 65B [@Ripple-65B] 是 Ricursive Intelligence 发布的一个针对 agentic coding 的模型
+
+架构上，为了提高模型在 NVIDIA hardware 上的利用率，作者采用了 dense 架构，结果发现在训练时模型的 MFU 可以达到 $40\%$.
+与 [Step 5 preview](https://maosong.website/blog/step/#step-5-preview) 一致，作者也采用了 thin-and deep 的模型架构，hidden size 为 5120, layers 为 80.
+
+基础模型架构的改动包括：
+
+1. 基于 gpt-oss [@GPT-oss], 对 MLP 使用了 clamp
+2. 使用了 hybrid attention, local attention 为 SWA, global attention 为 GQA, 比例为 4:1.
+
+作者基于 olmo3 [@OLmo3] 的 ladder 来逐步改善模型的表现：
+
+1. 使用了 stepfun 提出的关于 batch size 和 learning rate 的 scaling law
+2. 使用了 thin and deep 的架构
+3. 将 post-norm 替换为 pre+post norm, 从 4B 开始有提升
+4. 使用 gated attention [@GatedAttention]
+5. 使用 global NoPE [@yang2025ropenopeagainnew], 仅对 local attention 应用 RoPE
+6. 使用 value residual [@zhou2025valueresiduallearning]
+
+训练流程包含如下阶段：
+
+| Stage        | Tokens | Step    | Seqlen | Batch Size   |
+| ------------ | ------ | ------- | ------ | ------------ |
+| Pretrain     | 12T    | 877,500 | 8K     | 1408 -> 3072 |
+| Midtrain     | 200B   | 8,000   | 64K    | 384          |
+| Long Context | 6.5B   | 389     | 2M     | 8            |
+| SFT          | 183B   | 7,274   | 128K   | 192          |
+| LC SFT       | 13.5B  | 802     | 2M     | 8            |
+| RL           | N/A    | 700     | 128K   | 2048         |
+
+RL 训练时，作者使用了 [TIS](https://maosong.website/blog/train-inference-mismatch/#truncated-importance-sampling), score centring 和 linear length penalty.
+
+---
+
+## 2026-11-06 | FireFlash
+
+*Agent Economics · 2026-11 · GLM-5.3 Flash*
+
+FireFlash [@FireFlash] 是 agent ecnomics 提出的一个 agentic model. 模型基于 GLM-5.3 Flash 后训练得到，在 64 张 B300 上训练了 5 天时间。
+
+训练方式为全参训练，训练时保持 ViT 和 DSA indexer 冻结。
+
+RL 训练时，主要有以下经验
+
+**Async RL**
+作者采用了 async RL 训练范式，每条 rollout 的 staleness 至高为 6, 作者发现，staleness 从 1 到 6, log-prob difference 仅从 0.065 上升到 0.08.
+同时，训练和推理使用了不同的精度，训练使用了 BF16 精度，推理使用了 FP8 混合精度。
+
+在数据方面，作者先对数据进行了 profiling, 通过 rollout 多次的平均通过率来保留训练数据，并使用平均通过率在 $[15\%,85\%]$ 之间的数据来进行训练，通过这个方式， zero-signal rollout groups 的比例从 $48\%$ 降低到了 $10.2\%$.
+
+另外，数据配比方面，作者使用了 $52\%$ 的 long horizon agentic work 数据以及 $48\%$ 的 SWE 数据。具体配比如下图所示
+
+<HtmlEmbed
+  src="embeds/d3-pie-domain.html"
+  title="FireFlash RL data mixture"
+  data="fireflash-rl.json"
+/>
+
+训练时，为了减少输出长度，在 reward 为 1 的 sub-group 里，作者根据当前 rollout 相比于 longest rollout 减少 token 使用比例来给予至高 0.2 的 bonus reward, 作者发现这样可以将模型输出 token 长度降低到原来的 $84\%$.
+
+对于 GRPO, 作者进行了以下优化
+
+$$
+A_i = \frac{R_i'-\mathrm{mean}(R_i')}{\mathrm{std}(R_i')} + \frac{b_i - \mathrm{mean}(b_i)}{0.5},i=1,\dots,G
+$$
+
+其中
+
+$$
+R_i'=\begin{cases}
+    1.5, & \text{ if } R_i=1\\
+    0.5 R_i,&\text{ otherwise}
+\end{cases}, b_i = \begin{cases}
+    0.2\times (1 - L_i/\max_{j,R_j=1}(L_{j})), & \text{ if } \max_{j,R_j=1}(L_{j})\neq0\\
+    0,&\text{ otherwise}
+\end{cases}
+$$
+
+训练时，作者使用了 [TIS](https://maosong.website/blog/train-inference-mismatch/#truncated-importance-sampling) 来减少训练推理不一致性。实验发现，仅有 $\sim3\%$ 的 token 会被 mask 掉。
+
+同时，作者还使用了 score centering 来进一步避免 residual drift, 计算时，作者使用了 top-32 log-prob, 实验发现 score centring 仅增加了 $7.6\%$ 的训练时间。
+
+作者还取消了 KL penalty 和 entropy, 作者发现 policy entropy 训练时下降比较缓慢 ($0.46\to 0.33$)
+
+---
+
+## 2026-11-02 | Ultramarine 1 Flash
+
+*Paper Instruments · 2026-10 · GLM-5.3 Flash*
+
+[Ultramarine 1 Flash](https://www.paperinstruments.com/blog/ultramarine) 是 Paper Instruments 在 26年10月发布的一个基于 GLM-5.3 Flash 的 agentic model.
+
+Ultramarine 1 Flash 主要针对 non-verifiable environments 进行了 scaling.
+为了提供高质量 reward, 作者提出了 rubric grading framework.
+
+RL 训练目标函数基于 CISPO [@MiniMax-M1] 和 PipelineRL [@PipelineRL]
+
+$$
+\mathcal{L}(\theta) = -\frac{1}{N}\sum_{i,t}m_{i,t}\mathrm{sg}\left[\min(\rho_{i,t}(\theta),5)\right]A_i\log \pi_{\theta}(a_{i,t}\mid h_{i,t})
+$$
+
+其中 $m_{i,t}$ 是 token mask, $\rho_{i,t}(\theta)$ 是 importance ratio
+
+$$
+\rho_{i,t}(\theta) = \frac{\pi_{\theta}(a_{i,t}\mid h_{i,t})}{\pi_{\mathrm{rollout}}(a_{i,t}\mid h_{i,t})}
+$$
+
+$A_i$ 是 advantage
+
+$$
+A_i = \tilde{r}_i - \frac{1}{|g|}\sum_{j\in g}\tilde{r}_j
+$$
+
+为了提高训练稳定性，作者还使用了 R3 [@R3], DAPO [@DAPO]
+
+---
+
+## 2026-11-02 | Laguna M.1 / XS.2
+
+*Poolside · 2026-05 · 226B-A23B / 33B-A3B MoE*
+
+LAGUNA [@Laguna] 是 Poolside team 在 26 年 5 月发布的两个 agentic coding model, 包括 Laguna M.1 和 Laguna XS.2 两个模型，模型参数量分别为 225.8B-A23.4B 和 33.4B-A3B.
+
+### Post-training
+
+Post-training 包含三个阶段：
+
+1. mid-training: 60B tokens, 覆盖 chat, reasoning, agentic coding 等 domain. 数据配比为 reasoning: coding: chat = 4: 3: 3.
+2. SFT: 40B tokens, 主要是 agentic coding domain, 其占比为 $85\%$, 其中 with reasoning 占比 $30\%$, without reasoning 占比 $45\%$. 其他数据包括 math agentic reasoning 数据 ($3\%$), non-agentic 数据 ($22\%$).
+3. RL: 基于 CISPO [@MiniMax-M1]
+
+作者使用了一些 special tokens, 比如 `<assistant>`, 对于小模型 (Laguna XS.2), 作者进行随机初始化然后开始 mid-training, 对于大模型 (Laguna M.1), 作者使用一个 warmup phase 来解决 loss spikes, 作者首先使用 subtoken averaging 来初始化每个 special token 的 embedding, 然后作者冻结其他参数，只训练lm embedding 100 steps 来解决这个问题。
+
+算法上，作者提出了 length-weighted leave-one-out baseline, 其 advantage 定义如下
+
+$$
+b_i = \frac{\sum_{j\neq i}w_jr_j}{\sum_{j\neq i}w_j}, A_i=r_i-b_i
+$$
+
+这里 $w_i$ 为参与 loss 计算的 token 个数。
+
+---
+
+## 2026-11-02 | Beam
+
+*Reflection · 2026-10 · 501B-A23B MoE (1M ctx)*
+
+Beam [@Beam] 是一个 Reflection 发布的 501B-A23B 的 MoE 大语言模型，专注于 coding 以及 agentic 场景。
+
+模型上下文为 1M.
+
+---
+
+## 2026-10-31 | Ornith 1.0
+
+*DeepReinforce · 2026-06 · Gemma 4 / Qwen3.5 (9B–397B)*
+
+Ornith 1.0 [@ornith_397b] 是 Ornith AI 在 26 年 6 月发布的一系列 agentic AI model, 包括 9B, 31B, 35B 和 397B 四个 size.
+
+模型基于 [Gemma4](https://maosong.website/blog/gemma/#gemma-4) 和 [Qwen3.5](https://maosong.website/blog/qwen/#qwen35) 开发得到。
+
+训练时，作者采取了 self-improving 策略，即同时提升 LLM 和 scaffold.
+每一步，给定当前 task 和上一步的 scaffold, 模型先对 scaffold 进行修正，然后再基于新的 scaffold 来生成解答。
+为了避免 reward hacking, 作者做了三点改进：
+
+1. 作者限制了修改边界，environment, tool interface, test 被隔离，且禁止改动
+2. 使用一个 monitor 来保证监督模型是否超过安全边界
+3. 使用一个 LLM-as-a-judge 来作为 verifier.
+
+训练时，作者使用了一个 async RL 算法，基于 pipeline RL 策略，作者使用了一个 staleness weight $w(d_t)$ 来控制 staleness:
+
+$$
+w(d_t)=\begin{cases}
+    1, &\text{ if } d_t\leq K_1,
+    \exp(-\lambda(d_t-K_1)), &\text{ if }K_1<d_t\leq K_2,
+    0,&\text{ otherwise}
+\end{cases}
+$$
+
+最终的损失函数为
+
+$$
+L_t = \min(r_tA_t, \mathrm{clip}(r_t,1-\epsilon^-,1+\epsilon^+)A_t)\cdot w(d_t)
+$$
+
+其中
+
+$$
+r_t = \frac{\pi_{\theta}(y_t\mid x, y_{<t})}{\pi_{\mathrm{behave}}(y_t\mid x, y_{<t})}
+$$
+
+---
+
+## 2026-10-31 | AliceAI-Foundation (80B-A3B)
+
+*Yandex · 2026-11 · 80B-A3B MoE*
+
+AliceAI-Foundation-80B-A3B-Base 是 Alice AI 发布的一个基于 hybrid attention 和 MoE 架构的大语言模型的预训练版本。
+
+### Architecture
+
+对于 attention, 作者使用了 hybrid attention, local attention 为 KDA [@KDA] , global attention 为 Gated GQA [@GQA; @GatedAttention]. 作者发现相比于 Qwen3-Next [@Qwen3-Next] 使用的 Gated DeltaNet [@GatedDeltaNet], KDA loss 更低，表现更好。作者还应用了 Partial RoPE
+
+对于 FFN, 作者采用了 MoE 架构，包含 1 个 shared expert, 512 个 routed experts, 其中激活 10 个。作者采取了 auxillary loss free [@wang2024auxiliarylossfreeloadbalancingstrategy] 的方案。作者还对 shared expert 也进行了 gate, 即
+
+$$
+y = \sum_{i\in\mathrm{TopK}(\mathcal{I})}g_i E_i(x) + \sigma(W_s^Tx)E_s(x)
+$$
+
+为了提高 MoE 训练的稳定性，作者对 MoE 的输出应用了 Router Z-loss [@ST-MoE], 计算方式如下
+
+$$
+\mathcal{L}_Z=\frac1B\sum_{i=1}^Bz_i^2, z_i=\log\sum_{j=1}^d\exp(x_{ij})
+$$
+
+其中 $X=(x_{ij})\in\mathbb{R}^{B\times d}$ 为 MoE module 的输出。
+
+对于 residual connection [@he2016resnet], 作者采用了 Block Attention Residuals [@AttentionResiduals]
+
+### Pre-training
+
+Pre-trainig data 作者使用了 natural, semi-synthetic, synthetic 三种类型数据
+
+<HtmlEmbed
+  src="embeds/d3-pie-domain.html"
+  title="Pre-training data mixture of AliceAI-Foundation-80B-A3B-Base"
+  data="aliceAI_foundation_pre_training.json"
+/>
+
+Pre-training 细分为 4 个 stage, 分别是 general pre-training, 32K context extention, 256K context extention, reasoning mid-training. 训练参数配置如下表所示
+
+| Parameter       | General |     32K |    256K | Reasoning |
+| --------------- | ------: | ------: | ------: | --------: |
+| Training tokens |   17.5T |     50B |    240B |      280B |
+| Learning rate   |  8.2e-4 | 4.1e-05 | 4.1e-05 |   4.1e-05 |
+| Batch tokens    |     33M |     16M |     16M |       16M |
+| Context tokens  |   8,192 |  32,768 | 262,144 |   131,072 |
+
+训练使用了 Muon Optimizer [@Muon], 为了解决 FSDP 的 matrix sharding 问题，作者进行了如下优化：
+
+1. 将 MoE weights 按照 expert dimension 划分为独立计算单元
+2. 将 Momentum Shards 通信到对应的 GPU 上完成计算
+3. 通过 CUDA stream 来实现 computation-communication overlap.
+
+通过以上优化， optimizer step 的耗时降低了 $50\%$.
+
+---
+
+## 2026-10-15 | North Mini Code
+
+*Cohere · 2026-09 · 30B-A3B MoE*
+
+North Mini Code 是 Cohere 在 26 年 9 月提出的一个 30B-A3B 的用于 agentic coding 的 MoE 模型
+
+架构上， North Mini Code 使用了 MoE 和 hybrid attention 架构
+
+- MoE, 总专家个数为 128 个，激活专家个数为 8 个, 第一层为 dense layer
+- Attention, local attention 为 SWA (window size=4096), global attention 为 GQA (32/4), local:global=3:1
+
+### Post-training
+
+Post-training 包含 2 阶段，SFT 和 RLVR
+
+SFT 包含 2 个 stage,
+
+- stage 1 使用了 30B tokens, 包含了 $70\%$ 的 code tokens, 其中 $42\%$ agentic tool-use data, $27\%$ single-turn competitive or scientific programming data, context length 为 64k
+- stage 2 使用了 4.5B tokens, 包含了 $61\%$ 的 code tokens, context length 为 128k
+
+RLVR 阶段作者使用了 70K verifiable tasks, 覆盖 5K unique repos.
+
+### Infra
+
+Infra 上，作者使用了 async RL 进行训练，训练算法为 CISPO [@MiniMax-M1]
+
+对于 terminal-based tasks, 作者使用了 Harbor, 对于 SWE tasks, 作者使用了 SWE-agent harness.
+
+---
+
+## 2026-10-15 | Macaron-V1-Preview
+
+*Mind Lab · 2026-10 · GLM-5.1 (749B MoL)*
+
+Macaron-V1-Preview [@Macaron-V1-Preview] 是一个基于 [GLM 5.1](https://z.ai/blog/glm-5.1) 和 Mixture of LoRA 的 模型。
+
+Mixture of LoRA (MoL) 通过聚类将任务分成不同的类别，然后相同的类别使用相同的 LoRA [@LoRA] 来进行优化。
+作者将任务分为 5 个类别：
+
+1. LO: default chat and general-purpose use
+2. L1: personal-life tasks
+3. L2: coding tasks
+4. L3: A2UI
+5. L4: OpenClaw-style tasks
+
+MoL 与 MoE, Skills 的对比如下图所示
+
+<Image src={MarcronV1Preview} alt="Mixture of LoRA of Macaron-V1-Preview" />
+
+作者将 LoRA model selection 作为一个 tool call 来执行，默认为 L0, agentic loop 先进行 explicit routing, 让 L0 执行 `change_model` 来调用对应的专家，然后专家完成相应任务之后，执行 `implicit routing` 来返回到默认的专家。
+
+为了避免切换专家导致的 KV cache recomputation, 作者构建了一个 cross-LoRA KV cache reuse 技巧。
+
+作者还进行了如下优化：
+
+1. 使用了 R3 等技巧来解决训练推理不一致性问题
+2. 使用了 MindForge + Harness Context Protocol 来将 harness 融入训练过程
+
+对于 self-evolution, 作者构建了如下 loop:
+
+1. autoresearch: base model 自我提升 prompts, tool-use patterns
+2. trajectory selection: 找出相比与 original prompt 有提升的那些 rollout
+3. context learning: 将这些轨迹蒸馏到模型的能力中
+
+insight: 模型可以从构建好的环境以及 reward 中完成 self-evolution
+
+---
+
+## 2026-10-09 | Marin 535B
+
+*Open Athena / Stanford · 2026-10 · 535B-A23B LatentMoE*
+
+Marin [@Marin535B] 是 Stanford 提出的一个完全开源的 MoE 模型，参数为 535.3B / 22.76B。
+
+### Architecture
+
+- Hybrid Attention：`SWA : GQA = 2 : 1`
+- MoE：LatentMoE [@LatentMoE]，384 / 8 experts
+
+---
+
+## 2026-10-09 | IQuest-Q1
+
+*IQuest · 2026-09 · 320B-A15B MoE*
+
+IQuest-Q1 [@IQuest-Q1] 是 IQuest 在 26 年 9 月发布的一个 320B-A15B 的 MoE 模型，用于 agentic coding, reasoning 以及 multi-step tool-use.
+
+### Architecture
+
+对于 attention, 作者使用了 GQA 和 SWA 的 hybrid attention, SWA:GQA = 3:1, 第一层和最后三层使用了 full attention. SWA 的 window size 为 4096, 作者还使用了 attention sink, QKNorm, QKNorm clip, partial RoPE 等策略。
+
+对于 MoE layer,  第一层使用了 dense layer. MoE layer 共有 256 个 experts, 其中激活 8 个。
+
+对于 layer norm, 作者使用了 stable split norm 来提高模型的 effective depth, 核心思想是结合 pre-norm 和 post-norm, 具体做法是仅对 attention module 的输入进行 normalization, 计算方式如下
+$$
+z = \mathrm{RMSNorm}(x),h = z+\mathrm{Attention}(z),y=h+\mathrm{FFN}(\mathrm{RMSNorm}(h))
+$$
+为了避免训练不稳定性，作者进一步对 attention module 的输出也进行了 normalization, 即
+$$
+z = \mathrm{RMSNorm}(x),h = z+\mathrm{RMSNorm}(\mathrm{Attention}(z)),y=h+\mathrm{FFN}(\mathrm{RMSNorm}(h))
+$$
+对于第一层，作者还使用了 SandwichNorm 来进一步提高稳定性。
+
+对于 MTP layer, 作者使用了 depth=2, 训练完成之后，作者将第一层 MTP layer 作为 recursive drafter, 第二层 MTP layer 丢弃，MTP layer 使用了 SWA.
+
+### Training
+
+Pre-training 包括两个 stage:
+
+1. stage 1 主要提高知识的多样性
+2. stage 2 加入了 STEM 和 code 数据
+
+Mid-training 结合了 高质量的 natural corpora, QA pairs 以及 agentic trajectories. 训练时，模型上下文逐渐从 32K 过渡到 128K, 256K.
+
+pre-training 和 mid-training 共使用了 **29T token**.
+
+Post-training 包含 SFT, RL 和 MOPD 三个阶段。
+
+SFT 训练包含 2 个 stage: stage 1 使用了 **240B tokens**, stage 2 使用了 **50B tokens**.
+
+MOPD 训练使用了 agentic user experience, agentic multi-harness, agentic long-horizon, general 四个 expert model.
+
+损失函数为
+$$
+\mathcal{L}(\theta) = -\frac1B\sum_{i=1}^b\frac{m_i}{T_i}\sum_{t\in\mathcal{A}_i}A_{i,t}\log \pi_{\theta}(y_{i,t}\mid h_{i,t})
+$$
+其中
+$$
+A_{i,t} = \mathrm{clip}\left(\log\frac{\pi_{d_i}(y_{i,t}\mid h_{i,t})}{\pi_{\theta}(y_{i,t}\mid h_{i,t})}, -c, c\right), c>0
+$$
+最终，基于 SFT, RL 和 MOPD 的 checkpoint, 作者使用了model merging 来进行合版得到最终的 IQuest-Q1.
