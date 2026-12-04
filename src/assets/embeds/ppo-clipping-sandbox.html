@@ -1,0 +1,403 @@
+<div class="ppo-clip-sandbox"></div>
+<style>
+  .ppo-clip-sandbox {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+  }
+  .ppo-clip-sandbox * {
+    box-sizing: border-box;
+  }
+  .ppo-clip-sandbox .pcs-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ppo-clip-sandbox .pcs-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ppo-clip-sandbox .pcs-btn {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--muted-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ppo-clip-sandbox .pcs-btn:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+  }
+  .ppo-clip-sandbox .pcs-btn.is-active {
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color);
+  }
+  .ppo-clip-sandbox .pcs-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--page-bg);
+    border: 1px solid var(--border-color);
+    margin-bottom: 14px;
+  }
+  .ppo-clip-sandbox .pcs-ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ppo-clip-sandbox .pcs-ctrl-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted-color);
+  }
+  .ppo-clip-sandbox .pcs-ctrl-head code {
+    font-family: var(--font-mono, monospace);
+    font-weight: 700;
+    color: var(--text-color);
+    background: transparent;
+    padding: 0;
+  }
+  .ppo-clip-sandbox input[type="range"] {
+    width: 100%;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+  }
+  .ppo-clip-sandbox .pcs-status {
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary-color);
+    background: var(--page-bg);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .ppo-clip-sandbox .pcs-status.is-clipped {
+    border-left-color: #ef4444;
+  }
+  .ppo-clip-sandbox .pcs-status.is-active-grad {
+    border-left-color: #10b981;
+  }
+  .ppo-clip-sandbox .pcs-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .ppo-clip-sandbox .pcs-badge.grad-on {
+    background: rgba(16, 185, 129, 0.15);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+  [data-theme="dark"] .ppo-clip-sandbox .pcs-badge.grad-on {
+    color: #6ee7b7;
+  }
+  .ppo-clip-sandbox .pcs-badge.grad-off {
+    background: rgba(239, 68, 68, 0.15);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+  }
+  [data-theme="dark"] .ppo-clip-sandbox .pcs-badge.grad-off {
+    color: #fca5a5;
+  }
+  .ppo-clip-sandbox .pcs-svg-wrap {
+    width: 100%;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--page-bg);
+    padding: 8px;
+  }
+  .ppo-clip-sandbox svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .ppo-clip-sandbox .pcs-legend {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--muted-color);
+  }
+  .ppo-clip-sandbox .pcs-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ppo-clip-sandbox .pcs-line-swatch {
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let root = scriptEl ? scriptEl.previousElementSibling : null;
+    while (root && !(root.classList && root.classList.contains('ppo-clip-sandbox'))) {
+      root = root.previousElementSibling;
+    }
+    if (!root) {
+      const candidates = Array.from(document.querySelectorAll('.ppo-clip-sandbox')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      root = candidates[candidates.length - 1] || null;
+    }
+    if (!root || (root.dataset && root.dataset.mounted === 'true')) return;
+    if (root.dataset) root.dataset.mounted = 'true';
+
+    const state = {
+      mode: 'ppo', // 'ppo' | 'dapo' | 'cispo'
+      adv: 1.0,
+      epsLow: 0.20,
+      epsHigh: 0.20,
+      ratio: 1.12,
+    };
+
+    const MODES = [
+      { id: 'ppo', label: 'PPO 对称裁剪 (ε = 0.20)', epsLow: 0.20, epsHigh: 0.20 },
+      { id: 'dapo', label: 'DAPO Clip-Higher (0.20 / 0.28)', epsLow: 0.20, epsHigh: 0.28 },
+      { id: 'cispo', label: 'CISPO 裁剪 IS 权重 (保留梯度)', epsLow: 0.20, epsHigh: 0.28 },
+    ];
+
+    root.innerHTML = `
+      <div class="pcs-toolbar">
+        <div class="pcs-modes" role="tablist"></div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="pcs-btn" data-quick-adv="1.0">好动作 A &gt; 0</button>
+          <button type="button" class="pcs-btn" data-quick-adv="-1.0">坏动作 A &lt; 0</button>
+        </div>
+      </div>
+      <div class="pcs-controls">
+        <div class="pcs-ctrl">
+          <div class="pcs-ctrl-head"><span>优势估计 A_t</span><code data-val="adv">+1.00</code></div>
+          <input type="range" min="-2.0" max="2.0" step="0.1" value="1.0" data-input="adv" />
+        </div>
+        <div class="pcs-ctrl">
+          <div class="pcs-ctrl-head"><span>当前概率比 r_t(θ)</span><code data-val="ratio">1.12</code></div>
+          <input type="range" min="0.40" max="1.80" step="0.02" value="1.12" data-input="ratio" />
+        </div>
+        <div class="pcs-ctrl">
+          <div class="pcs-ctrl-head"><span>下界 ε_low / 上界 ε_high</span><code data-val="eps">0.20 / 0.20</code></div>
+          <input type="range" min="0.10" max="0.45" step="0.02" value="0.20" data-input="epsHigh" />
+        </div>
+      </div>
+      <div class="pcs-status" data-el="status"></div>
+      <div class="pcs-svg-wrap">
+        <svg viewBox="0 0 680 260" role="img" aria-label="PPO clipping objective plot"></svg>
+      </div>
+      <div class="pcs-legend">
+        <span class="pcs-leg-item"><span class="pcs-line-swatch" style="background:#3b82f6;"></span>实线：实际生效目标函数</span>
+        <span class="pcs-leg-item"><span class="pcs-line-swatch" style="background:#94a3b8;border-top:2px dashed #94a3b8;height:0;"></span>虚线：未裁剪 r_t · A_t</span>
+        <span class="pcs-leg-item"><span class="pcs-line-swatch" style="background:rgba(16,185,129,0.35);height:8px;"></span>绿色阴影：信赖域 [1-ε_low, 1+ε_high]</span>
+      </div>
+    `;
+
+    const modesEl = root.querySelector('.pcs-modes');
+    const statusEl = root.querySelector('[data-el="status"]');
+    const svg = root.querySelector('svg');
+    const advInput = root.querySelector('[data-input="adv"]');
+    const ratioInput = root.querySelector('[data-input="ratio"]');
+    const epsHighInput = root.querySelector('[data-input="epsHigh"]');
+    const valAdv = root.querySelector('[data-val="adv"]');
+    const valRatio = root.querySelector('[data-val="ratio"]');
+    const valEps = root.querySelector('[data-val="eps"]');
+
+    MODES.forEach((m) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pcs-btn' + (m.id === state.mode ? ' is-active' : '');
+      b.textContent = m.label;
+      b.dataset.mode = m.id;
+      b.addEventListener('click', () => {
+        state.mode = m.id;
+        state.epsLow = m.epsLow;
+        state.epsHigh = m.epsHigh;
+        epsHighInput.value = String(m.epsHigh);
+        render();
+      });
+      modesEl.appendChild(b);
+    });
+
+    root.querySelectorAll('[data-quick-adv]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.adv = parseFloat(btn.dataset.quickAdv);
+        advInput.value = String(state.adv);
+        render();
+      });
+    });
+
+    advInput.addEventListener('input', () => {
+      state.adv = parseFloat(advInput.value);
+      render();
+    });
+    ratioInput.addEventListener('input', () => {
+      state.ratio = parseFloat(ratioInput.value);
+      render();
+    });
+    epsHighInput.addEventListener('input', () => {
+      const v = parseFloat(epsHighInput.value);
+      state.epsHigh = v;
+      if (state.mode === 'ppo') state.epsLow = v;
+      render();
+    });
+
+    function evalObj(r, A, lo, hi, mode) {
+      const unclipped = r * A;
+      const rClip = Math.min(Math.max(r, 1 - lo), 1 + hi);
+      if (mode === 'cispo') {
+        // Effective linearized surrogate around current point: sg(clip(r)) * A * log(r) + 1*A
+        return A * (1 + rClip * Math.log(Math.max(r, 1e-4)));
+      }
+      return Math.min(unclipped, rClip * A);
+    }
+
+    function render() {
+      modesEl.querySelectorAll('.pcs-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.mode === state.mode);
+      });
+
+      const { adv: A, ratio: r, epsLow: lo, epsHigh: hi, mode } = state;
+      valAdv.textContent = (A >= 0 ? '+' : '') + A.toFixed(2);
+      valRatio.textContent = r.toFixed(2);
+      valEps.textContent = `${lo.toFixed(2)} / ${hi.toFixed(2)}`;
+
+      // Determine gradient status at current r
+      let gradZero = false;
+      let reason = '';
+      if (Math.abs(A) < 1e-6) {
+        gradZero = true;
+        reason = '优势 A_t = 0（如全对/全错组），整条序列无策略梯度信号。';
+      } else if (mode === 'cispo') {
+        gradZero = false;
+        const w = Math.min(Math.max(r, 1 - lo), 1 + hi);
+        reason = `CISPO 仅截断脱离计算图的 IS 权重至 ${w.toFixed(2)}，对 log π_θ 的梯度始终保持非零！`;
+      } else if (A > 0 && r > 1 + hi + 1e-6) {
+        gradZero = true;
+        reason = `A_t > 0 且 r_t > ${(1 + hi).toFixed(2)}：好动作概率提升已超信赖域上界，min(·) 选水平分支，梯度截断为 0。`;
+      } else if (A < 0 && r < 1 - lo - 1e-6) {
+        gradZero = true;
+        reason = `A_t < 0 且 r_t < ${(1 - lo).toFixed(2)}：坏动作概率压低已超信赖域下界，min(·) 选水平分支，梯度截断为 0。`;
+      } else if (A > 0 && r < 1 - lo) {
+        gradZero = false;
+        reason = `A_t > 0 但 r_t < ${(1 - lo).toFixed(2)}（逆风下跌区）：悲观下界保留完整正梯度，把好动作概率拉回！`;
+      } else if (A < 0 && r > 1 + hi) {
+        gradZero = false;
+        reason = `A_t < 0 但 r_t > ${(1 + hi).toFixed(2)}（逆风上涨区）：悲观下界保留完整负梯度，把坏动作概率压回！`;
+      } else {
+        gradZero = false;
+        reason = `r_t 位于信赖域 [${(1 - lo).toFixed(2)}, ${(1 + hi).toFixed(2)}] 内，按标准重要性加权正常反传梯度。`;
+      }
+
+      statusEl.className = 'pcs-status ' + (gradZero ? 'is-clipped' : 'is-active-grad');
+      statusEl.innerHTML = `
+        <span>${reason}</span>
+        <span class="pcs-badge ${gradZero ? 'grad-off' : 'grad-on'}">
+          ${gradZero ? '∇_θ J = 0 (Clipped)' : '∇_θ J ≠ 0 (Active Update)'}
+        </span>
+      `;
+
+      // Draw SVG plot
+      const W = 680, H = 260;
+      const pad = { l: 52, r: 24, t: 20, b: 34 };
+      const rMin = 0.4, rMax = 1.8;
+      const yMaxAbs = Math.max(Math.abs(A) * 1.85, 0.8);
+      const yMin = -yMaxAbs, yMax = yMaxAbs;
+
+      const xScale = (val) => pad.l + ((val - rMin) / (rMax - rMin)) * (W - pad.l - pad.r);
+      const yScale = (val) => pad.t + ((yMax - val) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+      const samples = [];
+      for (let i = 0; i <= 140; i++) {
+        const rv = rMin + (i / 140) * (rMax - rMin);
+        samples.push({
+          r: rv,
+          unclip: rv * A,
+          obj: evalObj(rv, A, lo, hi, mode),
+        });
+      }
+
+      const pathFrom = (key) =>
+        samples
+          .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${xScale(p.r).toFixed(1)},${yScale(p[key]).toFixed(1)}`)
+          .join(' ');
+
+      const xLo = xScale(1 - lo);
+      const xHi = xScale(1 + hi);
+      const xOne = xScale(1.0);
+      const yZero = yScale(0);
+      const curX = xScale(r);
+      const curY = yScale(evalObj(r, A, lo, hi, mode));
+
+      const xTicks = [0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
+      const yTicks = [-yMaxAbs * 0.75, 0, yMaxAbs * 0.75];
+
+      svg.innerHTML = `
+        <!-- Trust region band -->
+        <rect x="${xLo.toFixed(1)}" y="${pad.t}" width="${Math.max(0, xHi - xLo).toFixed(1)}" height="${H - pad.t - pad.b}" fill="rgba(16, 185, 129, 0.10)" />
+        <line x1="${xLo.toFixed(1)}" y1="${pad.t}" x2="${xLo.toFixed(1)}" y2="${H - pad.b}" stroke="rgba(16,185,129,0.55)" stroke-dasharray="4 3" />
+        <line x1="${xHi.toFixed(1)}" y1="${pad.t}" x2="${xHi.toFixed(1)}" y2="${H - pad.b}" stroke="rgba(16,185,129,0.55)" stroke-dasharray="4 3" />
+        <line x1="${xOne.toFixed(1)}" y1="${pad.t}" x2="${xOne.toFixed(1)}" y2="${H - pad.b}" stroke="var(--border-color)" stroke-dasharray="2 2" />
+
+        <!-- Axes -->
+        <line x1="${pad.l}" y1="${yZero.toFixed(1)}" x2="${W - pad.r}" y2="${yZero.toFixed(1)}" stroke="var(--border-color)" stroke-width="1.2" />
+        <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${H - pad.b}" stroke="var(--border-color)" stroke-width="1.2" />
+
+        ${xTicks
+          .map(
+            (t) => `
+          <line x1="${xScale(t).toFixed(1)}" y1="${H - pad.b}" x2="${xScale(t).toFixed(1)}" y2="${H - pad.b + 4}" stroke="var(--muted-color)" />
+          <text x="${xScale(t).toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--muted-color)">${t.toFixed(1)}</text>
+        `
+          )
+          .join('')}
+
+        ${yTicks
+          .map(
+            (t) => `
+          <line x1="${pad.l - 4}" y1="${yScale(t).toFixed(1)}" x2="${pad.l}" y2="${yScale(t).toFixed(1)}" stroke="var(--muted-color)" />
+          <text x="${pad.l - 8}" y="${(yScale(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted-color)">${t.toFixed(1)}</text>
+        `
+          )
+          .join('')}
+
+        <text x="${xLo.toFixed(1)}" y="${pad.t + 12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#10b981">1-ε_low</text>
+        <text x="${xHi.toFixed(1)}" y="${pad.t + 12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#10b981">1+ε_high</text>
+
+        <!-- Unclipped dashed line -->
+        <path d="${pathFrom('unclip')}" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 4" />
+        <!-- Effective objective curve -->
+        <path d="${pathFrom('obj')}" fill="none" stroke="#3b82f6" stroke-width="3" stroke-linecap="round" />
+
+        <!-- Current ratio marker -->
+        <line x1="${curX.toFixed(1)}" y1="${pad.t}" x2="${curX.toFixed(1)}" y2="${H - pad.b}" stroke="${gradZero ? '#ef4444' : '#3b82f6'}" stroke-width="1" stroke-opacity="0.45" />
+        <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="6.5" fill="${gradZero ? '#ef4444' : '#10b981'}" stroke="#fff" stroke-width="2" />
+      `;
+    }
+
+    render();
+  })();
+</script>

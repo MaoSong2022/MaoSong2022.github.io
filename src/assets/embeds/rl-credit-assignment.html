@@ -1,0 +1,324 @@
+<div class="rl-credit-embed"></div>
+<style>
+  .rl-credit-embed {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+  }
+  .rl-credit-embed * {
+    box-sizing: border-box;
+  }
+  .rl-credit-embed .rce-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rl-credit-embed .rce-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rl-credit-embed .rce-tab {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--muted-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .rl-credit-embed .rce-tab:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+  }
+  .rl-credit-embed .rce-tab.is-active {
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color);
+  }
+  .rl-credit-embed .rce-prompt {
+    font-size: 12.5px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--code-bg, var(--page-bg));
+    border: 1px solid var(--border-color);
+    margin-bottom: 12px;
+    color: var(--muted-color);
+  }
+  .rl-credit-embed .rce-prompt strong {
+    color: var(--text-color);
+  }
+  .rl-credit-embed .rce-insight {
+    border: 1px solid var(--border-color);
+    border-left: 3.5px solid var(--primary-color);
+    background: var(--page-bg);
+    border-radius: 8px;
+    padding: 9px 13px;
+    margin-bottom: 14px;
+    font-size: 13px;
+  }
+  .rl-credit-embed .rce-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rl-credit-embed .rce-row {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--page-bg);
+    padding: 10px 12px;
+  }
+  .rl-credit-embed .rce-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .rl-credit-embed .rce-tag {
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .rl-credit-embed .rce-tag.ok {
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+  }
+  [data-theme="dark"] .rl-credit-embed .rce-tag.ok {
+    color: #6ee7b7;
+  }
+  .rl-credit-embed .rce-tag.err {
+    background: rgba(239, 68, 68, 0.14);
+    color: #dc2626;
+  }
+  [data-theme="dark"] .rl-credit-embed .rce-tag.err {
+    color: #fca5a5;
+  }
+  .rl-credit-embed .rce-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rl-credit-embed .rce-tok {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 6px;
+    padding: 4px 7px;
+    min-width: 48px;
+    border: 1px solid var(--border-color);
+    transition: transform 0.12s ease;
+  }
+  .rl-credit-embed .rce-tok-w {
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .rl-credit-embed .rce-tok-t {
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let root = scriptEl ? scriptEl.previousElementSibling : null;
+    while (root && !(root.classList && root.classList.contains('rl-credit-embed'))) {
+      root = root.previousElementSibling;
+    }
+    if (!root) {
+      const candidates = Array.from(document.querySelectorAll('.rl-credit-embed')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      root = candidates[candidates.length - 1] || null;
+    }
+    if (!root || (root.dataset && root.dataset.mounted === 'true')) return;
+    if (root.dataset) root.dataset.mounted = 'true';
+
+    // 4 sampled responses for prompt: "Solve 3x + 5 = 14" (target x = 3)
+    // Rewards: [1, 1, 0, 0] -> mean = 0.5, sample std (ddof=1) = 0.577, pop std = 0.50
+    const SAMPLES = [
+      {
+        name: 'Response y⁽¹⁾（简洁正确，4 tokens）',
+        reward: 1,
+        tokens: ['3x=9', '→', 'x=3', '<eos>'],
+        gae: [0.45, 0.30, 0.55, 0.10],
+      },
+      {
+        name: 'Response y⁽²⁾（自我检查后正确，8 tokens）',
+        reward: 1,
+        tokens: ['3x=19?', 'Wait,', '14-5=9,', 'so', '3x=9', '→', 'x=3', '<eos>'],
+        gae: [-0.35, 0.65, 0.50, 0.15, 0.25, 0.15, 0.40, 0.08],
+      },
+      {
+        name: 'Response y⁽³⁾（首步正确、末步算错，4 tokens）',
+        reward: 0,
+        tokens: ['3x=9', '→', 'x=2', '<eos>'],
+        gae: [0.42, 0.25, -0.92, -0.10],
+      },
+      {
+        name: 'Response y⁽⁴⁾（冗长重复的错误回答，10 tokens）',
+        reward: 0,
+        tokens: ['Hmm,', 'let', 'us', 'guess...', 'maybe', '3x=19,', 'uh', 'x=6?', 'no', 'x=5'],
+        gae: [-0.15, -0.12, -0.15, -0.25, -0.30, -0.45, -0.20, -0.35, -0.20, -0.40],
+      },
+    ];
+
+    const ALGOS = [
+      {
+        id: 'gae',
+        label: 'PPO (Token-level GAE)',
+        insight:
+          'Critic + GAE 实现细粒度逐 token 信用分配：在 y⁽³⁾ 中首步 "3x=9" 仍获正权重 (+0.42)，仅算错步 "x=2" 被重罚 (-0.92)；在 y⁽²⁾ 中纠错词 "Wait," 获得高正优势 (+0.65)。代价是需额外训练同规模 Critic。',
+      },
+      {
+        id: 'grpo',
+        label: 'Vanilla GRPO (÷ |y⁽ⁱ⁾|)',
+        insight:
+          '无 Critic，同条回答共享组内优势 A_i = ±1.0，但除以各自长度 |y⁽ⁱ⁾| 引入长度偏置：4-token 短错答 y⁽³⁾ 每 token 受罚 -0.25，而 10-token 冗长错答 y⁽⁴⁾ 每 token 仅受罚 -0.10（惩罚被稀释 2.5 倍，诱发错误回答越训越长！）。',
+      },
+      {
+        id: 'drgrpo',
+        label: 'Dr.GRPO (去长度与 std 偏置)',
+        insight:
+          '移除 1/|y⁽ⁱ⁾| 与 std 除数（统一除以固定常数 L_max=10）：无论回答长短，所有正确 token 均获 +0.05，所有错误 token 均受同等强度惩罚 -0.05，冗长错答 y⁽⁴⁾ 总惩罚随长度线性累加，彻底根除拉长逃罚。',
+      },
+      {
+        id: 'dapo',
+        label: 'DAPO (Token-level Norm)',
+        insight:
+          '按整组有效总词元数 ∑|y⁽ʲ⁾| = 26 统一归一化：每个正确 token 权重相等 (+0.038)，每个错误 token 权重也相等 (-0.038)，长推理正确链 y⁽²⁾ 不会被自身长度稀释单步梯度，冗长废话 y⁽⁴⁾ 同样承担累计重罚。',
+      },
+    ];
+
+    let curAlgo = 'grpo';
+
+    root.innerHTML = `
+      <div class="rce-top">
+        <div class="rce-tabs" role="tablist"></div>
+      </div>
+      <div class="rce-prompt">
+        <strong>Prompt x：</strong> 求解方程 <code>3x + 5 = 14</code>（真实答案 <code>x = 3</code>，同组采样 G = 4 条回答，奖励 R = [1, 1, 0, 0]）
+      </div>
+      <div class="rce-insight" data-el="insight"></div>
+      <div class="rce-rows" data-el="rows"></div>
+    `;
+
+    const tabsEl = root.querySelector('.rce-tabs');
+    const insightEl = root.querySelector('[data-el="insight"]');
+    const rowsEl = root.querySelector('[data-el="rows"]');
+
+    ALGOS.forEach((a) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rce-tab' + (a.id === curAlgo ? ' is-active' : '');
+      b.textContent = a.label;
+      b.dataset.id = a.id;
+      b.addEventListener('click', () => {
+        curAlgo = a.id;
+        render();
+      });
+      tabsEl.appendChild(b);
+    });
+
+    function getWeights(sample, algoId) {
+      const len = sample.tokens.length;
+      const totalTokens = SAMPLES.reduce((acc, s) => acc + s.tokens.length, 0); // 26
+      // Group R = [1, 1, 0, 0] => mean = 0.5, pop std = 0.5 => z-score = +1.0 or -1.0
+      const zAdv = sample.reward === 1 ? 1.0 : -1.0;
+      const rawCentered = sample.reward - 0.5; // +0.5 or -0.5
+
+      if (algoId === 'gae') {
+        return sample.gae;
+      }
+      if (algoId === 'grpo') {
+        // Per-sequence mean: (1 / len) * zAdv (omitting outer 1/G constant for clear per-seq comparison)
+        return sample.tokens.map(() => zAdv / len);
+      }
+      if (algoId === 'drgrpo') {
+        const Lmax = 10;
+        return sample.tokens.map(() => rawCentered / Lmax);
+      }
+      // dapo: zAdv / totalTokens
+      return sample.tokens.map(() => zAdv / totalTokens);
+    }
+
+    function colorForWeight(w, maxAbs) {
+      const intensity = Math.min(1, Math.abs(w) / Math.max(maxAbs, 1e-4));
+      const alpha = (0.08 + 0.34 * intensity).toFixed(2);
+      const borderAlpha = (0.25 + 0.55 * intensity).toFixed(2);
+      if (w >= 0) {
+        return {
+          bg: `rgba(16, 185, 129, ${alpha})`,
+          border: `rgba(16, 185, 129, ${borderAlpha})`,
+          text: '#059669',
+        };
+      }
+      return {
+        bg: `rgba(239, 68, 68, ${alpha})`,
+        border: `rgba(239, 68, 68, ${borderAlpha})`,
+        text: '#dc2626',
+      };
+    }
+
+    function render() {
+      tabsEl.querySelectorAll('.rce-tab').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.id === curAlgo);
+      });
+      const algoObj = ALGOS.find((a) => a.id === curAlgo);
+      insightEl.textContent = algoObj.insight;
+
+      const allWeights = SAMPLES.map((s) => getWeights(s, curAlgo));
+      const maxAbs = Math.max(...allWeights.flat().map((v) => Math.abs(v)));
+
+      rowsEl.innerHTML = SAMPLES.map((s, idx) => {
+        const ws = allWeights[idx];
+        const seqSum = ws.reduce((a, b) => a + b, 0);
+        return `
+          <div class="rce-row">
+            <div class="rce-row-head">
+              <strong>${s.name}</strong>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="color:var(--muted-color);font-family:var(--font-mono,monospace);">
+                  整句权重和 Σ = ${seqSum >= 0 ? '+' : ''}${seqSum.toFixed(2)}
+                </span>
+                <span class="rce-tag ${s.reward === 1 ? 'ok' : 'err'}">
+                  R = ${s.reward}
+                </span>
+              </div>
+            </div>
+            <div class="rce-tokens">
+              ${s.tokens
+                .map((tok, ti) => {
+                  const w = ws[ti];
+                  const c = colorForWeight(w, maxAbs);
+                  const safeTok = tok.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                  return `
+                    <div class="rce-tok" style="background:${c.bg};border-color:${c.border};">
+                      <span class="rce-tok-w" style="color:${c.text};">${w >= 0 ? '+' : ''}${w.toFixed(3)}</span>
+                      <span class="rce-tok-t">${safeTok}</span>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    render();
+  })();
+</script>
