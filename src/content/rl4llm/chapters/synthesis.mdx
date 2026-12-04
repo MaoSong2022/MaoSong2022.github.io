@@ -1,0 +1,212 @@
+import Note from "../../../components/Note.astro";
+import Accordion from "../../../components/Accordion.astro";
+import Wide from "../../../components/Wide.astro";
+
+## Unified Framework and Practical Guide
+
+走完从马尔可夫决策过程到 PPO、GRPO 及其现代去偏变体的完整推导之旅后，回头审视会发现：尽管论文缩写层出不穷，**所有面向大语言模型的在线策略优化算法，本质上都在求解同一个受约束的加权自回归目标函数**。
+
+本章将全篇内容收束为一个模块化的**四旋钮统一数学框架**，逐一回扣导论提出的四个核心问题，并提供一份可直接指导工程落地的算法选型矩阵与实验超参参考配置。
+
+---
+
+### The 4-Knob Unified Mathematical Framework
+
+给定提示词 $x \sim \mathcal{D}$ 及旧策略快照 $\pi_{\theta_{\mathrm{old}}}$ 采样的 $G$ 条回答 $\{y^{(i)}\}_{i=1}^G$（单样本算法取 $G = 1$，记第 $i$ 条回答词元数为 $T^{(i)} = |y^{(i)}|$），现代在线策略优化目标均可统一写作：
+
+$$
+\boxed{
+\mathcal{J}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y^{(i)}\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\sum_{i=1}^{G} \mathcal{N}_i \sum_{t=1}^{T^{(i)}} \mathcal{F}_{\mathrm{IS}}\!\big(r_{i,t}(\theta),\, \hat{A}_{i,t},\, \theta\big) - \beta\,\mathcal{R}_{\mathrm{KL}}(\theta)\right]
+}
+$$
+
+每一代算法的演进，都只是在拨动以下 **四个正交设计旋钮** 中的一到两个：
+
+1. **旋钮一：优势与基线估计 $\hat{A}_{i,t}$** —— 用可训练 Critic 做逐词元自举（GAE），还是用无 Critic 的组内统计量（RLOO / GRPO）、贪心基线（ReMax）或全局 Batch 白化（REINFORCE++）？
+2. **旋钮二：序列与词元归一化因子 $\mathcal{N}_i$** —— 按单条回答各自长度求均值 $\frac{1}{G \cdot T^{(i)}}$（有长度偏置），还是按固定常数 $\frac{1}{G \cdot L_{\max}}$（Dr.GRPO）或整组总词元数 $\frac{1}{\sum_{j=1}^G T^{(j)}}$（DAPO / PPO）归一化？
+3. **旋钮三：离策略信赖域算子 $\mathcal{F}_{\mathrm{IS}}$** —— 单步 On-Policy 不复用，还是用对称 PPO-Clip、非对称 `Clip-Higher`、截断重要性权重（CISPO），抑或真实分布散度掩码（DPPO）？
+4. **旋钮四：先验锚定正则 $\mathcal{R}_{\mathrm{KL}}$** —— 写入即时奖励做 Reward Shaping（$-\beta k_1$），外挂非负直接损失（$+\beta k_3$），还是在强验证器任务中直接置 $\beta = 0$？
+
+<Wide>
+
+| 算法 | Critic $V_\phi$? | 组大小 $G$ | 旋钮一：优势估计 $\hat{A}_{i,t}$ | 旋钮二：归一化 $\mathcal{N}_i$ | 旋钮三：信赖域算子 $\mathcal{F}_{\mathrm{IS}}$ | 核心突破点 |
+| :--- | :---: | :---: | :--- | :---: | :--- | :--- |
+| **REINFORCE** [@Williams1992] | 否 | $1$ | $G_{i,t}$（无基线未来回报） | $\frac{1}{T^{(1)}}$ 或 $1$ | On-policy $\hat{A}\log\pi_\theta$ ($K=1$) | 用 Log-derivative trick 打通离散采样求导 |
+| **ReMax** [@ReMax] | 否 | $1 + 1_{\mathrm{greedy}}$ | $R_i - R(x, y^{\mathrm{greedy}})$ | $\frac{1}{T^{(1)}}$ | On-policy $\hat{A}\log\pi_\theta$ | 低采样预算下零 Critic 严格无偏降方差 |
+| **RLOO** [@RLOO] | 否 | $G \ge 2$ | $R_i - \frac{1}{G-1}\sum_{j \neq i} R_j$ | $\frac{1}{G}$ 或 $\frac{1}{\sum_j T^{(j)}}$ | On-policy 或 PPO-Clip | 同题组采样下的严格无偏留一基线 |
+| **REINFORCE++** [@REINFORCE_pp] | 否 | $1$（或任意） | 全局 Batch 词元白化 $(G_{i,t})^{\mathrm{norm}}$ | $\frac{1}{\sum_{\mathrm{batch}} T}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 兼容 $G=1$ 的无 Critic 稳定跨题归一化 |
+| **PPO** [@PPO] | **是** | $1$ | **Token-level** $\hat{A}_{i,t}^{\mathrm{GAE}(\gamma,\lambda)}$ | $\frac{1}{\sum_{\mathrm{batch}} T}$ | 对称 $\min\big(r\hat{A}, \mathrm{clip}(r, 1\pm\epsilon)\hat{A}\big)$ | 逐步精细信用分配 + 安全多轮样本复用 |
+| **GRPO** [@DeepSeek-Math] | 否 | $G$ | $\frac{R_i - \mu_G}{\sigma_G + \varepsilon}$ | $\frac{1}{G \cdot T^{(i)}}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 移除昂贵 Critic，省近半显存适配推理验证 |
+| **Dr.GRPO** [@DrGRPO] | 否 | $G$ | $R_i - \mu_G$（移除 $\sigma_G$） | $\frac{1}{G \cdot L_{\max}}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 根除错误回答长度膨胀偏置与边缘难度偏置 |
+| **DAPO** [@DAPO] | 否 | 动态过滤至 $G$ | $\frac{R_i - \mu_G}{\sigma_G + \varepsilon}$（过滤全对/全错） | $\frac{1}{\sum_{j=1}^G T^{(j)}}$ | **非对称** $\mathrm{clip}(r, 1-\epsilon_{\mathrm{low}}, 1+\epsilon_{\mathrm{high}})$ | 缓解早期熵坍缩 + 消除零梯度组浪费 |
+| **CISPO** [@MiniMax-M1] | 否 | $G$ | $\frac{R_i - \mu_G}{\sigma_G + \varepsilon}$（或无 $\sigma_G$） | $\frac{1}{\sum_{j=1}^G T^{(j)}}$ | $\mathrm{sg}\big[\mathrm{clip}(r, 1-\epsilon_{\mathrm{low}}^{\mathrm{IS}}, 1+\epsilon_{\mathrm{high}}^{\mathrm{IS}})\big]\hat{A}\log\pi_\theta$ | 保持越界稀有反思词在多步更新中的持续梯度 |
+| **DPPO** [@DPPO] | 可选 | $1$ 或 $G$ | GAE 或组内相对优势 | $\frac{1}{\sum T}$ | 基于真实 TV / KL 散度阈值的掩码截断 | 消除单点概率比在高低概率区的尺度失真 |
+
+</Wide>
+
+在代码实现上，上述去 Critic 算法家族之间的切换其实只需不到 $30$ 行的模块化逻辑：
+
+<Accordion title="PyTorch Reference: Unified Critic-Free Policy Loss Dispatcher (GRPO / RLOO / Dr.GRPO / DAPO / CISPO)">
+
+```python
+import torch
+
+def compute_unified_group_pg_loss(
+    logprobs: torch.Tensor,         # [B, L], B = N_prompts * G
+    old_logprobs: torch.Tensor,     # [B, L], detached snapshot logprobs
+    rewards: torch.Tensor,          # [B], terminal verifier scores R_i
+    response_mask: torch.Tensor,    # [B, L], 1.0 on generated tokens t=1..T^(i)
+    group_size: int = 8,
+    variant: str = "dapo",          # {"grpo", "rloo", "dr_grpo", "dapo", "cispo"}
+    eps_low: float = 0.20,
+    eps_high: float = 0.28,
+    max_len_const: float = 4096.0,
+) -> torch.Tensor:
+    # --- Knob 1: Group-Relative Advantage ---
+    grouped_r = rewards.view(-1, group_size)                        # [N_prompts, G]
+    mean_r = grouped_r.mean(dim=1, keepdim=True)
+    if variant == "rloo":
+        adv = (grouped_r * group_size - grouped_r.sum(dim=1, keepdim=True)) / (group_size - 1)
+    elif variant == "dr_grpo":
+        adv = grouped_r - mean_r                                    # Unbiased (no std division)
+    else:
+        std_r = grouped_r.std(dim=1, keepdim=True)
+        adv = (grouped_r - mean_r) / (std_r + 1e-8)
+    adv = adv.reshape(-1, 1).detach()                               # [B, 1]
+
+    # --- Knob 3: Off-Policy Trust-Region Surrogate ---
+    ratio = torch.exp((logprobs - old_logprobs.detach()) * response_mask)
+    high = eps_low if variant in {"grpo", "rloo", "dr_grpo"} else eps_high
+    clipped_ratio = torch.clamp(ratio, 1.0 - eps_low, 1.0 + high)
+
+    if variant == "cispo":
+        per_token_obj = clipped_ratio.detach() * adv * logprobs
+    else:
+        per_token_obj = torch.minimum(ratio * adv, clipped_ratio * adv)
+
+    per_token_loss = -per_token_obj * response_mask
+
+    # --- Knob 2: Sequence vs. Token Normalization ---
+    if variant == "grpo":
+        seq_lens = response_mask.sum(dim=1).clamp(min=1.0)
+        return (per_token_loss.sum(dim=1) / seq_lens).mean()
+    elif variant == "dr_grpo":
+        return per_token_loss.sum() / (rewards.numel() * max_len_const)
+    else:  # rloo / dapo / cispo: global token-level average
+        return per_token_loss.sum() / response_mask.sum().clamp(min=1.0)
+```
+
+</Accordion>
+
+---
+
+### Closing the Loop: Answering the Core Questions
+
+现在我们可以清晰、完整地回答 [Introduction](#introduction) 开篇提出的四个递进问题：
+
+1. **如何将自回归生成精确建模为强化学习问题？**
+   将输入 Prompt 视作随机初始状态 $s_1 = x \sim \mathcal{D}$，已生成的上下文前缀 $s_t = (x, y_{<t})$ 视作第 $t$ 步状态，下一个词表词元 $y_t \in \mathcal{V}$ 视作动作，字符串拼接视作确定性状态转移，便构成了**有限深度的有向无环前缀树 MDP**。
+2. **为什么现代 LLM 选择了策略梯度优化，而放弃了以 DQN 为代表的价值贪心方法？**
+   预训练语言模型原生输出的是条件概率分布 $\pi_{\mathrm{ref}}(y_t \mid s_t)$ 而非未来期望回报；策略梯度可直接热启动继承预训练语言先验、支持温度随机采样探索，且完全规避了十万词表与稀疏奖励下 $\max_{y' \in \mathcal{V}} Q_\phi(s_{t+1}, y')$ 对未见动作噪声的灾难性高估放大。
+3. **从 REINFORCE 到 Actor-Critic、TRPO、PPO 再到 GRPO，每一代究竟在解决什么核心矛盾？**
+   - **REINFORCE → Baseline & Advantage**：用对数求导绕开离散采样不可微，并用状态基线消除回报偏移噪声；
+   - **Advantage → Actor-Critic (GAE)**：引入半梯度 TD 训练的 Critic $V_\phi(s_t)$，用指数衰减残差和解决结果奖励下的逐词元细粒度归因；
+   - **Actor-Critic → TRPO → PPO**：为复用昂贵的自回归采样轨迹，用一阶悲观概率比裁剪近似单调改进信赖域，终结多步更新的策略崩塌；
+   - **PPO → GRPO**：利用高并发同题采样均值取代与 Actor 等规模的 Critic 网络，省去近半训练显存与价值冷启动负担。
+4. **现代前沿变体做了哪些决定长思考成败的关键修正？**
+   以 **RLOO / Dr.GRPO** 修复 $\sigma_G$ 难度偏置与 $\frac{1}{T^{(i)}}$ 错误长度膨胀，以 **DAPO Token-Loss & Dynamic Sampling** 实现词元等权惩罚并剔除全对/全错零梯度组，以 **`Clip-Higher` / CISPO / DPPO** 释放低概率反思词梯度、延缓早期熵坍缩。
+
+---
+
+### Practical Algorithm Selection Guide
+
+在实际启动一个大模型后训练项目时，不存在放之四海皆准的“唯一最优算法”，应根据**奖励信号形态、显存预算与任务序列特征**按图索骥：
+
+<Wide>
+
+| 应用场景与约束特征 | 首选推荐算法 | 推荐关键配置起点 | 选型核心理由 |
+| :--- | :--- | :--- | :--- |
+| **可验证长链推理（数学 / 代码 / 逻辑 RLVR）** | **DAPO** 或 **Dr.GRPO**（激进探索选 **CISPO**） | $G \in [8, 16]$，$\epsilon_{\mathrm{low}}=0.2,\ \epsilon_{\mathrm{high}}=0.28$，Token-level 均值，$\beta \in [0, 0.01]$，开启 Dynamic Sampling | 验证器零显存、同题 Prefix Caching 极高效；词元级归一化与非对称裁剪可同时防废话膨胀与熵坍缩。 |
+| **密集过程反馈 / 复杂多轮环境交互 Agent** | **PPO (with GAE)** | $G = 1$（或小 $G$），$\gamma = 1.0,\ \lambda = 0.95$，$\epsilon = 0.2$，预热 Critic `value_head` | 单次多轮环境容器交互昂贵或状态分支极长时，学习到的 Critic $V_\phi(s_t)$ 能提供更细粒度的跨轮次局部归因。 |
+| **通用对话主观偏好对齐（标准 RLHF + RM）** | **RLOO** / **GRPO**（显存充裕可用 **PPO**） | $G \in [4, 8]$，保留 $\beta \in [0.02, 0.05]$ KL 正则防止 Reward Hacking | 神经奖励模型易被投机钻空子，必须保留对 $\pi_{\mathrm{ref}}$ 的显式 KL 约束；RLOO/GRPO 免除了再维护一个大 Critic 的显存压力。 |
+| **极端显存受限或无法同题多次采样（$G=1$）** | **REINFORCE++**（或 **ReMax**） | $G = 1$，全局大 Batch 词元优势白化，对称 PPO-Clip $\epsilon = 0.2$ | 在既装不下 Critic、又不希望同题重复生成多条回答时，依靠全局 Batch 统计量实现轻量稳定的策略更新。 |
+
+</Wide>
+
+<Accordion title="参考实验配置清单：贯穿第 3–7 章的 5 阶统一控制变量基准（YAML Specification）">
+
+以下为正文中第 3 章至第 7 章 `stage1`–`stage5` 阶梯对比实验的统一超参规范（对应独立实验仓库的标准基准配置）：
+
+```yaml
+# Unified RL4LLM Progressive Benchmark Specification
+model_and_data:
+  base_model: "Qwen/Qwen3-4B-Base"        # or Qwen/Qwen2.5-1.5B for fast single-node runs
+  dataset: "openai/gsm8k"                 # verifiable exact-match math reasoning (R in {0, 1})
+  max_prompt_length: 512
+  max_response_length: 4096               # L_max
+  sampling_temperature: 1.0
+  top_p: 1.0
+
+budget_alignment:
+  trajectories_per_step: 512              # strictly invariant across all stages!
+  # Single-sample stages (Stage 1-3): 512 prompts x G=1 response = 512 trajectories/step
+  # Group-sampled stages (Stage 4-5):  64 prompts x G=8 responses = 512 trajectories/step
+  mini_batch_trajectories: 128            # 4 mini-batch gradient updates per epoch
+  actor_lr: 1.0e-6
+  critic_lr: 5.0e-6                       # only used in Stage 2 & Stage 3
+  gamma: 1.0
+
+stages:
+  stage1_policy_gradient:                 # Chapter 3 (epochs_per_rollout K = 1)
+    variants: ["reinforce_raw", "reinforce_ma", "reinforce_prompt_b"]
+    epochs_per_rollout: 1
+  stage2_actor_critic:                    # Chapter 4 (GAE & off-policy collapse test)
+    variants:
+      - { name: "a2c_td0",      gae_lambda: 0.0,  epochs_per_rollout: 1, clip: null }
+      - { name: "a2c_gae",      gae_lambda: 0.95, epochs_per_rollout: 1, clip: null }
+      - { name: "naive_is_k4",  gae_lambda: 0.95, epochs_per_rollout: 4, clip: null }
+  stage3_ppo:                             # Chapter 5 (trust-region stabilization)
+    variants:
+      - { name: "ppo_clip_k4",  gae_lambda: 0.95, epochs_per_rollout: 4, eps_low: 0.20, eps_high: 0.20, kl_beta: 0.01 }
+  stage4_grpo:                            # Chapter 6 (dropping the Critic, G = 8)
+    variants:
+      - { name: "grpo_vanilla", group_size: 8, epochs_per_rollout: 4, norm: "seq_mean", std_norm: true, eps_low: 0.20, eps_high: 0.20, kl_beta: 0.01 }
+  stage5_modern_variants:                 # Chapter 7 (3-axis surgical debiasing, G = 8)
+    variants:
+      - { name: "rloo",         group_size: 8, epochs_per_rollout: 4, norm: "token_mean", adv: "leave_one_out", eps_low: 0.20, eps_high: 0.20, kl_beta: 0.0 }
+      - { name: "dr_grpo",      group_size: 8, epochs_per_rollout: 4, norm: "fixed_lmax", std_norm: false,      eps_low: 0.20, eps_high: 0.20, kl_beta: 0.0 }
+      - { name: "dapo",         group_size: 8, epochs_per_rollout: 4, norm: "token_mean", std_norm: true,       eps_low: 0.20, eps_high: 0.28, dynamic_sampling: true, kl_beta: 0.0 }
+      - { name: "cispo",        group_size: 8, epochs_per_rollout: 4, norm: "token_mean", surrogate: "clipped_is_weight", eps_low: 0.20, eps_high: 0.28, kl_beta: 0.0 }
+
+logged_diagnostics:
+  - "eval/pass_at_1"
+  - "eval/pass_at_8"
+  - "grad/norm_std"
+  - "critic/vf_loss"
+  - "policy/approx_kl"
+  - "policy/clip_frac"
+  - "policy/entropy"
+  - "length/mean_correct"
+  - "length/mean_wrong"
+  - "group/zero_grad_frac"
+  - "sys/peak_mem_gb"
+```
+
+</Accordion>
+
+---
+
+### Further Reading
+
+本文完成了从强化学习基础原理到现代在线策略优化核心公式的纵向贯通。若希望在特定理论细节、数据配方或大规模分布式训练系统方向继续深潜，可顺着站内进阶专题延伸阅读：
+
+1. **正则化估计子的严格偏差与方差推导** → [KL Divergence：从机器学习到 LLM 强化学习的估计、梯度偏差与方差分析](/blog/kl-divergence/)
+   深入推导 $k_1, k_2, k_3$ 在 On-policy 与重要性采样场景下的期望梯度等价性、有偏根源及控制变量构造。
+2. **可验证推理奖励设计与课程工程全景** → [RLVR 可验证奖励强化学习综述：奖励设计、数据与策略优化](/blog/rlvr/)
+   超越策略损失函数本身，系统梳理规则验证器防作弊设计、题目难度课程过滤、思考长度效率控制与探索多样性。
+3. **更多策略优化变体速查（序列级重要性采样与价值校准）** → [LLM 策略优化算法综述：PPO、GRPO、DAPO、GSPO 与稳定性演进](/blog/policy-optimization/)
+   补充探讨序列级几何均值裁剪（GSPO）、软门控裁剪（SAPO）以及长链下改良 Critic 的 VAPO / VC-PPO 路线。
+4. **浮点算子差异引发的隐蔽训崩** → [Training-Inference Mismatch：LLM 强化学习训推不一致的根因与修正方法](/blog/train-inference-mismatch/)
+   剖析推理引擎（vLLM/SGLang）与训练引擎（FSDP/Megatron）之间的微小数值与 MoE 路由差异如何破坏重要性采样比值，以及 TIS / MIS 修正方案。
+5. **突破长尾生成气泡的异步系统架构** → [Async RL：异步强化学习的原理、方法与性能分析](/blog/async-rl/)
+   当少数万字长思考轨迹严重拖慢同步采样屏障时，看异步流水线（PipelineRL / AReaL）如何在策略陈旧度（Staleness）与集群吞吐之间取得平衡。

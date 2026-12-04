@@ -1,0 +1,280 @@
+import Algorithm from "../../../components/Algorithm.astro";
+import Theorem from "../../../components/Theorem.astro";
+import Note from "../../../components/Note.astro";
+import Accordion from "../../../components/Accordion.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
+import Wide from "../../../components/Wide.astro";
+
+## Trust Region & Proximal Policy Optimization
+
+前两章我们解决了“如何构造低方差、逐词元归因的策略梯度（Actor-Critic + GAE）”，但在上一章末尾的 `stage2_naive_reuse_k4` 实验中，我们撞上了一堵严峻的工程高墙：
+
+- 如果坚持**严格 On-Policy（$K=1$）**，耗费大量算力自回归解码出的长轨迹只能更新一次参数便全部报废，采样吞吐极低；
+- 如果把同一批采自旧快照 $\pi_{\theta_{\mathrm{old}}}$ 的轨迹切分多个 mini-batch **连续更新多步（$K > 1$）**，无约束的重要性采样会在几步之内让词表分布剧烈跑偏，引发不可逆的**策略崩塌（Policy Collapse）**。
+
+本章介绍的 **TRPO** [@TRPO] 与 **PPO** [@PPO] 从第一性原理回答了这同一个核心问题：**如何安全地复用旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采集的一批样本做多步梯度更新，并在数学上限制新旧策略偏离幅度，确保真实回报近似单调提升？**
+
+---
+
+### Off-Policy Sample Reuse & Performance Difference Lemma
+
+在样本复用（Off-Policy Reuse）模式下，我们每次先冻结当前策略作为行为策略快照 $\pi_{\theta_{\mathrm{old}}}$（简记为旧策略 $\mu$），采集一批轨迹缓冲，随后在这批固定数据上对目标策略 $\pi_\theta$（简记为新策略 $\pi$）连续执行多个 mini-batch / epoch 的梯度更新。从第 $2$ 次更新起，即有 $\pi_\theta \neq \pi_{\theta_{\mathrm{old}}}$。
+
+要判断一次参数更新究竟是提升了模型能力还是把模型推向崩溃，首要理论问题便是：**任意新策略 $\pi$ 与旧策略 $\mu$ 的真实期望回报之差 $\mathcal{J}(\pi) - \mathcal{J}(\mu)$ 到底等于什么？** 强化学习理论中著名的 **Performance Difference Lemma（性能差异引理）** [@Kakade2002] 给出了一个无需近似的精确恒等式。
+
+<Theorem variant="lemma" title="Performance Difference Lemma" id="performance_difference_lemma">
+
+对任意两个策略 $\pi$ 和 $\mu$，它们在初始提示词分布 $p_1$ 下的期望回报之差，严格等于**旧策略 $\mu$ 的优势函数在新策略 $\pi$ 诱导轨迹分布下的折扣累加期望**：
+
+$$
+\mathcal{J}(\pi) - \mathcal{J}(\mu) = \mathbb{E}_{\tau \sim (p_1, \pi, p)}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\mu}(s_t, y_t)\right].
+$$
+
+</Theorem>
+
+<Theorem variant="proof" title="Telescoping sum over trajectory states">
+
+对任意一条长度为 $T$、终止状态满足 $V^\mu(s_{T+1}) = 0$ 的轨迹 $\tau = (s_1, y_1, r_1, \dots, s_T, y_T, r_T, s_{T+1})$，利用伸缩求和（Telescoping Sum）恒等式展开初始状态价值：
+
+$$
+\sum_{t=1}^{T}\big(\gamma^{t} V^{\mu}(s_{t+1}) - \gamma^{t-1} V^{\mu}(s_t)\big) = \gamma^T \underbrace{V^{\mu}(s_{T+1})}_{= 0} - V^{\mu}(s_1) = -V^{\mu}(s_1).
+$$
+
+注意初始状态 $s_1 = x \sim \mathcal{D}$ 的分布与后续采取什么策略无关，故 $\mathcal{J}(\mu) = \mathbb{E}_{s_1 \sim p_1}[V^\mu(s_1)] = \mathbb{E}_{\tau \sim \pi}[V^\mu(s_1)]$。将其代入回报差：
+
+$$
+\begin{aligned}
+\mathcal{J}(\pi) - \mathcal{J}(\mu)
+&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1} r_t - V^{\mu}(s_1)\right] \\
+&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\big(r_t + \gamma V^{\mu}(s_{t+1}) - V^{\mu}(s_t)\big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\Big(\underbrace{\mathbb{E}_{(r_t, s_{t+1}) \sim p}[r_t + \gamma V^{\mu}(s_{t+1}) \mid s_t, y_t]}_{Q^\mu(s_t, y_t)} - V^{\mu}(s_t)\Big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\mu}(s_t, y_t)\right].
+\end{aligned}
+$$
+
+证毕。
+
+</Theorem>
+
+这个恒等式的物理意义极为直观：只要新策略 $\pi$ 在自己访问到的每一个前缀状态 $s_t$ 上，倾向于挑选那些相对于旧策略平均水平而言具有正优势（$A^\mu(s_t, y_t) > 0$）的词元，总期望回报就一定严格提高！
+
+然而，上式仍无法直接拿来优化 $\pi_\theta$——**因为外层期望下标是 $\tau \sim \pi_\theta$，这意味着每改一次 $\theta$，前缀状态序列 $s_t$ 的访问分布本身也在跟着变，而我们手头只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采好的固定数据！**
+
+---
+
+### TRPO
+
+#### Surrogate Objective & Monotonic Improvement Bound
+
+为了彻底摆脱对新策略重新采样的依赖，**TRPO（Trust Region Policy Optimization）** [@TRPO] 对性能差异引理右侧做了**“一精一近”**两步关键变形（令旧策略 $\mu = \pi_{\theta_{\mathrm{old}}}$）：
+
+1. **动作分布精确换元（Importance Sampling）**：在任意给定前缀 $s_t$ 处，利用重要性采样权重将动作期望从 $y_t \sim \pi_\theta(\cdot \mid s_t)$ **无损改写**为旧策略动作采样：
+   $$
+   \mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\big]
+   = \mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\left[\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+   $$
+2. **前缀状态分布局部近似（State Visitation Approximation）**：将未知的新策略前缀访问分布 $s_t \sim d_t^{\pi_\theta}$ **近似替换**为已采集缓存的旧策略前缀分布 $s_t \sim d_t^{\pi_{\theta_{\mathrm{old}}}}$，由此定义完全可由旧样本计算的**局部代理目标（Surrogate Objective）**：
+   $$
+   \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{T}\gamma^{t-1} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+   $$
+
+容易验证，在采样刚结束的起点 $\theta = \theta_{\mathrm{old}}$ 处，$\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{old}}; \theta_{\mathrm{old}}) = 0$，且它与真实回报目标的**一阶梯度完全相等**：$\nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})\big|_{\theta=\theta_{\mathrm{old}}} = \nabla_\theta \mathcal{J}(\theta)\big|_{\theta=\theta_{\mathrm{old}}}$。
+
+但一旦连续更新多步使 $\pi_\theta$ 偏离 $\pi_{\theta_{\mathrm{old}}}$，第二步“用旧前缀分布代替新前缀分布”的近似误差就会迅速累积！下面的单调策略改进下界定理精确量化了这一误差。
+
+<Theorem title="Monotonic Policy Improvement Bound (TRPO)" id="trpo_bound">
+
+令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的真实期望回报提升满足如下全局下界 [@Kakade2002; @TRPO]：
+
+$$
+\mathcal{J}(\theta) - \mathcal{J}(\theta_{\mathrm{old}})
+\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big),
+$$
+
+其中 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) = \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)$，$C > 0$ 为仅依赖视野长度/折扣因子与最大优势幅度的常数（由全变差距离平方与 Pinsker 不等式 $D_{\mathrm{TV}}^2 \le \frac{1}{2}D_{\mathrm{KL}}$ 导出）。
+
+</Theorem>
+
+<Note variant="info" emoji="🔑" title="从数学上彻底看懂上一章的多步复用崩塌">
+
+观察上式右侧的两项博弈：第一项代理目标 $\mathcal{L}_{\mathrm{surr}}$ 是概率比 $\frac{\pi_\theta}{\pi_{\theta_{\mathrm{old}}}}$ 的线性函数——如果不加约束地连续更新多步，优化器会把某几个偶然采到的正优势低概率词元的概率比疯狂推高（例如从 $10^{-4}$ 推到 $10^{-1}$，比值暴涨 $1000$ 倍！）；与此同时，第二项散度惩罚 $-C \cdot D_{\mathrm{KL}}^{\max}$ 随之急剧爆表，意味着模型在后续生成中早已偏离了旧样本覆盖的正常语法前缀区域，真实回报 $\mathcal{J}(\theta)$ 断崖式暴跌。因此，**样本复用的生命线是“信赖域（Trust Region）”——只有把新旧策略的分布散度严格关进笼子里，代理目标的提升才能转化为真实能力的提升！**
+
+</Note>
+
+在工程上，对全状态空间取 $\max_s$ 无法计算，且理论最坏情况系数 $C$ 过于保守。TRPO 将其松弛为样本状态平均 KL 散度受限的约束优化问题：
+
+$$
+\max_{\theta}\ \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})
+\qquad \mathrm{s.t.}\quad
+\mathbb{E}_{s_t \sim d^{\pi_{\theta_{\mathrm{old}}}}}\!\Big[D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\Big] \leq \delta_{\mathrm{KL}}.
+$$
+
+<Accordion title="补充推导：TRPO 二阶自然梯度求解及其在大语言模型上的算力死穴">
+
+为了求解上述带约束问题，TRPO 在 $\theta_{\mathrm{old}}$ 处对代理目标做一阶泰勒展开 $\mathcal{L}_{\mathrm{surr}} \approx g^\top(\theta - \theta_{\mathrm{old}})$，对平均 KL 散度做二阶泰勒展开 $\overline{D}_{\mathrm{KL}} \approx \frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中海森矩阵 $H$ 恰为参数空间的 Fisher 信息矩阵）。由拉格朗日乘子法解得自然梯度更新方向 $d = H^{-1} g$，再配合回溯线搜索（Backtracking Line Search）确保非线性真实 KL 约束严格满足：
+
+$$
+\theta_{\mathrm{new}} = \theta_{\mathrm{old}} + \alpha^j \sqrt{\frac{2\delta_{\mathrm{KL}}}{g^\top H^{-1} g}}\, H^{-1} g.
+$$
+
+尽管可以用共轭梯度法（Conjugate Gradient）配合海森-向量积避免显式实例化 $|\theta| \times |\theta|$ 的巨型矩阵 $H$，但每一次参数更新仍需要十余次全模型二阶反向传播与多轮前向线搜索校验。在数十亿至数千亿参数的 Transformer 与分布式流水线并行架构中，二阶算子的显存与通信开销完全不可承受——我们迫切需要一种**纯一阶梯度（兼容标准 AdamW）**的信赖域近似方案。
+
+</Accordion>
+
+---
+
+### PPO
+
+**PPO（Proximal Policy Optimization）** [@PPO] 的破局思路极其简洁实用：**既然信赖域的本质目的只是阻止新旧策略在每个采样词元上的重要性概率比偏离 $1$ 太远，何不省去复杂的二阶 KL 约束，直接在逐词元目标函数里对概率比做裁剪（Clipping）？**
+
+定义第 $t$ 个生成词元（$t = 1, \dots, T$，$T = |y|$）处的**新旧策略概率比（Probability Ratio）**：
+
+$$
+r_t(\theta) := \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\theta_{\mathrm{old}}}(y_t \mid x, y_{<t})}.
+$$
+
+当刚完成采样、进入第 $1$ 个更新步时，$\theta = \theta_{\mathrm{old}}$，所有词元位置恒有 $r_t(\theta_{\mathrm{old}}) = 1$。
+
+#### The Pessimistic Clipping Mechanism
+
+初学者常有一个疑问：为什么不直接把目标写成硬截断 $\mathrm{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t$，而要在未裁剪项与裁剪项之间套一层 $\min(\cdot)$？
+
+设想一个应当被强化的好词元（$\hat{A}_t > 0$）在前面的某个 mini-batch 更新中受其他样本牵连，概率意外跌落到了 $r_t(\theta) < 1 - \epsilon$：此时它本来**亟需正梯度把自己拉回正常水平**，但如果直接硬截断在 $[1-\epsilon, 1+\epsilon]$，该区间的函数值变成了常数 $(1-\epsilon)\hat{A}_t$，梯度直接归零，模型永远失去了纠错机会！同理，若一个坏词元（$\hat{A}_t < 0$）意外涨到了 $r_t(\theta) > 1 + \epsilon$，硬截断也会锁死压制它的梯度。
+
+因此，PPO 只拦截**“顺着优势方向贪得无厌的过冲”**，而完全放行**“逆着优势方向偏离后的回调纠错”**——这就是取**悲观下界（Pessimistic Lower Bound）** $\min(\cdot)$ 的精妙所在：
+
+<Wide>
+
+$$
+\boxed{
+\mathcal{J}_{\mathrm{PPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{T}\sum_{t=1}^{T} \min\!\Big(r_t(\theta)\hat{A}_t,\; \mathrm{clip}\big(r_t(\theta),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_t\Big)\right]
+}
+$$
+
+</Wide>
+
+其中裁剪半径 $\epsilon > 0$ 通常取 $0.2$。按优势符号 $\hat{A}_t$ 与概率比 $r_t(\theta)$ 所处区间拆解为四种情形，保护逻辑一目了然：
+
+<Wide>
+
+| 优势符号 $\hat{A}_t$ | 概率比区间 $r_t(\theta)$ | $\min(\cdot)$ 生效分支 | 对 $\theta$ 的梯度状态 | 物理行为与信赖域保护机制 |
+| :---: | :---: | :---: | :---: | :--- |
+| **$> 0$（好词元）** | $\leq 1 + \epsilon$ | $r_t(\theta)\hat{A}_t$ | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率涨幅尚未超限（或意外跌破 $1-\epsilon$ 需纠错），**正常推高该词元概率** |
+| **$> 0$（好词元）** | $> 1 + \epsilon$ | $(1 + \epsilon)\hat{A}_t$ | **$0$（上界截断生效）** | 概率相比旧策略已涨超 $1+\epsilon$，**立即关停梯度**，阻止单轮过度推高 |
+| **$< 0$（坏词元）** | $\geq 1 - \epsilon$ | $r_t(\theta)\hat{A}_t$ | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率跌幅尚未超限（或意外涨超 $1+\epsilon$ 需压回），**正常压低该词元概率** |
+| **$< 0$（坏词元）** | $< 1 - \epsilon$ | $(1 - \epsilon)\hat{A}_t$ | **$0$（下界截断生效）** | 概率相比旧策略已跌破 $1-\epsilon$，**立即关停梯度**，防止单步将词表分布砸穿 |
+
+</Wide>
+
+下面的交互式沙盒直观展示了标准 PPO 对称裁剪，以及第 7 章即将登场的 DAPO 非对称 `Clip-Higher` 与 CISPO 在正负优势下的有效目标曲线和零梯度保护区间：
+
+<HtmlEmbed
+  src="embeds/ppo-clipping-sandbox.html"
+  title="Interactive Sandbox: PPO / DAPO / CISPO Surrogate Objective & Gradient Clipping"
+  caption="拖动优势值 A_t 与当前概率比 r_t(θ)，观察实线有效目标何时进入水平零梯度保护区，以及负优势下为何 r_t > 1+ε 依然保留压制梯度。"
+/>
+
+#### Full LLM PPO Training Loop & Three Implementation Pitfalls
+
+将 PPO-Clip 代理目标与第 4 章的 **Critic + GAE** 组装，并引入冻结参考模型 $\pi_{\mathrm{ref}}$ 的逐词元 KL 惩罚防止奖励黑客（Reward Hacking）与语言退化，即得到标准的 LLM PPO 完整闭环：
+
+<Algorithm title="PPO-Clip Training Loop for LLMs">
+
+- **Models in GPU Memory**: Trainable Actor $\pi_\theta$, Trainable Critic $V_\phi$, Frozen Reference $\pi_{\mathrm{ref}}$, Reward Model or Rule Verifier $R(\cdot)$.
+- **For** each outer iteration:
+  1. **Rollout**: Snapshot $\theta_{\mathrm{old}} \gets \theta,\ \phi_{\mathrm{old}} \gets \phi$. Sample prompts $x \sim \mathcal{D}$ and responses $y = (y_1, \dots, y_T) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$, caching detached $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$ and $V_{\phi_{\mathrm{old}}}(s_t)$.
+  2. **Rewards & GAE**: Construct step rewards $r_t = -\beta \log\frac{\pi_{\theta_{\mathrm{old}}}(y_t\mid s_t)}{\pi_{\mathrm{ref}}(y_t\mid s_t)}$ for $t < T$ and $r_T = -\beta \log\frac{\pi_{\theta_{\mathrm{old}}}(y_T\mid s_T)}{\pi_{\mathrm{ref}}(y_T\mid s_T)} + R(x, y)$; run backward recursion (`compute_masked_gae`) to obtain token advantages $\hat{A}_t$ and value targets $\hat{R}_t$.
+  3. **Multi-Epoch Optimization**: Shuffle the rollout buffer and iterate for $K$ epochs in mini-batches, maximizing $\mathcal{J}_{\mathrm{PPO}}(\theta)$ to update Actor $\theta$ and minimizing $\frac{1}{2}(V_\phi(s_t) - \hat{R}_t)^2$ to update Critic $\phi$.
+
+</Algorithm>
+
+在编写或排查工业级 PPO 代码时，有三条直接决定训练生死的张量与数值铁律：
+
+1. **严禁直接做概率除法，必须在对数空间计算 $r_t(\theta)$**：长尾词元的概率 $\pi(y_t \mid s_t)$ 常低至 $10^{-8}$ 以下，FP16/BF16 下直接计算 `pi / pi_old` 极易下溢为 `0` 或除零产生 `NaN`。唯一正确的写法是缓存对数概率并用指数差恢复：`ratio = torch.exp(logprobs - old_logprobs.detach())`。
+2. **第 1 个 Mini-batch 的 `ratio == 1.0` 自检铁律**：每轮采样刚结束、尚未更新参数就进入第 $1$ 个 mini-batch 前向传播时，理论上必有 `logprobs == old_logprobs`，即 `clip_frac == 0` 且 `approx_kl == 0`。**如果首步就观测到显著非零的 `clip_frac`（例如 $> 2\%$），说明推理引擎（vLLM/SGLang）与训练引擎（FSDP/Megatron）存在严重的[训推数值不一致（TIM）](/blog/train-inference-mismatch/)，必须在排查算子精度或启用修正后再继续训练！**
+3. **优势白化（Advantage Whitening）必须严格限定在 `response_mask` 内**：对 $\hat{A}_t$ 做减均值除标准差归一化时，只能统计有效生成词元（`response_mask == 1`）；若误用全张量 `.mean()` / `.std()` 把大量 Prompt 和右侧 Padding 处的 `0` 混入统计量，当有效回答较短时会严重放大优势幅值。
+
+<Accordion title="PyTorch Implementation: Masked PPO Actor & Critic Loss">
+
+```python
+import torch
+
+def masked_mean(tensor: torch.Tensor, mask: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
+    return (tensor * mask).sum() / (mask.sum() + eps)
+
+def masked_whiten(values: torch.Tensor, mask: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
+    mean = masked_mean(values, mask, eps)
+    var = masked_mean((values - mean).square(), mask, eps)
+    return (values - mean) * torch.rsqrt(var + eps) * mask
+
+def compute_ppo_loss(
+    logprobs: torch.Tensor,       # [B, L], current log pi_theta(y_t | s_t)
+    old_logprobs: torch.Tensor,   # [B, L], detached log pi_old(y_t | s_t)
+    advantages: torch.Tensor,     # [B, L], detached GAE advantages
+    values: torch.Tensor,         # [B, L], current critic predictions V_phi(s_t)
+    returns: torch.Tensor,        # [B, L], detached lambda-return targets
+    response_mask: torch.Tensor,  # [B, L], 1.0 on generated tokens t=1..T, 0.0 on prompt/pad
+    clip_eps: float = 0.2,
+    vf_coef: float = 0.5,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    # 1. Whiten advantages strictly over valid generated tokens
+    norm_adv = masked_whiten(advantages.detach(), response_mask)
+
+    # 2. Log-space probability ratio & pessimistic clipped objective
+    log_ratio = (logprobs - old_logprobs.detach()) * response_mask
+    ratio = torch.exp(log_ratio)
+
+    pg_loss1 = -norm_adv * ratio
+    pg_loss2 = -norm_adv * torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps)
+    pg_loss = masked_mean(torch.maximum(pg_loss1, pg_loss2), response_mask)
+
+    # 3. Semi-gradient Critic regression loss
+    vf_loss = 0.5 * masked_mean((values - returns.detach()).square(), response_mask)
+    total_loss = pg_loss + vf_coef * vf_loss
+
+    with torch.no_grad():
+        clipped = ((ratio - 1.0).abs() > clip_eps).float()
+        metrics = {
+            "pg_loss": pg_loss.item(),
+            "vf_loss": vf_loss.item(),
+            "clip_frac": masked_mean(clipped, response_mask).item(),
+            "approx_kl": masked_mean((ratio - 1.0) - log_ratio, response_mask).item(),
+        }
+    return total_loss, metrics
+```
+
+</Accordion>
+
+---
+
+### Stage 3 Analysis: Healing Collapse vs. The Critic's Heavy Bill
+
+回到我们的统一基准实验链。在第三阶对比中，我们固定每批采样 $512$ 条回答并切分为 $4$ 个 mini-batch 复用更新（$K = 4$），直接对照上一章刚发生崩塌的无裁剪复用与开启 $\epsilon = 0.2$ 悲观裁剪的 PPO：
+
+<Wide>
+
+| 实验组标识 | 样本复用轮数 $K$ | 信赖域机制 | 核心指标表现与系统成本账单 |
+| :--- | :---: | :--- | :--- |
+| `stage2_naive_reuse_k4` | $K = 4$ | 无裁剪（纯 IS） | `approx_kl > 5.0`，数步内 `eval/pass_at_1` 归零崩溃。 |
+| `stage3_ppo_clip_k4` | $K = 4$ | **PPO-Clip ($\epsilon = 0.2$)** | **彻底治愈崩塌**：`policy/approx_kl` 稳定约束在 $0.008 \sim 0.02$，`policy/clip_frac` 维持在健康的 $6\% \sim 15\%$；相比 $K=1$ On-Policy，达到同等准确率所需的采样总步数大幅缩减。 |
+
+</Wide>
+
+至此，PPO 似乎已经拼齐了“参数化策略 + 逐步信用分配 + 安全多轮复用”的所有拼图。这也是为什么从 InstructGPT 到早期 ChatGPT，PPO 一直是 LLM 后训练的绝对主力。
+
+然而，当大模型进入**百亿至千亿参数规模**与**数千至数万词元的长思维链（Long CoT）推理**时代（如 OpenAI o1、DeepSeek-R1），观察 `stage3_ppo_clip_k4` 的系统监控面板（`sys/peak_mem_gb` 与 `sys/step_time_s`），PPO 暴露出了两个难以承受的沉重包袱：
+
+1. **双倍训练态显存与通信开销**：
+   在标准 PPO 流水线中，除了需要存参数、梯度和两份 FP32 AdamW 动量/方差状态的 **Actor $\pi_\theta$**（以混合精度训练计，每 $1\text{B}$ 参数约占 $16\text{GB}$ 训练态显存）之外，还必须同步训练一个**同等参数规模的 Critic $V_\phi$**（再吃掉一份 $16\text{GB}/\text{B}$ 的模型权重、激活值、梯度与优化器状态，外加冻结的 $\pi_{\mathrm{ref}}$）！这意味着在相同 GPU 集群下，可训练的模型规模或上下文窗口长度被硬生生砍掉近一半。
+2. **长链稀疏验证奖励下 Critic 极难训准**：
+   在数学和代码推理中，长达 $8,000$ 个思考 token 之后只有一个二元 $0/1$ 结果分。中间一句看似离题的试错草稿，最终可能峰回路转导出正解；要求 Critic 准确预测数千步后极其敏感的离散成败概率非常困难，不仅需要烦琐的价值预热（Value Warmup）与学习率调参，拟合欠佳的 Critic 反而会向 Actor 持续注入有偏噪声。
+
+一个颠覆性的工程追问浮出水面：**既然保留 PPO 的一阶悲观裁剪就能安全复用样本，我们能不能彻底扔掉庞大又难训的 Critic 网络 $V_\phi$，只靠 Actor 自己采出的样本构造低方差基线？** 下一章的里程碑算法 **GRPO** 给出了肯定的回答。
+
+---
+
+### Takeaway
+
+- **Performance Difference Lemma** 与 **TRPO** 从理论上阐明了样本复用的核心矛盾：动作分布偏移可用重要性权重精确修正，但前缀状态分布偏移会产生正比于策略散度的近似误差，无信赖域约束的多步复用必然崩塌。
+- **PPO** 用一阶的悲观下界算子 $\min\big(r_t\hat{A}_t,\, \mathrm{clip}(r_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ 替代了高昂的二阶自然梯度，在工程上实现了高效稳定的多轮样本复用。
+- PPO 的最大痛点在于**必须同步训练一个与 Actor 等规模的 Critic 价值模型**（显存翻倍且在长链稀疏奖励下难以校准）——如何保留 PPO 的信赖域裁剪而彻底消灭 Critic，正是下一章 **GRPO** 的突破口。

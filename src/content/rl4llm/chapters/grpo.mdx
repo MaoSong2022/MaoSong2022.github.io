@@ -1,0 +1,175 @@
+import Algorithm from "../../../components/Algorithm.astro";
+import Note from "../../../components/Note.astro";
+import Accordion from "../../../components/Accordion.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
+import Wide from "../../../components/Wide.astro";
+
+## GRPO
+
+**GRPO（Group Relative Policy Optimization）** 是 DeepSeek 在 DeepSeekMath [@DeepSeek-Math] 与 DeepSeek-R1 [@DeepSeek-R1] 中确立的核心强化学习算法。承接上一章末尾暴露的痛点，GRPO 做出了一个极具工程穿透力的减法：**彻底移除可训练的 Critic 价值网络 $V_\phi$**，改为对同一道输入题目并行采样一组共 $G$ 条回答，直接用**同组回答的经验得分统计量**替代价值基线。
+
+---
+
+### Motivation: Replacing the Critic with Group Sampling
+
+回顾我们在第 3 章证明过的 [状态基线不变性（Baseline Invariance）](#baseline-invariance)：为了降低策略梯度方差并校准正负更新符号，我们在起点 $s_1 = x$ 真正需要的基线只是“当前模型在这道题 $x$ 上的平均期望得分 $V^{\pi_{\theta_{\mathrm{old}}}}(x) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}(\cdot\mid x)}[R(x, y)]$”。
+
+在现代高并发推理引擎（如 vLLM、SGLang）中，由于同一道题目 $x$ 的 Prompt KV Cache 可以借助 Prefix Caching 在多条并行解码序列之间 **100% 共享复用**，对同一道题一次性并发生成一组 $G$ 条回答（例如 $G = 8$ 或 $16$）的边际算力成本远低于处理 $G$ 道互不相同的题目！
+
+GRPO 的核心洞察水到渠成：**既然高并发同题采样如此廉价，直接对同一题目 $x$ 独立采样 $G$ 条回答 $\{y^{(1)}, \dots, y^{(G)}\}$ 并求组内平均得分，本身就是状态价值 $V^{\pi_{\theta_{\mathrm{old}}}}(x)$ 最直接、零冷启动延迟的蒙特卡洛基线估计——根本不需要再外挂一个数十亿参数的 Critic 网络去费力拟合它！**
+
+---
+
+### GRPO Formulation and Implementation
+
+沿用全文统一记号（对应原论文中的 $(q, \{o_i\}_{i=1}^G)$）：给定提示词 $x \sim \mathcal{D}$，使用冻结旧策略快照 $\pi_{\theta_{\mathrm{old}}}$ 独立采样一组共 $G$ 条完整回答 $\{y^{(i)}\}_{i=1}^G$，记第 $i$ 条回答的实际词元长度为 $T^{(i)} = |y^{(i)}|$，由规则验证器或奖励模型对每条完整回答打分得到标量结果奖励 $R_i = R(x, y^{(i)})$。
+
+#### 1. Group-Relative Advantage (Outcome Supervision)
+
+在最主流的结果监督（Outcome Supervision）模式下，GRPO 计算同组 $G$ 个得分的经验均值 $\mu_G$ 与标准差 $\sigma_G$ 做 z-score 标准化，并将得到的序列级相对优势广播给该条回答中的每一个生成词元 $t \in \{1, \dots, T^{(i)}\}$：
+
+$$
+\boxed{
+\hat{A}_{i, t} = \hat{A}_i := \frac{R_i - \mu_G}{\sigma_G + \varepsilon_{\mathrm{std}}}, \qquad
+\mu_G = \frac{1}{G}\sum_{j=1}^{G} R_j,\quad
+\sigma_G = \mathrm{std}\big(\{R_1, \dots, R_G\}\big)
+}
+$$
+
+其中小常数 $\varepsilon_{\mathrm{std}} > 0$（如 $10^{-8}$）用于防止全组得分完全一致时除零。
+
+<Note title="Hand-worked Example: G = 4 Group Sampling on a Math Problem" emoji="🧮" variant="info">
+
+假设针对同一道数学题 $x$，模型并发采样了 $G = 4$ 条解题链，规则验证器判定第 $1$ 条最终答案正确、其余 $3$ 条错误，即 $\{R_1, R_2, R_3, R_4\} = \{1, 0, 0, 0\}$：
+
+- 组内均值 $\mu_G = 0.25$，样本标准差 $\sigma_G \approx 0.433$；
+- 唯一答对的第 $1$ 条轨迹获得显著正优势 $\hat{A}_1 = \frac{1 - 0.25}{0.433} \approx \mathbf{+1.73}$，其内部所有生成词元概率被同步推高；
+- 三条答错的轨迹均获得温和负优势 $\hat{A}_{2,3,4} = \frac{0 - 0.25}{0.433} \approx \mathbf{-0.58}$，其生成路径被压低；
+- **全对/全错边界退化**：若某道题过于简单导致全对 $\{1,1,1,1\}$，或超出当前能力上限导致全错 $\{0,0,0,0\}$，分子 $R_i - \mu_G \equiv 0$，整组优势恒为 $\hat{A}_i \equiv 0$，**该组样本在本轮更新中产生的策略梯度严格为零**！
+
+</Note>
+
+#### 2. Clipped Objective with Direct KL Regularization
+
+在策略更新阶段，GRPO 完整继承了上一章 PPO 的逐词元概率比悲观裁剪结构以支持多步样本复用；不同之处在于，GRPO 通常不再把 KL 惩罚混入逐步奖励中，而是采用 Schulman $k_3$ 无偏非负估计子直接作为正则损失项加在目标函数外部 [@DeepSeek-Math; @DeepSeek-R1]：
+
+<Wide>
+
+$$
+\mathcal{J}_{\mathrm{GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y^{(i)}\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{T^{(i)}}\sum_{t=1}^{T^{(i)}}\left\{\min\!\Big(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\big(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\big)\hat{A}_{i,t}\Big) - \beta\,\mathbb{D}_{\mathrm{KL}}^{(k_3)}\!\big(\pi_\theta \parallel \pi_{\mathrm{ref}}\big)_{i,t}\right\}\right]
+$$
+
+</Wide>
+
+其中逐词元概率比与逐词元 $k_3$ KL 散度估计子分别为：
+
+$$
+r_{i,t}(\theta) = \frac{\pi_\theta\!\left(y_t^{(i)} \mid x, y_{<t}^{(i)}\right)}{\pi_{\theta_{\mathrm{old}}}\!\left(y_t^{(i)} \mid x, y_{<t}^{(i)}\right)}, \qquad
+\mathbb{D}_{\mathrm{KL}}^{(k_3)}\!\big(\pi_\theta \parallel \pi_{\mathrm{ref}}\big)_{i,t} = \frac{\pi_{\mathrm{ref}}\!\left(y_t^{(i)} \mid s_t^{(i)}\right)}{\pi_\theta\!\left(y_t^{(i)} \mid s_t^{(i)}\right)} - \log\frac{\pi_{\mathrm{ref}}\!\left(y_t^{(i)} \mid s_t^{(i)}\right)}{\pi_\theta\!\left(y_t^{(i)} \mid s_t^{(i)}\right)} - 1 \geq 0.
+$$
+
+（在纯可验证数学与代码推理任务中，DeepSeek-R1 后续实践进一步发现甚至可直接取 $\beta = 0$ 省去冻结参考模型 $\pi_{\mathrm{ref}}$，从而将常驻显存压缩至**仅有单个 Actor 模型**！关于 $k_1$ 与 $k_3$ 梯度性质的严格对比详见站内专篇 [KL 散度估计与梯度偏差](/blog/kl-divergence/)。）
+
+下面的交互组件直观对比了在同一组采样回答上，**PPO（Token-level GAE）** 与 **Vanilla GRPO 及其后续改进（Dr.GRPO / DAPO）** 分配给每个词元的实际更新权重差异：
+
+<HtmlEmbed
+  src="embeds/rl-credit-assignment.html"
+  title="Interactive Comparison: Token-level GAE vs. Group-Relative Credit Assignment"
+  caption="切换 PPO (GAE)、Vanilla GRPO、Dr.GRPO 与 DAPO，观察每个 token 上方的有效更新权重 (Normalization × Advantage) 如何随回答正误与序列长度变化。"
+/>
+
+<Algorithm title="GRPO Training Loop">
+
+- **Input**: Prompt dataset $\mathcal{D}$, initial/reference model $\pi_{\mathrm{ref}}$, Verifier $R(\cdot)$, group size $G$.
+- **Initialize**: Trainable Actor $\pi_\theta \gets \pi_{\mathrm{ref}}$ (**no Critic model instantiated**).
+- **For** each outer iteration:
+  1. Sample a mini-batch of $N_p$ prompts $\{x\}$ from $\mathcal{D}$ and snapshot $\pi_{\theta_{\mathrm{old}}} \gets \pi_\theta$.
+  2. For each prompt $x$, concurrently generate $G$ responses $\{y^{(i)}\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ with shared prompt KV cache.
+  3. Evaluate terminal task scores $R_i = R(x, y^{(i)})$ and compute group-normalized advantages $\hat{A}_i = (R_i - \mu_G) / (\sigma_G + \varepsilon_{\mathrm{std}})$.
+  4. Iterate $K$ mini-batch updates over the $N_p \times G$ trajectories to maximize $\mathcal{J}_{\mathrm{GRPO}}(\theta)$.
+
+</Algorithm>
+
+<Accordion title="PyTorch Implementation: Masked GRPO Loss">
+
+```python
+import torch
+
+def compute_grpo_advantages(rewards: torch.Tensor, group_size: int, eps: float = 1e-8) -> torch.Tensor:
+    """
+    rewards: [N_prompts * G], scalar outcome reward per sampled response.
+    Returns sequence-level normalized advantages of shape [N_prompts * G, 1].
+    """
+    grouped = rewards.view(-1, group_size)                          # [N_prompts, G]
+    mean = grouped.mean(dim=1, keepdim=True)
+    std = grouped.std(dim=1, keepdim=True)
+    adv = (grouped - mean) / (std + eps)
+    return adv.reshape(-1, 1)                                       # broadcastable to [B, L]
+
+def compute_grpo_loss(
+    logprobs: torch.Tensor,       # [B, L], B = N_prompts * G
+    old_logprobs: torch.Tensor,   # [B, L], detached log pi_old
+    ref_logprobs: torch.Tensor,   # [B, L], detached log pi_ref
+    advantages: torch.Tensor,     # [B, 1], detached group-normalized advantages
+    response_mask: torch.Tensor,  # [B, L], 1.0 on generated tokens t=1..T^(i), 0.0 on prompt/pad
+    clip_eps: float = 0.2,
+    beta: float = 0.04,
+) -> torch.Tensor:
+    # 1. Token-level probability ratio & symmetric PPO clipping
+    ratio = torch.exp((logprobs - old_logprobs.detach()) * response_mask)
+    surr1 = ratio * advantages.detach()
+    surr2 = torch.clamp(ratio, 1.0 - clip_eps, 1.0 + clip_eps) * advantages.detach()
+    per_token_surr = torch.minimum(surr1, surr2)
+
+    # 2. Direct Schulman k3 KL regularizer
+    log_ref_ratio = (ref_logprobs.detach() - logprobs) * response_mask
+    k3_kl = torch.exp(log_ref_ratio) - log_ref_ratio - 1.0
+
+    per_token_loss = -(per_token_surr - beta * k3_kl) * response_mask
+
+    # 3. Vanilla GRPO normalization: divide each trajectory by its own length T^(i), then average over G
+    seq_lengths = response_mask.sum(dim=1).clamp(min=1.0)
+    per_seq_loss = per_token_loss.sum(dim=1) / seq_lengths
+    return per_seq_loss.mean()
+```
+
+</Accordion>
+
+---
+
+### Stage 4 Analysis: PPO vs. GRPO & Three Hidden Pathologies
+
+在第四阶统一基准对比中，我们严格对齐每步总生成预算：**`stage3_ppo_clip_k4` 每步采样 $512$ 道不同题目 $\times 1$ 条回答**，而 **`stage4_grpo_vanilla` 每步采样 $64$ 道题目 $\times G = 8$ 条回答**（总计同为 $512$ 条轨迹，同为 $K = 4$ 轮更新）：
+
+<Wide>
+
+| 对比维度 | PPO (Actor-Critic + GAE) | Vanilla GRPO (Group-Relative) |
+| :--- | :--- | :--- |
+| **可训练模型驻留显存** | **Actor $\pi_\theta$ + Critic $V_\phi$**（双份参数、梯度与优化器状态） | **仅 Actor $\pi_\theta$**（训练态显存直降约 $40\%\sim 50\%$） |
+| **前缀 KV Cache 利用率** | 每题仅采 $1$ 条，Prompt KV 无法跨轨迹共享 | 同题并发采样 $G$ 条，Prompt Prefill 计算完全共享 |
+| **优势信号粒度** | **Token-level**（GAE 逐步差异化归因） | **Sequence-level**（Outcome 模式同序列各词元同权） |
+| **前期奖励爬升速度** | 受制于 Critic `value_head` 冷启动校准期 | **零冷启动延迟**，纯结果验证任务前期 `Pass@1` 爬升更凌厉 |
+| **最适配任务形态** | 存在密集过程反馈、复杂多轮交互或单次环境仿真极昂贵 | 规则验证器廉价、支持同题高并发采样的数学/代码/逻辑推理 |
+
+</Wide>
+
+从显存效率和初期收敛曲线看，GRPO 取得了压倒性的工程胜利。然而，当我们把 `stage4_grpo_vanilla` 的训练步数拉长、深入检视长思维链演化过程中的细粒度监控指标时，曲线上却陆续浮现出**三个令人警觉的反常退化信号**——而它们的病根，全部藏在上面那行看似自然的 $\mathcal{J}_{\mathrm{GRPO}}(\theta)$ 公式里：
+
+1. **病灶一：基线自相关与难度偏置（藏在 $\mu_G$ 与分母 $\sigma_G$ 中）**
+   - 组均值 $\mu_G = \frac{1}{G}\sum_{j=1}^G R_j$ 把第 $i$ 条样本自身的得分 $R_i$ 也算进了它自己的基线里（违反了第 3 章基线独立于当前动作的条件），这是否破坏了策略梯度的无偏性？
+   - 更严重的是分母上的标准差 $\sigma_G$：当某道题极简单（$8$ 次对 $7$ 次）或极难（$8$ 次蒙对 $1$ 次）时，$\sigma_G$ 极小，除以 $\sigma_G$ 会把这类边缘题目的梯度权重不成比例地成倍放大！
+2. **病灶二：错误回答的病态长度膨胀（藏在逐序列长度除数 $\frac{1}{T^{(i)}}$ 中）**
+   监控按正误分拆的平均长度指标（`length/mean_correct` vs `length/mean_wrong`）会观察到一个诡异现象：**随着训练推进，模型答错时的平均废话长度持续暴涨！** 原因就在 $\frac{1}{T^{(i)}}$：当回答正确（$\hat{A}_i > 0$）时，越短的回答每个词元分到的正激励 $\frac{\hat{A}_i}{T^{(i)}}$ 越大；但当回答错误（$\hat{A}_i < 0$）时，**越冗长的错误回答每个词元分摊到的负向惩罚 $\frac{|\hat{A}_i|}{T^{(i)}}$ 反而被稀释得越微弱**！模型在潜移默化中学会了“做不出题就拼命拉长车轱辘话以逃避惩罚”。
+3. **病灶三：早期熵坍缩与零梯度组空转（藏在对称裁剪 $1\pm\epsilon$ 与固定采样中）**
+   监控策略熵 `policy/entropy` 与零梯度组占比 `group/zero_grad_frac` 会发现：
+   - 对称上界 $1 + \epsilon = 1.2$ 对基础概率高达 $0.8$ 的常规词很宽容（允许涨到 $0.96$），却把基础概率仅 $0.005$ 的关键自我反思词（如 `Wait`、`Let's double check`）死死卡在 $0.006$ 就截断清零梯度，导致策略分布迅速尖锐化、熵值过早坍塌，限制了 `Pass@k` 探索上限；
+   - 训练中后期大量已掌握题目变成全组答对（$\hat{A}_i \equiv 0$），`group/zero_grad_frac` 飙升至 $40\%\sim 60\%$，近一半采样算力沦为无效空转。
+
+如何对原版 GRPO 与无 Critic 策略梯度做精准的“外科去偏手术”？下一章我们将沿着这三条清晰的病灶线索，系统拆解现代策略优化的最新演进。
+
+---
+
+### Takeaway
+
+- **GRPO** 利用同一提示词下并发采样 $G$ 条回答的组内经验均值替代参数化 Critic，在保留 PPO 多步裁剪稳定性的同时省去了约一半训练态显存，成为现代推理大模型 RL 的基石算法。
+- 原版 GRPO 公式中的三个微观设计——**组标准差除数 $\sigma_G$**、**单序列长度除数 $\frac{1}{T^{(i)}}$** 以及**对称概率比裁剪 $[1-\epsilon, 1+\epsilon]$**——在长思维链训练中分别诱发了难度权重偏置、错误回答长度膨胀与早期熵坍缩，直接驱动了下一章的三条前沿改进主线。

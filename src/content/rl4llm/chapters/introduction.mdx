@@ -2,40 +2,63 @@ import Note from "../../../components/Note.astro";
 
 <Note title="TL;DR" emoji="💡" variant="info">
 
-本文围绕一个核心问题展开：**我们是如何使用强化学习来提高大语言模型的能力上限的？**
+本文沿着**“如何优化一个预训练自回归语言模型的生成策略”**这一唯一主线，把强化学习的基础理论与现代 LLM 后训练算法串成完整的逻辑闭环：
 
-- **主线推导**：沿着 **MDP 与 Bellman 方程 → 策略评估与价值方法 → 策略梯度与 Actor-Critic → TRPO / PPO / GRPO** 四阶段，把经典 RL 理论与 LLM 自回归生成一一对应。
-- **关键洞见**：解释为何高维离散词表与序列级奖励使 Q-learning/DQN 难以直接用于 LLM，以及现代 LLM 后训练为何收敛到以 **PPO（信赖域裁剪 + GAE）** 和 **GRPO（组内相对优势、去除 Critic）** 为代表的策略优化范式。
+- **单一目标演进**：从 Token-Tree MDP 建模出发，阐明为何预训练 LLM 放弃传统价值贪心控制（Q-Learning / DQN）而选择直接优化参数化策略 $\pi_\theta$，并依次推导 **REINFORCE → Actor-Critic (GAE) → TRPO / PPO → GRPO → 现代去偏变体（RLOO / Dr.GRPO / DAPO / CISPO）**。
+- **问题驱动衔接**：每一代算法的登场都源于上一代算法在真实 LLM 训练中暴露出的致命瓶颈——梯度高方差、稀疏奖励信用分配粗糙、离策略复用引发策略崩塌、Critic 显存翻倍，以及长思维链下的长度膨胀与早期熵坍缩。
+- **同源实验与代码串联**：全篇统一数学记号（$t = 1, \dots, T$），配有核心算子的 Masked PyTorch 实现、交互式沙盒，以及一套锚定在同一预训练基座与可验证推理基准上的 **5 阶控制变量实验配置与动力学诊断框架**。
 
 </Note>
 
 ## Introduction
 
-为了回答上述核心问题，我们需要逐步理清：
+在完成大规模预训练（Pre-training）与监督微调（SFT）之后，大语言模型已经能够流畅地遵循指令，具备了生成潜力的预训练分布 $\pi_{\mathrm{ref}}(y \mid x)$。然而，SFT 受限于人类示范数据的质量上限，且在数学证明、代码编写、复杂推理等任务中，**中间推理路径往往不唯一，但最终输出的好坏却能由验证器（Verifier）或奖励模型（Reward Model）清晰评判**。
 
-1. 强化学习是如何建模的？
-2. 强化学习有哪些算法？哪些强化学习算法适用/不适用于大语言模型？这些算法背后的原理是什么？
-3. 现代大语言模型使用的强化学习算法是什么？
+如何让模型通过自主生成探索（Rollout），从成败反馈中持续自我改进并突破示范上限？这正是面向大语言模型的强化学习（**RL4LLM**）要解决的问题。全篇围绕一个核心问题展开：
 
-我们将按照下面的学习路径组织：
+<Note title="Core Question">
 
-1. **Foundations**： 我们将从基本的 [定义](#rl-basics) (MDP, return) 出发，建立 LLM generation 与 RL 的对应关系，再用 [Bellman Equation](#bellman-equation-theorem) 将长期回报转化为递推问题。
-2. **Evaluation and Improvement**： 这一部分，我们先回答“当前 policy 有多好” ([policy evaluation](#policy-evaluation)), 再介绍 [value-based methods](#value-based-methods), 该部分会解释为什么 Q-learning/DQN 对理解 RL 很重要，但通常不是优化 LLM policy 的最终选择。
-3. **Policy Optimization**： 这一部分，我们从 [policy gradient methods](#policy-based-methods) 逐步过渡到 [actor-critic methods](#actor-critic-methods), 在这个过程中，我们将逐步优化 policy model 和 value model 的训练与使用。这也是后续 PPO 算法的核心。
-4. **Modern RL Algorithms for LLM**： 我们将从 [TRPO](#trpo) 开始, 逐步介绍 [PPO](#ppo), [GRPO](#grpo) 所做的改进，到这一步，我们就接触到了现代 RL 算法的核心部分。
+给定一个预训练自回归语言模型 $\pi_{\mathrm{ref}}$ 和任务评分信号 $R(x, y)$，**我们如何利用在线采样的文本轨迹，安全、高效、无偏地更新策略参数 $\theta$ 以最大化期望回报？现代主流算法（PPO、GRPO 及其变体）又是如何一步步演进出来的？**
 
-前两部分建立后续推导所需的共同语言；如果读者已经熟悉经典 RL，可以先阅读
-[LLM as an MDP](#connection-with-llm)，再从 [Policy Evaluation](#policy-evaluation)
-进入算法主线。
+</Note>
 
-### Course materials
+如果把目标函数写出来，整篇教程其实从头到尾只做一件事——求解如下期望回报最大化问题：
 
-- [Video series (bilibili)](https://space.bilibili.com/188482974/lists/7902575?type=season)
-- [Slides and code (Github)](https://github.com/MaoSong2022/LLM-Systems-Tutorial)
+$$
+\max_{\theta}\ \mathcal{J}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_\theta(\cdot \mid x)}\big[R(x, y)\big].
+$$
 
-### Acknowledgements
+看似只有一行公式，但在参数量数十亿、词表十万级、序列长达数千 token 的自回归模型上求解它，会依次撞上**四个递进的核心矛盾**。这也构成了本文四个模块的脉络：
 
-这个 tutorial 主要参考了以下两位老师的课程和材料：
+1. **矛盾一：离散采样不可微，如何建模并选择优化范式？（[Foundations](#rl-foundations-for-llms)）**
+   自回归逐 token 采样如何精确映射为有限视野的前缀树马尔可夫决策过程（Token-Tree MDP）？既然可以通过 Bellman 递推定义状态与动作价值 $V^\pi, Q^\pi$，为什么现代 LLM 后训练放弃了以 DQN 为代表的价值贪心控制路线（$\arg\max_y Q^*$），而坚定选择了直接优化参数化分布 $\pi_\theta$？
+2. **矛盾二：采样梯度方差极高且结果奖励稀疏，如何降方差并做信用分配？（[Policy Gradient](#policy-gradient-methods) & [Actor-Critic](#actor-critic-and-gae)）**
+   Log-derivative trick 绕开了离散采样的不可微性（REINFORCE），但整条序列的随机回报方差极高。如何利用因果裁剪与状态基线不变性导出**优势函数 $A^\pi(s_t, y_t) = Q^\pi(s_t, y_t) - V^\pi(s_t)$**？当只有序列末尾给出一个成败得分时，又如何训练状态价值网络 $V_\phi(s_t)$（对比 MC 与 TD 自举评估）并结合 **GAE($\gamma,\lambda$)** 实现逐 token 细粒度归因？
+3. **矛盾三：自回归解码极其昂贵，如何安全复用旧样本做多步更新？（[TRPO & PPO](#trust-region--proximal-policy-optimization)）**
+   严格 On-policy 算法每更新一次参数就必须丢弃整批采样，80% 以上算力空耗在生成解码上；但若直接复用旧轨迹连续更新多步，策略会在短短几个 mini-batch 内彻底崩塌（Policy Collapse）。如何从 Performance Difference Lemma 与 TRPO 单调改进下界出发，导出简洁高效的一阶悲观裁剪 **PPO-Clip**？
+4. **矛盾四：Critic 显存翻倍且长思考涌现结构偏置，如何去 Critic 化并精细去偏？（[GRPO](#grpo) → [Modern Variants](#modern-policy-optimization-variants) → [Synthesis](#unified-framework-and-practical-guide)）**
+   在长思维链（Long CoT）推理中，维护与 Actor 同规模的 Critic 不仅使训练显存翻倍，而且极难拟合中间步价值。**GRPO** 如何用同题组采样均值优雅替代 Critic？原版 GRPO 公式中隐藏的**难度偏置、错误回答长度膨胀、早期熵坍缩与全对/全错零梯度组**又是如何被 **RLOO、Dr.GRPO、DAPO、CISPO、DPPO** 逐一攻克的？最终所有算法如何统一在同一套四旋钮框架下进行工程选型？
+
+<Note title="Reading Guide & Experimental Spine">
+
+- **适用范围（Scope）**：本文聚焦 **Online RL（在线自回归采样 + 策略梯度更新）** 的数学原理、算法演进与张量级核心实现；不展开奖励模型训练、离线偏好学习（如 DPO）或分布式框架（如 `verl`、`OpenRLHF`）的底层通信实现。相关深水区专题可直接衔接站内姊妹篇：[RLVR 可验证奖励强化学习](/blog/rlvr/)、[KL 散度估计与梯度偏差](/blog/kl-divergence/)、[训推不一致 (TIM)](/blog/train-inference-mismatch/) 与 [Async RL 异步训练系统](/blog/async-rl/)。
+- **统一实验主线**：为避免玩具环境与真实模型割裂带来的认知负担，本文第 3 至第 7 章共用**同一套真实预训练基座（如 `Qwen3-4B-Base`）+ 可验证数学推理（GSM8K / MATH）控制变量实验配置**，让上一代算法在统一基准下暴露的动力学缺陷直接成为下一代算法的改进起点。
+- **跳读建议**：建议所有读者先浏览下一章建立全文统一的记号体系（$t = 1, \dots, T$，$s_t = (x, y_{<t})$）。若已熟悉策略梯度与 GAE，可直接从 [TRPO & PPO](#trust-region--proximal-policy-optimization) 或 [GRPO](#grpo) 进入现代大模型算法深水区。
+
+</Note>
+
+<Note title="Course Materials & Acknowledgements">
+
+**Course Materials**
+
+- [Video series (Bilibili)](https://space.bilibili.com/188482974/lists/7902575?type=season)
+- [Slides and experiment code repository (GitHub)](https://github.com/MaoSong2022/LLM-Systems-Tutorial)
+
+**Acknowledgements**
+
+本教程部分基础理论推导受益于以下公开课程讲义的启发：
 
 - 西湖大学赵世钰老师的 [Mathematical Foundations of Reinforcement Learning](https://sites.google.com/site/shiyuzhaohomepage/opencourse)
 - UCLA Ernest K. Ryu 老师的 [Reinforcement Learning of Large Language Models](https://ernestryu.com/courses/RL-LLM.html)
+
+</Note>

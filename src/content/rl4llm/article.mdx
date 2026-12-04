@@ -1,11 +1,12 @@
 ---
-title: "RL4LLM：面向大语言模型的强化学习系统教程（从 MDP 到 PPO 与 GRPO）"
-description: "面向大语言模型的强化学习系统教程：从 MDP、Bellman 方程、策略评估与 Actor-Critic 到 TRPO、PPO 与 GRPO 的完整推导。"
-subtitle: "从马尔可夫决策过程、贝尔曼方程与策略梯度出发，系统推导面向大语言模型的 TRPO、PPO 与 GRPO。"
+title: "RL4LLM：面向大语言模型的强化学习系统教程（从 MDP 建模到 PPO、GRPO 与前沿演进）"
+description: "面向大语言模型的强化学习系统教程：围绕预训练自回归策略的期望回报最大化，串联 Token-Tree MDP、策略梯度、Actor-Critic (GAE)、TRPO/PPO、GRPO 及前沿去偏算法（RLOO/Dr.GRPO/DAPO/CISPO）的数学原理、控制变量实验配置与选型指南。"
+subtitle: "沿着预训练语言模型策略优化的单一主线，系统推导并串联 REINFORCE、GAE、PPO、GRPO 与现代长链去偏算法。"
 authors:
   - name: "Mao Song"
     url: "https://maosong.website/"
 published: "May. 04, 2026"
+modified: "Dec. 04, 2026"
 tags:
   - "Policy Optimization"
   - "Post-training"
@@ -15,23 +16,19 @@ tableOfContentsAutoCollapse: true
 ---
 
 import Introduction from "./chapters/introduction.mdx";
-import RLBasics from "./chapters/basics.mdx";
-import BellmanEquation from "./chapters/bellman_equation.mdx";
-import PolicyEvaluation from "./chapters/policy_evaluation.mdx";
-import ValueMethods from "./chapters/value_methods.mdx";
-import PolicyMethods from "./chapters/policy_methods.mdx";
+import Foundations from "./chapters/foundations.mdx";
+import PolicyGradient from "./chapters/policy_gradient.mdx";
 import ActorCritic from "./chapters/actor_critic.mdx";
-import TRPO_PPO from "./chapters/TRPO-PPO.mdx";
-import GRPO from "./chapters/GRPO.mdx";
-import Recent_Progress from "./chapters/recent_progress.mdx";
+import TRPOPPO from "./chapters/trpo_ppo.mdx";
+import GRPO from "./chapters/grpo.mdx";
+import ModernVariants from "./chapters/modern_variants.mdx";
+import Synthesis from "./chapters/synthesis.mdx";
 
 <Introduction />
-<RLBasics />
-<BellmanEquation />
-<PolicyEvaluation />
-<ValueMethods />
-<PolicyMethods />
+<Foundations />
+<PolicyGradient />
 <ActorCritic />
-<TRPO_PPO />
+<TRPOPPO />
 <GRPO />
-<Recent_Progress />
+<ModernVariants />
+<Synthesis />
