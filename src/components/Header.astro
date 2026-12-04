@@ -10,6 +10,7 @@ import ThemeToggle from "./ThemeToggle.astro";
     <div class="nav-actions">
       <div class="internal-links">
         <HeaderLink href="/blog">Blog</HeaderLink>
+        <HeaderLink href="/notes" class="nav-link--muted">Notes</HeaderLink>
         <HeaderLink href="/browse">Browse</HeaderLink>
         <HeaderLink href="/about">About</HeaderLink>
       </div>
@@ -62,5 +63,12 @@ import ThemeToggle from "./ThemeToggle.astro";
   nav a.active {
     text-decoration: none;
     border-bottom-color: var(--primary-color);
+  }
+  nav :global(a.nav-link--muted) {
+    color: var(--muted-color);
+  }
+  nav :global(a.nav-link--muted:hover),
+  nav :global(a.nav-link--muted.active) {
+    color: var(--text-color);
   }
 </style>

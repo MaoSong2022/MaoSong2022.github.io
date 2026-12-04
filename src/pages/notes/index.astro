@@ -1,0 +1,117 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getAllNotes } from "../../utils/notes";
+
+const notes = getAllNotes();
+---
+
+<BaseLayout
+  pageTitle="Notes / 前沿雷达"
+  seoTitle="Notes | 前沿追踪与常青笔记"
+  description="按技术主题持续追加的论文粗读与前沿动态，不定期沉淀为主站深度长文。"
+  lang="zh-CN"
+>
+  <p class="site-lead">
+    按技术主题持续追加的论文粗读与前沿动态，不定期沉淀为主站深度长文。
+  </p>
+
+  <ul class="notes-list">
+    {
+      notes.map((note) => (
+        <li class="notes-list__item">
+          <div class="notes-list__header">
+            <a class="notes-list__link" href={note.url}>
+              {note.title}
+            </a>
+            <div class="notes-list__meta">
+              {note.topic ? (
+                <span class="notes-list__topic">{note.topic}</span>
+              ) : null}
+              {note.updatedDateIso ? (
+                <time class="notes-list__date" datetime={note.updatedDateIso}>
+                  更新于 {note.updatedDateIso}
+                </time>
+              ) : null}
+            </div>
+          </div>
+          {note.description ? (
+            <p class="notes-list__desc">{note.description}</p>
+          ) : null}
+        </li>
+      ))
+    }
+  </ul>
+</BaseLayout>
+
+<style>
+  .notes-list {
+    list-style: none !important;
+    padding: 0 !important;
+    margin: var(--spacing-5) 0 0 !important;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .notes-list__item {
+    padding: var(--spacing-4) 0;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .notes-list__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-1) var(--spacing-3);
+  }
+
+  .notes-list__link {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-color) !important;
+    background: none !important;
+    border-bottom: 1px solid transparent !important;
+    text-decoration: none;
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  .notes-list__link:hover {
+    color: var(--primary-color) !important;
+    border-bottom-color: color-mix(in srgb, var(--primary-color) 45%, transparent) !important;
+  }
+
+  .notes-list__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex-shrink: 0;
+  }
+
+  .notes-list__topic {
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--surface-bg);
+    color: var(--muted-color);
+  }
+
+  .notes-list__date {
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-color);
+    white-space: nowrap;
+  }
+
+  .notes-list__desc {
+    margin: var(--spacing-1) 0 0 !important;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--muted-color);
+  }
+</style>
