@@ -131,6 +131,22 @@ Infra 包括 `prime-rl`, 一个 async RL 训练框架, `verifiers`,
 
 ---
 
+## 2026-11-20 | Inkling 2 Mini
+
+_Thinking Machine Lab · 2026-11 · Loop Transformer_
+
+[Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/) 是 Thinking Machine Labs 在 26 年 11 月发布的一个基于 loop transformer 的多模态 MoE 大模型，参数量为 26B-A3B.
+
+### Architecture
+
+Inkling 2 Mini 包含 24 decode layers, 中间的 12 layers 会 loop 3 次，因此其包含 $6+3*12+6=48$ logical layers.
+
+对于 FFN, Inkling 2 Mini 使用了 MoE 架构，路由专家个数为 256, 其中激活个数为 8.
+
+对于 attention, Inkling 2 Mini 使用了 hybrid attention 架构，local attention 为 SWA, window size 为 1024, global attention 为 GQA, 两者比例为 5:1.
+
+---
+
 ## 2026-11-16 | Apex Agents
 
 _Mercor & SkyRL · 2026-11 · Qwen3.5 / Qwen3.6_
@@ -197,23 +213,29 @@ K2 horizon [@K2-Horizon] 是 IFM 发布的一个大模型系列，包括 0.9B, 3
 ### Architecture
 
 K2 horizon 认为 传统的 RMSNorm 的 bound $(-\sqrt{d},\sqrt{d})$ (这里 $d$ 是 hidden size) 对于 wide models 会导致训练不稳定。为了解决这个问题，作者提出了 Grouped RMSNorm
+
 $$
 v_{g}=\sqrt{\frac1d_g\sum_{i\in\mathcal{G}_g}x_{i}^2+\epsilon},g=1,\dots,k
 $$
+
 这里作者将 $x$ 的 elements 分割为 $k$ 个 group, 然后在每个 group 里单独进行 RMSNorm 的计算，这样输出的 bound 就是 $(-\sqrt{d_g},\sqrt{d_g})$, 作者通过实验发现这可以提高训练稳定性。
 
 对于 attention, K2 horizon 提出了 MoVA (mixture of value attention), 将 MoE 的 principle 扩展到 attention 上, 具体做法是将 $v=xW_V$ 转换为一个 MoE layer,
+
 $$
 V_i(x)=xW_V^{(i)}, V(x) = \sum_{i\in\mathcal{V}(x)}p_i(x)\phi_{silu}(V_i(x))
 $$
+
 这里 $|\mathcal{V}(x)|=k$ 是挑选出来的 index, $p_i(x)$ 是 routing weights.
 
 作者还对 gated mechanism 进行了改进，作者发现 [@GatedAttention] 使用的 sigmoid activation function 会 down scale attention output, 因此，作者使用了 softplus activation function:
+
 $$
 \begin{aligned}
 \mathrm{softplus}(x,\beta)=\frac1\beta\cdot\log(1+\exp(\beta x))
 \end{aligned}
 $$
+
 其中 $\beta$ 是一个超参数。
 
 ### Training
@@ -602,13 +624,17 @@ IQuest-Q1 [@IQuest-Q1] 是 IQuest 在 26 年 9 月发布的一个 320B-A15B 的 
 对于 MoE layer, 第一层使用了 dense layer. MoE layer 共有 256 个 experts, 其中激活 8 个。
 
 对于 layer norm, 作者使用了 stable split norm 来提高模型的 effective depth, 核心思想是结合 pre-norm 和 post-norm, 具体做法是仅对 attention module 的输入进行 normalization, 计算方式如下
+
 $$
 z = \mathrm{RMSNorm}(x),h = z+\mathrm{Attention}(z),y=h+\mathrm{FFN}(\mathrm{RMSNorm}(h))
 $$
+
 为了避免训练不稳定性，作者进一步对 attention module 的输出也进行了 normalization, 即
+
 $$
 z = \mathrm{RMSNorm}(x),h = z+\mathrm{RMSNorm}(\mathrm{Attention}(z)),y=h+\mathrm{FFN}(\mathrm{RMSNorm}(h))
 $$
+
 对于第一层，作者还使用了 SandwichNorm 来进一步提高稳定性。
 
 对于 MTP layer, 作者使用了 depth=2, 训练完成之后，作者将第一层 MTP layer 作为 recursive drafter, 第二层 MTP layer 丢弃，MTP layer 使用了 SWA.
@@ -631,11 +657,15 @@ SFT 训练包含 2 个 stage: stage 1 使用了 **240B tokens**, stage 2 使用�
 MOPD 训练使用了 agentic user experience, agentic multi-harness, agentic long-horizon, general 四个 expert model.
 
 损失函数为
+
 $$
 \mathcal{L}(\theta) = -\frac1B\sum_{i=1}^b\frac{m_i}{T_i}\sum_{t\in\mathcal{A}_i}A_{i,t}\log \pi_{\theta}(y_{i,t}\mid h_{i,t})
 $$
+
 其中
+
 $$
 A_{i,t} = \mathrm{clip}\left(\log\frac{\pi_{d_i}(y_{i,t}\mid h_{i,t})}{\pi_{\theta}(y_{i,t}\mid h_{i,t})}, -c, c\right), c>0
 $$
+
 最终，基于 SFT, RL 和 MOPD 的 checkpoint, 作者使用了model merging 来进行合版得到最终的 IQuest-Q1.
