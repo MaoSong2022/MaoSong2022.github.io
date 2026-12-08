@@ -5,7 +5,7 @@ import Accordion from "../../../components/Accordion.astro";
 import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 import Wide from "../../../components/Wide.astro";
 
-## Trust Region & Proximal Policy Optimization
+## Policy Improvement Methods
 
 前两章我们解决了“如何构造低方差、逐词元归因的策略梯度（Actor-Critic + GAE）”，但在上一章末尾的 `stage2_naive_reuse_k4` 实验中，我们撞上了一堵严峻的工程高墙：
 
@@ -16,7 +16,7 @@ import Wide from "../../../components/Wide.astro";
 
 ---
 
-### Off-Policy Sample Reuse & Performance Difference Lemma
+### Policy Improvement Theorem
 
 在样本复用（Off-Policy Reuse）模式下，我们每次先冻结当前策略作为行为策略快照 $\pi_{\theta_{\mathrm{old}}}$（简记为旧策略 $\mu$），采集一批轨迹缓冲，随后在这批固定数据上对目标策略 $\pi_\theta$（简记为新策略 $\pi$）连续执行多个 mini-batch / epoch 的梯度更新。从第 $2$ 次更新起，即有 $\pi_\theta \neq \pi_{\theta_{\mathrm{old}}}$。
 
@@ -62,7 +62,7 @@ $$
 
 ---
 
-### TRPO
+### Trust Region Policy Optimization (TRPO)
 
 #### Surrogate Objective & Monotonic Improvement Bound
 
@@ -123,7 +123,7 @@ $$
 
 ---
 
-### PPO
+### Proximal Policy Optimization (PPO)
 
 **PPO（Proximal Policy Optimization）** [@PPO] 的破局思路极其简洁实用：**既然信赖域的本质目的只是阻止新旧策略在每个采样词元上的重要性概率比偏离 $1$ 太远，何不省去复杂的二阶 KL 约束，直接在逐词元目标函数里对概率比做裁剪（Clipping）？**
 
@@ -134,8 +134,6 @@ r_t(\theta) := \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\theta_{\mathrm{old}}}
 $$
 
 当刚完成采样、进入第 $1$ 个更新步时，$\theta = \theta_{\mathrm{old}}$，所有词元位置恒有 $r_t(\theta_{\mathrm{old}}) = 1$。
-
-#### The Pessimistic Clipping Mechanism
 
 初学者常有一个疑问：为什么不直接把目标写成硬截断 $\mathrm{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t$，而要在未裁剪项与裁剪项之间套一层 $\min(\cdot)$？
 
@@ -157,12 +155,12 @@ $$
 
 <Wide>
 
-| 优势符号 $\hat{A}_t$ | 概率比区间 $r_t(\theta)$ | $\min(\cdot)$ 生效分支 | 对 $\theta$ 的梯度状态 | 物理行为与信赖域保护机制 |
-| :---: | :---: | :---: | :---: | :--- |
-| **$> 0$（好词元）** | $\leq 1 + \epsilon$ | $r_t(\theta)\hat{A}_t$ | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率涨幅尚未超限（或意外跌破 $1-\epsilon$ 需纠错），**正常推高该词元概率** |
-| **$> 0$（好词元）** | $> 1 + \epsilon$ | $(1 + \epsilon)\hat{A}_t$ | **$0$（上界截断生效）** | 概率相比旧策略已涨超 $1+\epsilon$，**立即关停梯度**，阻止单轮过度推高 |
-| **$< 0$（坏词元）** | $\geq 1 - \epsilon$ | $r_t(\theta)\hat{A}_t$ | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率跌幅尚未超限（或意外涨超 $1+\epsilon$ 需压回），**正常压低该词元概率** |
-| **$< 0$（坏词元）** | $< 1 - \epsilon$ | $(1 - \epsilon)\hat{A}_t$ | **$0$（下界截断生效）** | 概率相比旧策略已跌破 $1-\epsilon$，**立即关停梯度**，防止单步将词表分布砸穿 |
+| 优势符号 $\hat{A}_t$ | 概率比区间 $r_t(\theta)$ |  $\min(\cdot)$ 生效分支   |          对 $\theta$ 的梯度状态           | 物理行为与信赖域保护机制                                                    |
+| :------------------: | :----------------------: | :-----------------------: | :---------------------------------------: | :-------------------------------------------------------------------------- |
+| **$> 0$（好词元）**  |   $\leq 1 + \epsilon$    |  $r_t(\theta)\hat{A}_t$   | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率涨幅尚未超限（或意外跌破 $1-\epsilon$ 需纠错），**正常推高该词元概率**  |
+| **$> 0$（好词元）**  |     $> 1 + \epsilon$     | $(1 + \epsilon)\hat{A}_t$ |          **$0$（上界截断生效）**          | 概率相比旧策略已涨超 $1+\epsilon$，**立即关停梯度**，阻止单轮过度推高       |
+| **$< 0$（坏词元）**  |   $\geq 1 - \epsilon$    |  $r_t(\theta)\hat{A}_t$   | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率跌幅尚未超限（或意外涨超 $1+\epsilon$ 需压回），**正常压低该词元概率**  |
+| **$< 0$（坏词元）**  |     $< 1 - \epsilon$     | $(1 - \epsilon)\hat{A}_t$ |          **$0$（下界截断生效）**          | 概率相比旧策略已跌破 $1-\epsilon$，**立即关停梯度**，防止单步将词表分布砸穿 |
 
 </Wide>
 
@@ -174,7 +172,7 @@ $$
   caption="拖动优势值 A_t 与当前概率比 r_t(θ)，观察实线有效目标何时进入水平零梯度保护区，以及负优势下为何 r_t > 1+ε 依然保留压制梯度。"
 />
 
-#### Full LLM PPO Training Loop & Three Implementation Pitfalls
+### Full LLM PPO Training Loop
 
 将 PPO-Clip 代理目标与第 4 章的 **Critic + GAE** 组装，并引入冻结参考模型 $\pi_{\mathrm{ref}}$ 的逐词元 KL 惩罚防止奖励黑客（Reward Hacking）与语言退化，即得到标准的 LLM PPO 完整闭环：
 
@@ -247,16 +245,16 @@ def compute_ppo_loss(
 
 ---
 
-### Stage 3 Analysis: Healing Collapse vs. The Critic's Heavy Bill
+### Experiments
 
 回到我们的统一基准实验链。在第三阶对比中，我们固定每批采样 $512$ 条回答并切分为 $4$ 个 mini-batch 复用更新（$K = 4$），直接对照上一章刚发生崩塌的无裁剪复用与开启 $\epsilon = 0.2$ 悲观裁剪的 PPO：
 
 <Wide>
 
-| 实验组标识 | 样本复用轮数 $K$ | 信赖域机制 | 核心指标表现与系统成本账单 |
-| :--- | :---: | :--- | :--- |
-| `stage2_naive_reuse_k4` | $K = 4$ | 无裁剪（纯 IS） | `approx_kl > 5.0`，数步内 `eval/pass_at_1` 归零崩溃。 |
-| `stage3_ppo_clip_k4` | $K = 4$ | **PPO-Clip ($\epsilon = 0.2$)** | **彻底治愈崩塌**：`policy/approx_kl` 稳定约束在 $0.008 \sim 0.02$，`policy/clip_frac` 维持在健康的 $6\% \sim 15\%$；相比 $K=1$ On-Policy，达到同等准确率所需的采样总步数大幅缩减。 |
+| 实验组标识              | 样本复用轮数 $K$ | 信赖域机制                      | 核心指标表现与系统成本账单                                                                                                                                                         |
+| :---------------------- | :--------------: | :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage2_naive_reuse_k4` |     $K = 4$      | 无裁剪（纯 IS）                 | `approx_kl > 5.0`，数步内 `eval/pass_at_1` 归零崩溃。                                                                                                                              |
+| `stage3_ppo_clip_k4`    |     $K = 4$      | **PPO-Clip ($\epsilon = 0.2$)** | **彻底治愈崩塌**：`policy/approx_kl` 稳定约束在 $0.008 \sim 0.02$，`policy/clip_frac` 维持在健康的 $6\% \sim 15\%$；相比 $K=1$ On-Policy，达到同等准确率所需的采样总步数大幅缩减。 |
 
 </Wide>
 

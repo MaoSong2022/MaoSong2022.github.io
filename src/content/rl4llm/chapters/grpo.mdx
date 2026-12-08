@@ -4,13 +4,13 @@ import Accordion from "../../../components/Accordion.astro";
 import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 import Wide from "../../../components/Wide.astro";
 
-## GRPO
+## Group Relative Policy Optimization (GRPO)
 
 **GRPO（Group Relative Policy Optimization）** 是 DeepSeek 在 DeepSeekMath [@DeepSeek-Math] 与 DeepSeek-R1 [@DeepSeek-R1] 中确立的核心强化学习算法。承接上一章末尾暴露的痛点，GRPO 做出了一个极具工程穿透力的减法：**彻底移除可训练的 Critic 价值网络 $V_\phi$**，改为对同一道输入题目并行采样一组共 $G$ 条回答，直接用**同组回答的经验得分统计量**替代价值基线。
 
 ---
 
-### Motivation: Replacing the Critic with Group Sampling
+### Motivation
 
 回顾我们在第 3 章证明过的 [状态基线不变性（Baseline Invariance）](#baseline-invariance)：为了降低策略梯度方差并校准正负更新符号，我们在起点 $s_1 = x$ 真正需要的基线只是“当前模型在这道题 $x$ 上的平均期望得分 $V^{\pi_{\theta_{\mathrm{old}}}}(x) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}(\cdot\mid x)}[R(x, y)]$”。
 
@@ -20,11 +20,9 @@ GRPO 的核心洞察水到渠成：**既然高并发同题采样如此廉价，�
 
 ---
 
-### GRPO Formulation and Implementation
+### Group Relative Policy Optimization (GRPO)
 
 沿用全文统一记号（对应原论文中的 $(q, \{o_i\}_{i=1}^G)$）：给定提示词 $x \sim \mathcal{D}$，使用冻结旧策略快照 $\pi_{\theta_{\mathrm{old}}}$ 独立采样一组共 $G$ 条完整回答 $\{y^{(i)}\}_{i=1}^G$，记第 $i$ 条回答的实际词元长度为 $T^{(i)} = |y^{(i)}|$，由规则验证器或奖励模型对每条完整回答打分得到标量结果奖励 $R_i = R(x, y^{(i)})$。
-
-#### 1. Group-Relative Advantage (Outcome Supervision)
 
 在最主流的结果监督（Outcome Supervision）模式下，GRPO 计算同组 $G$ 个得分的经验均值 $\mu_G$ 与标准差 $\sigma_G$ 做 z-score 标准化，并将得到的序列级相对优势广播给该条回答中的每一个生成词元 $t \in \{1, \dots, T^{(i)}\}$：
 
@@ -48,8 +46,6 @@ $$
 - **全对/全错边界退化**：若某道题过于简单导致全对 $\{1,1,1,1\}$，或超出当前能力上限导致全错 $\{0,0,0,0\}$，分子 $R_i - \mu_G \equiv 0$，整组优势恒为 $\hat{A}_i \equiv 0$，**该组样本在本轮更新中产生的策略梯度严格为零**！
 
 </Note>
-
-#### 2. Clipped Objective with Direct KL Regularization
 
 在策略更新阶段，GRPO 完整继承了上一章 PPO 的逐词元概率比悲观裁剪结构以支持多步样本复用；不同之处在于，GRPO 通常不再把 KL 惩罚混入逐步奖励中，而是采用 Schulman $k_3$ 无偏非负估计子直接作为正则损失项加在目标函数外部 [@DeepSeek-Math; @DeepSeek-R1]：
 
@@ -137,19 +133,19 @@ def compute_grpo_loss(
 
 ---
 
-### Stage 4 Analysis: PPO vs. GRPO & Three Hidden Pathologies
+### Experiments
 
 在第四阶统一基准对比中，我们严格对齐每步总生成预算：**`stage3_ppo_clip_k4` 每步采样 $512$ 道不同题目 $\times 1$ 条回答**，而 **`stage4_grpo_vanilla` 每步采样 $64$ 道题目 $\times G = 8$ 条回答**（总计同为 $512$ 条轨迹，同为 $K = 4$ 轮更新）：
 
 <Wide>
 
-| 对比维度 | PPO (Actor-Critic + GAE) | Vanilla GRPO (Group-Relative) |
-| :--- | :--- | :--- |
-| **可训练模型驻留显存** | **Actor $\pi_\theta$ + Critic $V_\phi$**（双份参数、梯度与优化器状态） | **仅 Actor $\pi_\theta$**（训练态显存直降约 $40\%\sim 50\%$） |
-| **前缀 KV Cache 利用率** | 每题仅采 $1$ 条，Prompt KV 无法跨轨迹共享 | 同题并发采样 $G$ 条，Prompt Prefill 计算完全共享 |
-| **优势信号粒度** | **Token-level**（GAE 逐步差异化归因） | **Sequence-level**（Outcome 模式同序列各词元同权） |
-| **前期奖励爬升速度** | 受制于 Critic `value_head` 冷启动校准期 | **零冷启动延迟**，纯结果验证任务前期 `Pass@1` 爬升更凌厉 |
-| **最适配任务形态** | 存在密集过程反馈、复杂多轮交互或单次环境仿真极昂贵 | 规则验证器廉价、支持同题高并发采样的数学/代码/逻辑推理 |
+| 对比维度                 | PPO (Actor-Critic + GAE)                                               | Vanilla GRPO (Group-Relative)                                 |
+| :----------------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------ |
+| **可训练模型驻留显存**   | **Actor $\pi_\theta$ + Critic $V_\phi$**（双份参数、梯度与优化器状态） | **仅 Actor $\pi_\theta$**（训练态显存直降约 $40\%\sim 50\%$） |
+| **前缀 KV Cache 利用率** | 每题仅采 $1$ 条，Prompt KV 无法跨轨迹共享                              | 同题并发采样 $G$ 条，Prompt Prefill 计算完全共享              |
+| **优势信号粒度**         | **Token-level**（GAE 逐步差异化归因）                                  | **Sequence-level**（Outcome 模式同序列各词元同权）            |
+| **前期奖励爬升速度**     | 受制于 Critic `value_head` 冷启动校准期                                | **零冷启动延迟**，纯结果验证任务前期 `Pass@1` 爬升更凌厉      |
+| **最适配任务形态**       | 存在密集过程反馈、复杂多轮交互或单次环境仿真极昂贵                     | 规则验证器廉价、支持同题高并发采样的数学/代码/逻辑推理        |
 
 </Wide>
 

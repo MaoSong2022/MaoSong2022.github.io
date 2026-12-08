@@ -3,7 +3,7 @@ import Note from "../../../components/Note.astro";
 import Accordion from "../../../components/Accordion.astro";
 import Wide from "../../../components/Wide.astro";
 
-## Actor-Critic and GAE
+## Actor-Critic Methods
 
 <span id="actor-critic-methods"></span>
 
@@ -13,7 +13,7 @@ import Wide from "../../../components/Wide.astro";
 
 ---
 
-### Learning the State Value Critic: MC vs. TD
+### Value Function Estimation
 
 在 LLM 中，前缀状态空间 $|\mathcal{V}|^{t-1}$ 随长度指数爆炸，不可能像网格世界那样建表或求解线性方程组，必须使用参数化神经网络 $V_\phi: \mathcal{S} \to \mathbb{R}$ 在不同语义前缀之间共享表示。理想情况下，我们希望最小化策略诱导状态访问分布 $d^{\pi_\theta}$ 上的均方价值误差：
 
@@ -23,7 +23,7 @@ $$
 
 由于真实的 $V^{\pi_\theta}(s_t)$ 未知，根据用什么采样信号替代监督目标 $V^{\pi_\theta}(s_t)$，形成了**蒙特卡洛回归（Monte Carlo）**与**时序差分自举（Temporal-Difference, TD）**两条基本路径。
 
-#### Monte Carlo Value Regression
+#### Monte Carlo Estimation
 
 由定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t(\tau) \mid s_t]$，整条轨迹跑完后的实测回报 $G_t(\tau)$ 是 $V^{\pi_\theta}(s_t)$ 的无偏样本。因此最直接的做法是用 $G_t(\tau)$ 作为回归标签：
 
@@ -33,7 +33,7 @@ $$
 
 MC 回归的优点是监督目标**无自举偏差**（不依赖 $V_\phi$ 自身的当前预测）；缺点则是必须等整条序列生成结束，且 $G_t(\tau)$ 叠加了 $t$ 之后成百上千步续写的全部随机性，目标方差很大。
 
-#### Temporal-Difference Bootstrapping & The Stop-Gradient Trap
+#### Temporal-Difference Learning
 
 回顾第 2 章的 [Bellman 期望递推式](#iterative_property)：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + \gamma V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
 
@@ -75,7 +75,7 @@ vf_loss.backward()
 
 ---
 
-### Advantage Actor-Critic (A2C) and GAE
+### Advantage Actor-Critic Methods
 
 现在将学习到的价值网络与第 3 章的策略梯度正式组装起来，便构成了双角色协同的 **Actor-Critic** 架构：
 
@@ -97,11 +97,11 @@ $$
 
 <Wide>
 
-| 优势估计阶数 | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$） | 自举偏差（Bias） | 采样方差（Variance） |
-| :--- | :--- | :---: | :---: |
-| **1-step TD** ($\hat{A}_t^{(1)}$) | $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$ | **高**（完全受制于 $V_\phi(s_{t+1})$ 误差） | **最低**（仅含单步转移随机性） |
-| **$k$-step TD** ($\hat{A}_t^{(k)}$) | $\sum_{\ell=0}^{k-1}\gamma^\ell r_{t+\ell} + \gamma^k V_\phi(s_{t+k}) - V_\phi(s_t)$ | 随步数 $k$ 增大而递减 | 随步数 $k$ 增大而递增 |
-| **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t}\gamma^\ell r_{t+\ell} - V_\phi(s_t)$ | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
+| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                                       |                自举偏差（Bias）                |      采样方差（Variance）      |
+| :-------------------------------------------- | :----------------------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
+| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$                              |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
+| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1}\gamma^\ell r_{t+\ell} + \gamma^k V_\phi(s_{t+k}) - V_\phi(s_t)$ |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
+| **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t}\gamma^\ell r_{t+\ell} - V_\phi(s_t)$  | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
 
 </Wide>
 
@@ -144,7 +144,7 @@ $$
 
 ---
 
-### LLM Architecture & Masked Batched Implementation
+### Experiments
 
 把 Actor-Critic 落地到大语言模型时，工程实现上有两个必须严格对齐的张量细节：
 
@@ -188,19 +188,15 @@ def compute_masked_gae(
 
 </Accordion>
 
----
-
-### Stage 2 Analysis: Credit Assignment vs. The Sample-Reuse Cliff
-
 沿用上一章确立的统一基准协议（`Qwen3-4B-Base` 在数学推理任务上训练，固定每步采样 $512$ 条轨迹），我们在第二阶实验中加入与 Actor 同规模的可训练 Critic 网络（顶层线性 `value_head` 随机初始化并先做短暂价值预热），重点考察两组对照现象：
 
 <Wide>
 
-| 实验组标识 | 更新步数 $K$ | GAE 参数 $\lambda$ | 核心动力学表现与成因诊断 |
-| :--- | :---: | :---: | :--- |
-| `stage2_a2c_td0` | $K = 1$ (On-policy) | $\lambda = 0.0$ | **前期停滞严重**：随机初始化的 `value_head` 在冷启动阶段误差极大，纯一步 TD 将错误的自举偏差直接喂给 Actor，拖慢早期收敛。 |
-| `stage2_a2c_gae` | $K = 1$ (On-policy) | $\lambda = 0.95$ | **兼顾局部归因与低偏差**：待 `critic/vf_loss` 平稳下降后，Token 级优势有效保护了长回答中的正确前置推导，收敛稳定性优于纯 MC 基线。 |
-| `stage2_naive_reuse_k4` | **$K = 4$（无裁剪复用）** | $\lambda = 0.95$ | **灾难性策略崩塌（Policy Collapse）**：尝试对同一批采样缓冲切分多个 mini-batch 连续更新 $4$ 轮（使用未加约束的重要性权重 $\frac{\pi_\theta}{\pi_{\theta_{\mathrm{old}}}}\hat{A}_t$），在短短数步内 `policy/approx_kl` 飙升数个数量级，`eval/pass_at_1` 断崖跌至 $0\%$，模型输出退化为重复乱码！ |
+| 实验组标识              |       更新步数 $K$        | GAE 参数 $\lambda$ | 核心动力学表现与成因诊断                                                                                                                                                                                                                                                                        |
+| :---------------------- | :-----------------------: | :----------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage2_a2c_td0`        |    $K = 1$ (On-policy)    |  $\lambda = 0.0$   | **前期停滞严重**：随机初始化的 `value_head` 在冷启动阶段误差极大，纯一步 TD 将错误的自举偏差直接喂给 Actor，拖慢早期收敛。                                                                                                                                                                      |
+| `stage2_a2c_gae`        |    $K = 1$ (On-policy)    |  $\lambda = 0.95$  | **兼顾局部归因与低偏差**：待 `critic/vf_loss` 平稳下降后，Token 级优势有效保护了长回答中的正确前置推导，收敛稳定性优于纯 MC 基线。                                                                                                                                                              |
+| `stage2_naive_reuse_k4` | **$K = 4$（无裁剪复用）** |  $\lambda = 0.95$  | **灾难性策略崩塌（Policy Collapse）**：尝试对同一批采样缓冲切分多个 mini-batch 连续更新 $4$ 轮（使用未加约束的重要性权重 $\frac{\pi_\theta}{\pi_{\theta_{\mathrm{old}}}}\hat{A}_t$），在短短数步内 `policy/approx_kl` 飙升数个数量级，`eval/pass_at_1` 断崖跌至 $0\%$，模型输出退化为重复乱码！ |
 
 </Wide>
 

@@ -2,19 +2,19 @@ import Theorem from "../../../components/Theorem.astro";
 import Note from "../../../components/Note.astro";
 import Wide from "../../../components/Wide.astro";
 
-## Modern Policy Optimization Variants
+## Recent Progress
 
 上一章末尾，我们在 `stage4_grpo_vanilla` 的长思维链训练分析中揪出了原版 GRPO 潜藏的三处结构性病灶：**组统计量引入的权重偏差**、**逐序列长度除数诱发的错误废话膨胀**，以及**对称裁剪导致的早期熵坍缩与零梯度空转**。
 
 近期学术界与工业界涌现出的一系列新算法（RLOO、ReMax、REINFORCE++、Dr.GRPO、DAPO、CISPO、DPPO），表面上看缩写繁多，实则全部在围绕这三条精准的问题主线做外科手术。本章我们不再按论文发表顺序罗列，而是严格沿着**“病根定位 → 数学修正 → 副作用权衡”**的三条主线逐一拆解。
 
----
+TODO: 如何介绍不同算法的优化类别
 
-### Axis 1: Unbiased & Lightweight Critic-Free Baselines
+### Optimizations on REINFORCE
 
 回顾第 3 章的 [状态基线不变性](#baseline-invariance)：基线 $b$ 保持策略梯度严格无偏的充要条件是 **$b$ 与当前被求导的采样轨迹条件独立**。围绕“如何在不引入 Critic 的前提下构造无偏或极轻量基线”，形成了三项代表性工作：
 
-#### RLOO: Exact Leave-One-Out Unbiasedness
+#### RLOO
 
 原版 GRPO 对同题采样 $G$ 条回答 $\{y^{(1)}, \dots, y^{(G)}\}$，减去包含第 $i$ 条样本自身在内的均值 $\mu_G = \frac{1}{G}\sum_{j=1}^G R_j$。由于 $R_i$ 出现在了它自己的基线里，严格来说违背了独立性条件！
 
@@ -61,7 +61,7 @@ $$
 
 这一命题直接澄清了一个常见误区：**只要不除以组内标准差 $\sigma_G$，直接减去含自身均值 $\mu_G$ 只不过给严格无偏的 RLOO 梯度统一乘上了一个全局固定常数 $\frac{G-1}{G}$（例如 $G=8$ 时为 $0.875$），完全不会扭曲不同题目之间的梯度方向！原版 GRPO 真正破坏跨题无偏性的罪魁祸首，恰恰是分母上随样本波动的标准差 $\sigma_G$。**
 
-#### ReMax & REINFORCE++: When Group Size $G$ Must Be Small
+#### ReMax & REINFORCE++
 
 如果任务环境交互较重或算力受限，不想对每道题并发采样 $G \ge 8$ 条回答，还能不能实现零 Critic 降方差？
 
@@ -70,11 +70,11 @@ $$
 
 ---
 
-### Axis 2: Eliminating Length Bias, Difficulty Bias & Zero-Gradient Groups
+### Optimizations on GRPO
 
 现在正面解决上一章暴露的第二组顽疾：为什么原版 GRPO 会诱发“错误回答废话越来越长”，以及如何消除全对/全错组的算力空转？
 
-#### Dr.GRPO: Removing Both $\sigma_G$ and $\frac{1}{T^{(i)}}$
+#### Dr.GRPO
 
 **Dr.GRPO（GRPO Done Right）** [@DrGRPO] 对原版 GRPO 目标函数中的两处归一化因子做了彻底剖析：
 
@@ -97,7 +97,7 @@ $$
 
 其中 $\tilde{A}_i = R_i - \mu_G$。结合上一节 RLOO 的比例恒等式可知，在 $\theta = \theta_{\mathrm{old}}$ 起点处，Dr.GRPO 的期望梯度严格正比于真实无偏策略梯度，一举消除了错误回答的病态长度膨胀！
 
-#### DAPO: Token-Level Normalization & Dynamic Sampling
+#### DAPO
 
 在超长思维链数学竞赛（如 AIME）训练中，**DAPO（Decoupled Clip and Dynamic sAmpling Policy Optimization）** [@DAPO] 从工程吞吐与词元公平性角度提出了配套升级：
 
@@ -113,17 +113,18 @@ $$
 
 ---
 
-### Axis 3: Unlocking Reflection Tokens & Preventing Entropy Collapse
+### Optimizations on PPO
 
 最后攻克第三个深水区难题：为什么标准对称裁剪 $\mathrm{clip}(r, 1-\epsilon, 1+\epsilon)$（$\epsilon = 0.2$）在长链推理训练中极易诱发**早期熵坍缩（Entropy Collapse）**，扼杀模型的自我反思与多路径探索能力？
 
 算一笔简单的算术账就能看清根源：
+
 - 对一个基础概率高达 $\pi_{\theta_{\mathrm{old}}} = 0.80$ 的平庸高频词，$1 + \epsilon = 1.2$ 允许它单轮直接涨到 $0.96$（绝对概率暴增 $+0.16$），迅速垄断词表分布；
 - 而对触发思维转折与自我纠错的**低概率关键分叉词（Forking / Reflection Tokens，如 `Wait`、`However`、`Let's re-evaluate`）**，它们在基础模型中的初始概率往往只有 $\pi_{\theta_{\mathrm{old}}} = 0.002$。一旦某次采出了包含 `Wait` 并成功纠错的好轨迹，第 $1$ 个 mini-batch 更新稍微把它的概率推到 $0.0025$（比值 $r = 1.25 > 1.2$），**标准 PPO 的上界裁剪立即触发，在后续所有复用步中将该反思词的梯度硬生生清零！**
 
 围绕“如何保护信赖域稳定性的同时，为低概率高价值探索词松绑”，演化出了三种递进方案：
 
-#### 1. DAPO `Clip-Higher` (Asymmetric Decoupled Clipping)
+#### 1. DAPO
 
 **DAPO** [@DAPO] 将原本对称的上下裁剪半径拆解为非对称的 $\epsilon_{\mathrm{low}}$ 与 $\epsilon_{\mathrm{high}}$（典型配置：**保持下界 $\epsilon_{\mathrm{low}} = 0.20$ 不变以严防坏梯度砸穿词表，单独放宽上界至 $\epsilon_{\mathrm{high}} = 0.28$**）：
 
@@ -137,7 +138,7 @@ $$
 
 仅将上界提高 $0.08$，就显著拓宽了低概率正向探索词元的上升通道，使策略熵在训练全周期维持在健康的探索平台，避免模型过早退化为单一套路复读机。
 
-#### 2. CISPO (Clipped Importance-Sampling Weight Policy Optimization)
+#### 2. CISPO
 
 MiniMax-M1 [@MiniMax-M1] 进一步追问：即使把 $\epsilon_{\mathrm{high}}$ 放宽到 $0.28$，一个初始概率 $0.001$ 的关键反思词涨到 $0.0013$ 后依然会撞上天花板变成零梯度——**我们真正害怕的是重要性权重 $r_{i,t}(\theta)$ 过大导致梯度爆炸，为什么要把对数似然 $\nabla_\theta \log \pi_\theta$ 本身的梯度彻底清零呢？**
 
@@ -153,25 +154,25 @@ $$
 
 求导后，单步梯度项为 $\mathrm{clip}(r_{i,t}(\theta), 1-\epsilon_{\mathrm{low}}^{\mathrm{IS}}, 1+\epsilon_{\mathrm{high}}^{\mathrm{IS}})\,\hat{A}_{i,t}\,\nabla_\theta \log \pi_\theta(y_t^{(i)}\mid s_t^{(i)})$：当稀有反思词概率比越过上界后，其有效权重被安全封顶在常数 $(1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}})\hat{A}_{i,t}$ 而不会无限膨胀，但**梯度始终非零**，大幅加速了长链反思行为的涌现（相应地，由于不再硬停更新，训练时需更留意控制复用轮数 $K$ 与学习率以防过冲）。
 
-#### 3. DPPO (Divergence Proximal Policy Optimization)
+#### 3. DPPO
 
 无论是 PPO、DAPO 还是 CISPO，都在用单点概率比 $r_{i,t}(\theta)$ 近似衡量策略距离。**DPPO** [@DPPO] 则直接回到第 5 章 TRPO 单调改进下界的源头指出：**相同的概率比在不同基础概率下对应的真实分布散度（TV / KL）天差地别**——基础概率从 $10^{-4}$ 翻倍至 $2 \times 10^{-4}$（$r = 2.0$，早已被 ratio clip 封杀）对整个词表分布的全变差扰动不足 $10^{-4}$；而头部词从 $0.50$ 涨至 $0.60$（$r = 1.2$，恰在阈值内）却已引发 $0.10$ 的巨大分布偏移！DPPO 直接用二元或 Top-$K$ 截断的真实 TV / KL 散度条件 $\mathbb{D}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t),\, \pi_\theta(\cdot \mid s_t)) \le \delta$ 取代概率比裁剪，在高离策略复用比下展现出更严密的理论自洽性与抗崩塌能力。
 
 ---
 
-### Stage 5 Analysis: Multi-Metric Ablation Configuration
+### Experiments
 
 在统一基准的第五阶（也是最终阶）对比实验中，我们保持与 `stage4_grpo_vanilla` 完全一致的采样规模（每步 $64$ 题 $\times G = 8$ 条回答，$K = 4$），按模块逐级叠加上述三轴改进，通过四组黄金诊断指标验证每一步改动的因果效应：
 
 <Wide>
 
-| 实验组标识 | 相对上一组的单一/组合改动 | 核心验证指标与预期动力学跃迁 |
-| :--- | :--- | :--- |
-| `stage4_grpo_vanilla` | 基线参照：$(R_i - \mu_G)/\sigma_G$，除以 $T^{(i)}$，对称 $\epsilon=0.2$ | `length/mean_wrong` 中后期显著飙升；`policy/entropy` 快速跌落；后期 `group/zero_grad_frac` $> 40\%$。 |
-| `stage5_rloo` | 换用留一优势 $\hat{A}_i^{\mathrm{RLOO}}$，不除 $\sigma_G$ | 消除边缘难度题目的梯度尖峰，训练梯度范数曲线更加平滑。 |
-| `stage5_dr_grpo` | 在无 $\sigma_G$ 基础上，将 $\frac{1}{T^{(i)}}$ 替换为固定常数 $\frac{1}{L_{\max}}$ | **`length/mean_wrong` 膨胀曲线立即被压平**，不再出现答错时刷冗长废话的投机现象。 |
-| `stage5_dapo` | 组级词元均值 $\frac{1}{\sum T^{(j)}}$ + `Clip-Higher` ($\epsilon_{\mathrm{high}}=0.28$) + Dynamic Sampling | **`policy/entropy` 维持长周期温和缓降**，`group/zero_grad_frac` 恒为 $0\%$，后期 `eval/pass_at_1` 与 `eval/pass_at_8` 双双突破平台期。 |
-| `stage5_cispo` | 将 $\min$-clip 替换为 `sg[clip(r)] * A * logp` | 前中期推理长度增长与反思词涌现速度最快，用更少的采样步数逼近收敛上限。 |
+| 实验组标识            | 相对上一组的单一/组合改动                                                                                  | 核心验证指标与预期动力学跃迁                                                                                                           |
+| :-------------------- | :--------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage4_grpo_vanilla` | 基线参照：$(R_i - \mu_G)/\sigma_G$，除以 $T^{(i)}$，对称 $\epsilon=0.2$                                    | `length/mean_wrong` 中后期显著飙升；`policy/entropy` 快速跌落；后期 `group/zero_grad_frac` $> 40\%$。                                  |
+| `stage5_rloo`         | 换用留一优势 $\hat{A}_i^{\mathrm{RLOO}}$，不除 $\sigma_G$                                                  | 消除边缘难度题目的梯度尖峰，训练梯度范数曲线更加平滑。                                                                                 |
+| `stage5_dr_grpo`      | 在无 $\sigma_G$ 基础上，将 $\frac{1}{T^{(i)}}$ 替换为固定常数 $\frac{1}{L_{\max}}$                         | **`length/mean_wrong` 膨胀曲线立即被压平**，不再出现答错时刷冗长废话的投机现象。                                                       |
+| `stage5_dapo`         | 组级词元均值 $\frac{1}{\sum T^{(j)}}$ + `Clip-Higher` ($\epsilon_{\mathrm{high}}=0.28$) + Dynamic Sampling | **`policy/entropy` 维持长周期温和缓降**，`group/zero_grad_frac` 恒为 $0\%$，后期 `eval/pass_at_1` 与 `eval/pass_at_8` 双双突破平台期。 |
+| `stage5_cispo`        | 将 $\min$-clip 替换为 `sg[clip(r)] * A * logp`                                                             | 前中期推理长度增长与反思词涌现速度最快，用更少的采样步数逼近收敛上限。                                                                 |
 
 </Wide>
 
