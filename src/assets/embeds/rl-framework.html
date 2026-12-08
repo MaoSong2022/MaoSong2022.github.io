@@ -1,4 +1,4 @@
-<div class="rl-framework-interactive" lang="zh-CN" aria-label="强化学习交互式循环示意图"></div>
+<div class="rl-framework-interactive" lang="zh-CN" aria-label="强化学习 Agent-Environment 交互循环示意图"></div>
 <style>
   .rl-framework-interactive {
     font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
@@ -8,21 +8,14 @@
   .rl-framework-interactive * {
     box-sizing: border-box;
   }
-  .rl-framework-interactive .rfi-topbar {
+  .rl-framework-interactive .rfi-tabs {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 12px;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 14px;
   }
-  .rl-framework-interactive .rfi-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-  .rl-framework-interactive .rfi-btn {
+  .rl-framework-interactive .rfi-tab {
     appearance: none;
     border: 1px solid var(--border-color);
     background: var(--page-bg);
@@ -30,100 +23,88 @@
     font-family: inherit;
     font-size: 12.5px;
     font-weight: 600;
-    padding: 5px 11px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .rl-framework-interactive .rfi-btn.is-pill {
+    padding: 5px 14px;
     border-radius: 999px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
   }
-  .rl-framework-interactive .rfi-btn:hover:not(:disabled) {
+  .rl-framework-interactive .rfi-tab:hover {
     border-color: var(--primary-color);
     color: var(--primary-color);
   }
-  .rl-framework-interactive .rfi-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  .rl-framework-interactive .rfi-btn.is-active {
+  .rl-framework-interactive .rfi-tab.is-active {
     background: var(--primary-color);
     color: var(--on-primary, #fff);
     border-color: var(--primary-color);
   }
-  .rl-framework-interactive .rfi-step-badge {
-    font-family: var(--font-mono, monospace);
-    font-size: 12px;
-    font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--code-bg, var(--page-bg));
-    border: 1px solid var(--border-color);
-    color: var(--text-color);
-  }
   .rl-framework-interactive .rfi-stage {
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    background: var(--page-bg);
-    padding: 12px;
-    margin-bottom: 12px;
+    max-width: 660px;
+    margin: 0 auto;
   }
   .rl-framework-interactive svg {
     display: block;
     width: 100%;
     height: auto;
   }
-  .rl-framework-interactive .rfi-banner {
-    border: 1px solid var(--border-color);
-    border-left: 3.5px solid var(--primary-color);
-    background: var(--page-bg);
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 10px;
-    font-size: 13px;
+  .rl-framework-interactive svg .rfi-box {
+    fill: var(--page-bg);
+    stroke: var(--text-color);
+    stroke-width: 2;
   }
-  .rl-framework-interactive .rfi-banner code {
-    font-family: var(--font-mono, monospace);
-    font-size: 12px;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--code-bg, var(--surface-bg));
-    border: 1px solid var(--border-color);
+  .rl-framework-interactive svg .rfi-line-thick {
+    fill: none;
+    stroke: var(--text-color);
+    stroke-width: 2.6;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
   }
-  .rl-framework-interactive .rfi-trace {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-mono, monospace);
-    font-size: 12px;
+  .rl-framework-interactive svg .rfi-line-thin {
+    fill: none;
+    stroke: var(--text-color);
+    stroke-width: 1.5;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
   }
-  .rl-framework-interactive .rfi-chip {
-    padding: 3px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    background: var(--page-bg);
-    color: var(--muted-color);
+  .rl-framework-interactive svg .rfi-dash {
+    fill: none;
+    stroke: var(--muted-color);
+    stroke-width: 1.4;
+    stroke-dasharray: 5 4;
   }
-  .rl-framework-interactive .rfi-chip.is-current {
-    background: rgba(59, 130, 246, 0.14);
-    border-color: rgba(59, 130, 246, 0.55);
-    color: #1d4ed8;
+  .rl-framework-interactive svg .rfi-arrow {
+    fill: var(--text-color);
+  }
+  .rl-framework-interactive svg .rfi-title {
+    fill: var(--text-color);
+    font-size: 17px;
     font-weight: 700;
   }
-  [data-theme="dark"] .rl-framework-interactive .rfi-chip.is-current {
-    background: rgba(59, 130, 246, 0.24);
-    color: #93c5fd;
+  .rl-framework-interactive svg .rfi-sub {
+    fill: var(--muted-color);
+    font-size: 11.5px;
+    font-weight: 500;
   }
-  .rl-framework-interactive .rfi-chip.is-done {
-    background: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.55);
-    color: #065f46;
-    font-weight: 700;
+  .rl-framework-interactive svg .rfi-label {
+    fill: var(--text-color);
+    font-size: 14px;
+    font-weight: 500;
   }
-  [data-theme="dark"] .rl-framework-interactive .rfi-chip.is-done {
-    background: rgba(16, 185, 129, 0.22);
-    color: #6ee7b7;
+  .rl-framework-interactive svg .rfi-math {
+    fill: var(--text-color);
+    font-family: Georgia, "Times New Roman", "STIX Two Text", serif;
+    font-size: 15px;
+    font-style: italic;
+  }
+  .rl-framework-interactive svg .rfi-sub-idx {
+    font-size: 10.5px;
+    font-style: italic;
+  }
+  .rl-framework-interactive svg .rfi-sub-sm {
+    font-size: 8.5px;
+  }
+  .rl-framework-interactive svg .rfi-hint {
+    fill: var(--muted-color);
+    font-size: 11px;
   }
 </style>
 <script>
@@ -143,295 +124,133 @@
     if (root.dataset) root.dataset.mounted = 'true';
 
     const MODES = {
-      llm: {
-        label: 'LLM 自回归视角 (Token-level MDP)',
-        agentTitle: 'LLM Policy π_θ',
-        agentSub: 'y_t ~ π_θ(· | x, y_<t)',
-        envTitle: '拼接环境 + Verifier',
-        envSub: 's_{t+1} = concat(s_t, y_t)',
-        steps: [
-          {
-            active: 'env',
-            phase: 't = 1 · 采样初始 Prompt',
-            actionLabel: '等待生成...',
-            stateLabel: 's₁ = x = "3 + 5 ="',
-            rewardLabel: '—',
-            desc: '从数据集分布 <code>x ~ D</code> 采样一条 Prompt 作为初始状态 <code>s₁ = (x, ∅) = "3 + 5 ="</code>，送入预训练策略模型。',
-            chips: ['s₁="3+5="'],
-          },
-          {
-            active: 'agent',
-            phase: 't = 1 · Agent 采样第 1 个 token',
-            actionLabel: 'a₁ = y₁ = "8"',
-            stateLabel: 's₁ = "3 + 5 ="',
-            rewardLabel: '—',
-            desc: 'Policy <code>π_θ(·|s₁)</code> 在词表上输出概率分布，采样出首 token <code>y₁ = "8"</code>。',
-            chips: ['s₁="3+5="', 'y₁="8"'],
-          },
-          {
-            active: 'env',
-            phase: 't = 1 → 2 · 环境确定性拼接',
-            actionLabel: 'y₁ = "8"',
-            stateLabel: 's₂ = "3 + 5 = 8"',
-            rewardLabel: 'r₁ = 0（未终止）',
-            desc: '环境将 token 确定性拼接到前缀末尾得到 <code>s₂ = (x, y₁) = "3 + 5 = 8"</code>；尚未生成结束符，过程奖励 <code>r₁ = 0</code>。',
-            chips: ['s₁', 'y₁="8"', 'r₁=0', 's₂="3+5=8"'],
-          },
-          {
-            active: 'agent',
-            phase: 't = 2 · Agent 生成结束符',
-            actionLabel: 'y₂ = <eos>',
-            stateLabel: 's₂ = "3 + 5 = 8"',
-            rewardLabel: '—',
-            desc: 'Policy <code>π_θ(·|s₂)</code> 采样出终止 token <code>y₂ = &lt;eos&gt;</code>，完成长度为 <code>T = 2</code> 的生成。',
-            chips: ['s₁', 'y₁="8"', 'r₁=0', 's₂', 'y₂=<eos>'],
-          },
-          {
-            active: 'done',
-            phase: 'Terminal · Verifier 给出结果奖励',
-            actionLabel: 'y₂ = <eos>',
-            stateLabel: 's₃ = <term>',
-            rewardLabel: 'r₂ = R(x, y) = +1.0',
-            desc: '回合进入终止状态 <code>s_{T+1}</code>！Verifier 核对回答正确，返回终端奖励 <code>R(x, y) = +1.0</code>，轨迹用于更新参数 <code>θ</code>。',
-            chips: ['s₁', 'y₁="8"', 'r₁=0', 's₂', 'y₂=<eos>', 'R(x,y)=+1.0 ✓'],
-          },
-        ],
-      },
       classic: {
-        label: '经典 RL 视角 (Generic MDP)',
-        agentTitle: 'Agent (Policy π)',
-        agentSub: 'a_t ~ π(· | s_t)',
-        envTitle: 'Environment (MDP)',
-        envSub: '(r_t, s_{t+1}) ~ p(· | s_t, a_t)',
-        steps: [
-          {
-            active: 'env',
-            phase: 't = 1 · 观测初始状态',
-            actionLabel: '等待决策...',
-            stateLabel: 's₁ ~ p₁',
-            rewardLabel: '—',
-            desc: '环境从初始状态分布 <code>p₁</code> 采样起点 <code>s₁</code> 并发送给 Agent。',
-            chips: ['s₁'],
-          },
-          {
-            active: 'agent',
-            phase: 't = 1 · Agent 执行动作',
-            actionLabel: 'a₁ ~ π(· | s₁)',
-            stateLabel: 's₁',
-            rewardLabel: '—',
-            desc: 'Agent 根据当前状态 <code>s₁</code> 和策略 <code>π</code> 采样动作 <code>a₁</code> 作用于环境。',
-            chips: ['s₁', 'a₁'],
-          },
-          {
-            active: 'env',
-            phase: 't = 1 → 2 · 状态转移与反馈',
-            actionLabel: 'a₁',
-            stateLabel: 's₂ ~ p(· | s₁, a₁)',
-            rewardLabel: 'r₁',
-            desc: '环境依据马尔可夫转移概率 <code>p(r₁, s₂ | s₁, a₁)</code> 返回即时奖励 <code>r₁</code> 与下一状态 <code>s₂</code>。',
-            chips: ['s₁', 'a₁', 'r₁', 's₂'],
-          },
-          {
-            active: 'agent',
-            phase: 't = 2 · 持续决策',
-            actionLabel: 'a₂ ~ π(· | s₂)',
-            stateLabel: 's₂',
-            rewardLabel: '—',
-            desc: 'Agent 接收新状态 <code>s₂</code>，继续由策略 <code>π(· | s₂)</code> 决策下一步动作 <code>a₂</code>。',
-            chips: ['s₁', 'a₁', 'r₁', 's₂', 'a₂'],
-          },
-          {
-            active: 'done',
-            phase: 't = T · 到达终止状态',
-            actionLabel: 'a_T',
-            stateLabel: 's_{T+1} = <term>',
-            rewardLabel: 'R(τ) = ∑ γ^{t-1} r_t',
-            desc: '第 <code>T</code> 步后到达终止状态 <code>s_{T+1}</code>，汇总整条轨迹 <code>τ</code> 的折扣回报 <code>R(τ)</code> 驱动策略改进。',
-            chips: ['s₁', 'a₁', 'r₁', 's₂', 'a₂', '…', 's_{T+1}', 'R(τ) ✓'],
-          },
-        ],
+        label: '经典 RL (Generic MDP)',
+        agentTitleSvg: 'Agent',
+        agentSubSvg:
+          'Policy π(a<tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3"> | s</tspan><tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3">)</tspan>',
+        envTitleSvg: 'Environment',
+        envSubSvg:
+          'p(s<tspan class="rfi-sub-sm" dy="3">t+1</tspan><tspan dy="-3">, r</tspan><tspan class="rfi-sub-sm" dy="3">t+1</tspan><tspan dy="-3"> | s</tspan><tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3">, a</tspan><tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3">)</tspan>',
+        actionText: 'action',
+        actionMath: '<tspan>a</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        actionHintSvg: '',
+        stateText: 'state',
+        stateMath: '<tspan>s</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        stateHintSvg: '',
+        rewardText: 'reward',
+        rewardMath: '<tspan>r</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        rewardHintSvg: '',
+        nextRewardMath: '<tspan>r</tspan><tspan class="rfi-sub-idx" dy="4">t+1</tspan>',
+        nextStateMath: '<tspan>s</tspan><tspan class="rfi-sub-idx" dy="4">t+1</tspan>',
+      },
+      llm: {
+        label: 'LLM 自回归 (Token-level MDP)',
+        agentTitleSvg: 'LLM Policy π<tspan font-size="12" dy="4">θ</tspan>',
+        agentSubSvg:
+          'y<tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3"> ~ π</tspan><tspan class="rfi-sub-sm" dy="3">θ</tspan><tspan dy="-3">(· | x, y</tspan><tspan class="rfi-sub-sm" dy="3">&lt;t</tspan><tspan dy="-3">)</tspan>',
+        envTitleSvg: 'Environment + Verifier',
+        envSubSvg:
+          '拼接 s<tspan class="rfi-sub-sm" dy="3">t+1</tspan><tspan dy="-3"> = (s</tspan><tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3">, y</tspan><tspan class="rfi-sub-sm" dy="3">t</tspan><tspan dy="-3">) · 终态打分</tspan>',
+        actionText: 'action',
+        actionMath: '<tspan>y</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        actionHintSvg: 'next token',
+        stateText: 'state',
+        stateMath: '<tspan>s</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        stateHintSvg: '(x, y<tspan class="rfi-sub-sm" dy="3">&lt;t</tspan><tspan dy="-3">)</tspan>',
+        rewardText: 'reward',
+        rewardMath: '<tspan>r</tspan><tspan class="rfi-sub-idx" dy="4">t</tspan>',
+        rewardHintSvg: '终态 R(x, y)',
+        nextRewardMath: '<tspan>r</tspan><tspan class="rfi-sub-idx" dy="4">t+1</tspan>',
+        nextStateMath: '<tspan>s</tspan><tspan class="rfi-sub-idx" dy="4">t+1</tspan>',
       },
     };
 
-    let curMode = 'llm';
-    let curStep = 0;
-    let timer = null;
+    const uid = 'rfi-' + Math.random().toString(36).slice(2, 8);
+    let curMode = 'classic';
 
     root.innerHTML = `
-      <div class="rfi-topbar">
-        <div class="rfi-group" data-el="modes"></div>
-        <div class="rfi-group">
-          <span class="rfi-step-badge" data-el="badge">1 / 5</span>
-          <button type="button" class="rfi-btn" data-act="prev">◀ 上一步</button>
-          <button type="button" class="rfi-btn" data-act="next">下一步 ▶</button>
-          <button type="button" class="rfi-btn" data-act="play">▶ 自动播放</button>
-          <button type="button" class="rfi-btn" data-act="reset">↺</button>
-        </div>
-      </div>
-      <div class="rfi-banner" data-el="banner"></div>
+      <div class="rfi-tabs" role="tablist" aria-label="视角切换"></div>
       <div class="rfi-stage">
-        <svg viewBox="0 0 680 220" role="img" aria-label="RL Agent Environment interaction diagram"></svg>
+        <svg viewBox="0 0 680 272" role="img" aria-label="Sutton 风格 Agent-Environment 交互循环示意图"></svg>
       </div>
-      <div class="rfi-trace" data-el="trace"></div>
     `;
 
-    const modesEl = root.querySelector('[data-el="modes"]');
-    const badgeEl = root.querySelector('[data-el="badge"]');
-    const bannerEl = root.querySelector('[data-el="banner"]');
+    const tabsEl = root.querySelector('.rfi-tabs');
     const svg = root.querySelector('svg');
-    const traceEl = root.querySelector('[data-el="trace"]');
-    const prevBtn = root.querySelector('[data-act="prev"]');
-    const nextBtn = root.querySelector('[data-act="next"]');
-    const playBtn = root.querySelector('[data-act="play"]');
-    const resetBtn = root.querySelector('[data-act="reset"]');
-
-    function stopPlay() {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
-      playBtn.textContent = '▶ 自动播放';
-    }
 
     Object.entries(MODES).forEach(([id, cfg]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'rfi-btn is-pill' + (id === curMode ? ' is-active' : '');
-      b.textContent = cfg.label;
-      b.dataset.mode = id;
-      b.addEventListener('click', () => {
-        stopPlay();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'tab';
+      btn.className = 'rfi-tab' + (id === curMode ? ' is-active' : '');
+      btn.textContent = cfg.label;
+      btn.dataset.mode = id;
+      btn.setAttribute('aria-selected', String(id === curMode));
+      btn.addEventListener('click', () => {
+        if (curMode === id) return;
         curMode = id;
-        curStep = 0;
         render();
       });
-      modesEl.appendChild(b);
+      tabsEl.appendChild(btn);
     });
-
-    prevBtn.addEventListener('click', () => {
-      stopPlay();
-      if (curStep > 0) {
-        curStep--;
-        render();
-      }
-    });
-    nextBtn.addEventListener('click', () => {
-      stopPlay();
-      if (curStep < MODES[curMode].steps.length - 1) {
-        curStep++;
-        render();
-      }
-    });
-    resetBtn.addEventListener('click', () => {
-      stopPlay();
-      curStep = 0;
-      render();
-    });
-    playBtn.addEventListener('click', () => {
-      if (timer) {
-        stopPlay();
-        return;
-      }
-      if (curStep >= MODES[curMode].steps.length - 1) curStep = 0;
-      playBtn.textContent = '⏸ 暂停';
-      render();
-      timer = setInterval(() => {
-        if (curStep < MODES[curMode].steps.length - 1) {
-          curStep++;
-          render();
-        } else {
-          stopPlay();
-        }
-      }, 1500);
-    });
-
-    function esc(s) {
-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
 
     function render() {
       const cfg = MODES[curMode];
-      const st = cfg.steps[curStep];
-      const total = cfg.steps.length;
-
-      modesEl.querySelectorAll('.rfi-btn').forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.mode === curMode);
+      tabsEl.querySelectorAll('.rfi-tab').forEach((b) => {
+        const active = b.dataset.mode === curMode;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
       });
-      badgeEl.textContent = `${curStep + 1} / ${total}`;
-      prevBtn.disabled = curStep === 0;
-      nextBtn.disabled = curStep === total - 1;
-      bannerEl.innerHTML = `<strong>${esc(st.phase)}</strong> — ${st.desc}`;
 
-      const agentActive = st.active === 'agent';
-      const envActive = st.active === 'env' || st.active === 'done';
-      const topActive = agentActive;
-      const botActive = envActive;
-
-      const blue = '#3b82f6';
-      const green = '#10b981';
-      const mutedStroke = 'var(--border-color)';
+      const arrBig = `${uid}-arr-big`;
+      const arrSmall = `${uid}-arr-small`;
 
       svg.innerHTML = `
         <defs>
-          <marker id="rfi-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${blue}" />
+          <marker id="${arrBig}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="13" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 0.5 L 12 5 L 0 9.5 L 2.5 5 Z" class="rfi-arrow" />
           </marker>
-          <marker id="rfi-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${green}" />
-          </marker>
-          <marker id="rfi-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-color)" />
+          <marker id="${arrSmall}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="11" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 12 5 L 0 9 L 2.5 5 Z" class="rfi-arrow" />
           </marker>
         </defs>
 
-        <!-- Top Action Path: Agent -> Environment -->
-        <path d="M 220 75 C 295 25, 385 25, 460 75" fill="none"
-          stroke="${topActive ? blue : mutedStroke}"
-          stroke-width="${topActive ? 3 : 2}"
-          marker-end="url(#${topActive ? 'rfi-arr-blue' : 'rfi-arr-muted'})" />
-        <rect x="265" y="14" width="150" height="28" rx="14"
-          fill="${topActive ? 'rgba(59,130,246,0.14)' : 'var(--surface-bg)'}"
-          stroke="${topActive ? blue : mutedStroke}" />
-        <text x="340" y="33" text-anchor="middle" font-size="12" font-weight="700"
-          fill="${topActive ? blue : 'var(--muted-color)'}">Action: ${esc(st.actionLabel)}</text>
+        <!-- Action path (right, thick): Agent -> Environment -->
+        <path d="M 456 52 H 558 V 217 H 474" class="rfi-line-thick" marker-end="url(#${arrBig})" />
+        <text x="570" y="126" text-anchor="start" class="rfi-label">${cfg.actionText}</text>
+        <text x="570" y="146" text-anchor="start" class="rfi-math">${cfg.actionMath}</text>
+        ${cfg.actionHintSvg ? `<text x="570" y="164" text-anchor="start" class="rfi-hint">${cfg.actionHintSvg}</text>` : ''}
 
-        <!-- Bottom State & Reward Path: Environment -> Agent -->
-        <path d="M 460 145 C 385 195, 295 195, 220 145" fill="none"
-          stroke="${botActive ? green : mutedStroke}"
-          stroke-width="${botActive ? 3 : 2}"
-          marker-end="url(#${botActive ? 'rfi-arr-green' : 'rfi-arr-muted'})" />
-        <rect x="235" y="176" width="210" height="32" rx="16"
-          fill="${botActive ? 'rgba(16,185,129,0.14)' : 'var(--surface-bg)'}"
-          stroke="${botActive ? green : mutedStroke}" />
-        <text x="340" y="196" text-anchor="middle" font-size="11.5" font-weight="700"
-          fill="${botActive ? green : 'var(--muted-color)'}">${esc(st.stateLabel)}  |  ${esc(st.rewardLabel)}</text>
+        <!-- Time-step dashed divider (t+1 -> t) -->
+        <line x1="184" y1="172" x2="184" y2="262" class="rfi-dash" />
 
-        <!-- Agent Node -->
-        <rect x="30" y="65" width="190" height="90" rx="12"
-          fill="${agentActive ? 'rgba(59,130,246,0.12)' : 'var(--surface-bg)'}"
-          stroke="${agentActive ? blue : mutedStroke}"
-          stroke-width="${agentActive ? 2.5 : 1.5}" />
-        <text x="125" y="102" text-anchor="middle" font-size="15" font-weight="700" fill="var(--text-color)">${esc(cfg.agentTitle)}</text>
-        <text x="125" y="126" text-anchor="middle" font-size="12" fill="var(--muted-color)">${esc(cfg.agentSub)}</text>
+        <!-- Reward path (left inner, thin): Environment -> dashed -> Agent -->
+        <path d="M 248 199 H 186" class="rfi-line-thin" marker-end="url(#${arrSmall})" />
+        <text x="220" y="191" text-anchor="middle" class="rfi-math">${cfg.nextRewardMath}</text>
+        <path d="M 184 199 H 142 V 66 H 262" class="rfi-line-thin" marker-end="url(#${arrSmall})" />
+        <text x="152" y="120" text-anchor="start" class="rfi-label">${cfg.rewardText}</text>
+        <text x="152" y="140" text-anchor="start" class="rfi-math">${cfg.rewardMath}</text>
+        ${cfg.rewardHintSvg ? `<text x="152" y="158" text-anchor="start" class="rfi-hint">${cfg.rewardHintSvg}</text>` : ''}
 
-        <!-- Environment Node -->
-        <rect x="460" y="65" width="190" height="90" rx="12"
-          fill="${envActive ? 'rgba(16,185,129,0.12)' : 'var(--surface-bg)'}"
-          stroke="${envActive ? green : mutedStroke}"
-          stroke-width="${envActive ? 2.5 : 1.5}" />
-        <text x="555" y="102" text-anchor="middle" font-size="15" font-weight="700" fill="var(--text-color)">${esc(cfg.envTitle)}</text>
-        <text x="555" y="126" text-anchor="middle" font-size="12" fill="var(--muted-color)">${esc(cfg.envSub)}</text>
+        <!-- State path (left outer, thick): Environment -> dashed -> Agent -->
+        <path d="M 248 235 H 186" class="rfi-line-thick" marker-end="url(#${arrBig})" />
+        <text x="220" y="226" text-anchor="middle" class="rfi-math">${cfg.nextStateMath}</text>
+        <path d="M 184 235 H 112 V 38 H 262" class="rfi-line-thick" marker-end="url(#${arrBig})" />
+        <text x="100" y="126" text-anchor="end" class="rfi-label">${cfg.stateText}</text>
+        <text x="100" y="146" text-anchor="end" class="rfi-math">${cfg.stateMath}</text>
+        ${cfg.stateHintSvg ? `<text x="100" y="164" text-anchor="end" class="rfi-hint">${cfg.stateHintSvg}</text>` : ''}
+
+        <!-- Agent box (top) -->
+        <rect x="264" y="18" width="192" height="68" rx="10" class="rfi-box" />
+        <text x="360" y="49" text-anchor="middle" class="rfi-title">${cfg.agentTitleSvg}</text>
+        <text x="360" y="70" text-anchor="middle" class="rfi-sub">${cfg.agentSubSvg}</text>
+
+        <!-- Environment box (bottom) -->
+        <rect x="248" y="180" width="224" height="74" rx="10" class="rfi-box" />
+        <text x="360" y="213" text-anchor="middle" class="rfi-title">${cfg.envTitleSvg}</text>
+        <text x="360" y="235" text-anchor="middle" class="rfi-sub">${cfg.envSubSvg}</text>
       `;
-
-      traceEl.innerHTML =
-        `<span style="color:var(--muted-color);font-weight:600;">Trajectory τ:</span>` +
-        st.chips
-          .map((c, idx) => {
-            const isLast = idx === st.chips.length - 1;
-            const cls = st.active === 'done' && isLast ? 'is-done' : isLast ? 'is-current' : '';
-            return `<span class="rfi-chip ${cls}">${esc(c)}</span>`;
-          })
-          .join('<span style="color:var(--muted-color);">→</span>');
     }
 
     render();
