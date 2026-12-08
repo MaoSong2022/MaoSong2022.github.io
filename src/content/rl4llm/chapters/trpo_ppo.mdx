@@ -7,16 +7,19 @@ import Wide from "../../../components/Wide.astro";
 
 ## Policy Improvement Methods
 
-前两章我们解决了“如何构造低方差、逐词元归因的策略梯度（Actor-Critic + GAE）”，但在上一章末尾的 `stage2_naive_reuse_k4` 实验中，我们撞上了一堵严峻的工程高墙：
+上一节中，我们通过引入 critic model 与 GAE, 将 policy gradient 的 variance 限制在一个可控的范围内。
+但是，actor-critic methods 仍然存在两个问题：
 
-- 如果坚持**严格 On-Policy（$K=1$）**，耗费大量算力自回归解码出的长轨迹只能更新一次参数便全部报废，采样吞吐极低；
-- 如果把同一批采自旧快照 $\pi_{\theta_{\mathrm{old}}}$ 的轨迹切分多个 mini-batch **连续更新多步（$K > 1$）**，无约束的重要性采样会在几步之内让词表分布剧烈跑偏，引发不可逆的**策略崩塌（Policy Collapse）**。
+1. 对学习率敏感，由于 policy model $\pi_{\theta}$ 既是 target policy, 也是 behavior policy, 一旦我们的学习率设置过大，模型产出的数据质量下降，模型本身也会因低质量数据参与训练而进一步收到影响。
+2. 数据使用效率低，当前 actor-critic methods 是严格 on-policy 的算法，在 LLM 中，这会极大影响算力和数据使用效率，因此希望能够使用旧策略采样的数据来更新当前策略，这样既可以减少算力损耗，也可以提高数据使用效率。
 
-本章介绍的 **TRPO** [@TRPO] 与 **PPO** [@PPO] 从第一性原理回答了这同一个核心问题：**如何安全地复用旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采集的一批样本做多步梯度更新，并在数学上限制新旧策略偏离幅度，确保真实回报近似单调提升？**
+我们将这两个问题合并为一个问题
 
----
+> 如何通过旧策略 $\pi\_{\theta_{old}}$ 采样的轨迹数据，来有效优化当前策略 $\pi_{\theta}$.
 
 ### Policy Improvement Theorem
+
+为了回答这个问题，我们先介绍 policy improvement theorem, 这个定理衡量了两个策略之间的差距：
 
 在样本复用（Off-Policy Reuse）模式下，我们每次先冻结当前策略作为行为策略快照 $\pi_{\theta_{\mathrm{old}}}$（简记为旧策略 $\mu$），采集一批轨迹缓冲，随后在这批固定数据上对目标策略 $\pi_\theta$（简记为新策略 $\pi$）连续执行多个 mini-batch / epoch 的梯度更新。从第 $2$ 次更新起，即有 $\pi_\theta \neq \pi_{\theta_{\mathrm{old}}}$。
 
