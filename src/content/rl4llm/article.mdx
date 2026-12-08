@@ -1,7 +1,7 @@
 ---
-title: "RL4LLM：面向大语言模型的强化学习系统教程（从 MDP 建模到 PPO、GRPO 与前沿演进）"
-description: "面向大语言模型的强化学习系统教程：围绕预训练自回归策略的期望回报最大化，串联 Token-Tree MDP、策略梯度、Actor-Critic (GAE)、TRPO/PPO、GRPO 及前沿去偏算法（RLOO/Dr.GRPO/DAPO/CISPO）的数学原理、控制变量实验配置与选型指南。"
-subtitle: "沿着预训练语言模型策略优化的单一主线，系统推导并串联 REINFORCE、GAE、PPO、GRPO 与现代长链去偏算法。"
+title: "Reinforcement Learning for Large Language Models"
+description: "面向大语言模型的强化学习系统教程：围绕预训练自回归策略的期望回报最大化，串联 MDP、策略梯度、Actor-Critic (GAE)、TRPO/PPO、GRPO 及前沿去偏算法（RLOO/Dr.GRPO/DAPO/CISPO）的数学原理、控制变量实验配置与选型指南。"
+subtitle: "系统介绍现代大语言模型强化学习算法的原理与演进"
 authors:
   - name: "Mao Song"
     url: "https://maosong.website/"
@@ -17,6 +17,8 @@ tableOfContentsAutoCollapse: true
 
 import Introduction from "./chapters/introduction.mdx";
 import Foundations from "./chapters/foundations.mdx";
+import Bellman from "./chapters/bellman.mdx";
+import ValueMethods from "./chapters/value_methods.mdx";
 import PolicyGradient from "./chapters/policy_gradient.mdx";
 import ActorCritic from "./chapters/actor_critic.mdx";
 import TRPOPPO from "./chapters/trpo_ppo.mdx";
@@ -26,6 +28,8 @@ import Synthesis from "./chapters/synthesis.mdx";
 
 <Introduction />
 <Foundations />
+<Bellman />
+<ValueMethods />
 <PolicyGradient />
 <ActorCritic />
 <TRPOPPO />

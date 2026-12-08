@@ -7,13 +7,13 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ## RL Foundations for LLMs
 
-要设计面向大语言模型的强化学习算法，第一步是用精确的数学语言把“给定提示词生成回答并获得评分”的过程形式化，并厘清**评估当前模型表现（Evaluation）**与**改进模型生成策略（Control）**这两个基本问题。
+要设计面向大语言模型的强化学习算法，第一步是用精确的数学语言把“给定提示词生成回答并获得评分”的过程形式化，并建立刻画策略表现与最优性的价值函数体系。
 
-本章建立全文统一的符号体系与 Bellman 递推关系，并在章末回答演进路线上的第一个关键分岔：**为什么预训练语言模型放弃了经典的价值贪心控制路线（如 Q-Learning / DQN），而必须走直接策略优化路线？**
+本章建立全文统一的符号体系与 Bellman 期望递推关系，随后从最优策略与 Bellman 最优方程出发，自然引出经典的 Value-Based 方法，并在章末回答演进路线上的第一个关键分岔：**为什么预训练语言模型放弃了经典的价值贪心路线（如 Q-Learning / DQN），而必须转向直接策略优化路线？**
 
 ---
 
-### Autoregressive Generation as a Token-Tree MDP
+### Markov Decision Process
 
 强化学习通过马尔可夫决策过程（Markov Decision Process, MDP）刻画智能体（Agent）与环境（Environment）的多步序贯交互：在每一步，智能体根据当前状态选择动作，环境据此转移到下一状态并返回即时奖励。下面的交互式示意图对比了通用 MDP 循环与大语言模型自回归逐 token 生成的严格对应关系：
 
@@ -22,44 +22,44 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
   title="Interactive Illustration: Agent-Environment Loop (LLM Token-level MDP vs. Generic MDP)"
 />
 
-#### General MDP & Trajectory Return
-
 <Definition term="Finite-Horizon Markov Decision Process">
 
-有限视野马尔可夫决策过程由五元组 $(\mathcal{S}, \mathcal{A}, p_1, p, \gamma)$ 描述（时间步索引统一记为 $t = 1, \dots, T$，最大视野上界 $T \le L_{\max} < \infty$）：
+Finite-horizon MDP 由五元组 $(\mathcal{S}, \mathcal{A}, p_0, p, \gamma)$ 描述（时间步索引统一记为 $t = 0, \dots, T-1$，最大视野上界 $T \le L_{\max} < \infty$）：
 
-1. **状态与动作空间**：第 $t$ 步状态 $s_t \in \mathcal{S}$，动作 $a_t \in \mathcal{A}$，回合结束时进入吸收终止状态 $s_{T+1} = \langle\text{term}\rangle$。
-2. **初始状态分布**：起点 $s_1 \sim p_1(\cdot)$。
-3. **策略（Policy）**：智能体的决策分布 $a_t \sim \pi(\cdot \mid s_t)$；参数化神经网络策略记作 $\pi_\theta$。
-4. **马尔可夫转移与即时奖励（Markov Property）**：下一状态 $s_{t+1}$ 与即时奖励 $r_t \in \mathbb{R}$ 仅依赖当前 $(s_t, a_t)$，与更早历史条件独立：
+1. State and action：第 $t$ 步状态 $s_t \in \mathcal{S}$，动作 $a_t \in \mathcal{A}$，回合结束时进入吸收终止状态 $s_T = \langle\text{term}\rangle$。
+2. Initial state：起点 $s_0 \sim p_0(\cdot)$。
+3. Policy：智能体的决策分布 $a_t \sim \pi(\cdot \mid s_t)$；参数化神经网络策略记作 $\pi_\theta$。
+4. Markov property：状态 $s_{t+1}$ 与奖励 $r_t \in \mathbb{R}$ 仅依赖当前 $(s_t, a_t)$，与历史条件独立：
    $$
    \htmlId{markov_property}{\begin{equation}
-   p(r_t, s_{t+1} \mid s_1, a_1, \dots, s_t, a_t) = p(r_t, s_{t+1} \mid s_t, a_t).
+   p(r_t, s_{t+1} \mid s_0, a_0, \dots, s_t, a_t) = p(r_t, s_{t+1} \mid s_t, a_t).
    \end{equation}}
    $$
 
 </Definition>
 
-智能体从起点 $s_1$ 交互至终止状态 $s_{T+1}$ 所产生的完整序列称为一条**轨迹（Trajectory / Rollout）**：
+### RL Optimization Objective
+
+智能体从起点 $s_0$ 交互至终止状态 $s_T$ 所产生的完整序列称为一条**轨迹（Trajectory / Rollout）**：
 
 <Definition term="Trajectory and Return-to-Go" id="trajectory_def">
 
-一条长度为 $T$ 的交互轨迹定义为 $\tau = (s_1, a_1, r_1, s_2, a_2, r_2, \dots, s_T, a_T, r_T, s_{T+1})$。由马尔可夫性，轨迹的联合概率密度可分解为：
+一条长度为 $T$ 的交互轨迹定义为 $\tau = (s_0, a_0, r_0, s_1, a_1, r_1, \dots, s_{T-1}, a_{T-1}, r_{T-1}, s_T)$。由马尔可夫性，轨迹的联合概率密度可分解为：
 
 $$
-p(\tau \mid \pi) = p_1(s_1) \prod_{t=1}^{T} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
+p(\tau \mid \pi) = p_0(s_0) \prod_{t=0}^{T-1} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
 $$
 
 给定折扣因子 $\gamma \in (0, 1]$，从第 $t$ 步起算的未来累积折扣回报（**Return-to-Go**）定义为：
 
 $$
-G_t(\tau) := \sum_{k=t}^{T} \gamma^{k-t} r_k, \qquad t = 1, \dots, T.
+G_t(\tau) := \sum_{k=t}^{T-1} \gamma^{k-t} r_k, \qquad t = 0, \dots, T-1.
 $$
 
-特别地，整条轨迹的总回报即为 $R(\tau) := G_1(\tau) = \sum_{t=1}^{T}\gamma^{t-1} r_t$，且相邻两步满足线性递推恒等式：
+特别地，整条轨迹的总回报即为 $R(\tau) := G_0(\tau) = \sum_{t=0}^{T-1}\gamma^{t} r_t$，且相邻两步满足线性递推恒等式：
 
 $$
-\boxed{G_t(\tau) = r_t + \gamma G_{t+1}(\tau), \qquad G_{T+1}(\tau) := 0.}
+\boxed{G_t(\tau) = r_t + \gamma G_{t+1}(\tau), \qquad G_T(\tau) := 0.}
 $$
 
 </Definition>
@@ -68,184 +68,35 @@ $$
 
 $$
 \htmlId{rl_objective}{\begin{equation}
-\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_1, \pi, p)}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} \gamma^{t-1} r_t\right].
+\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_0, \pi, p)}\big[G_0(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=0}^{T-1} \gamma^{t} r_t\right].
 \end{equation}}
 $$
 
-#### Connection with LLM: The Token-Tree Structure
+### Connection with LLM
 
-现在将上述定义精确映射到自回归大语言模型（如 Qwen [@Qwen3]、LLaMA [@LLaMA]、DeepSeek [@DeepSeek-R1]）。给定从任务数据集采样的提示词 $x \sim \mathcal{D}$，语言模型在每一步 $t \in \{1, \dots, T\}$ 根据提示词和已生成的词元前缀 $y_{<t} = (y_1, \dots, y_{t-1})$（约定 $y_{<1} = \varnothing$）输出词表 $\mathcal{V}$ 上的条件概率分布并采样下一个词元：
+我们现在将上述定义精确映射到自回归大语言模型（如 Qwen [@Qwen3]、LLaMA [@LLaMA]、DeepSeek [@DeepSeek-R1]）。给定从任务数据集采样的提示词 $x \sim \mathcal{D}$，语言模型在每一步 $t \in \{0, \dots, T-1\}$ 根据提示词和已生成的词元前缀 $y_{<t} = (y_0, \dots, y_{t-1})$（约定 $y_{<0} = \varnothing$）输出词表 $\mathcal{V}$ 上的条件概率分布并采样下一个词元：
 
 $$
-y_t \sim \pi_\theta(\cdot \mid x, y_{<t}), \qquad y = (y_1, \dots, y_T),
+y_t \sim \pi_\theta(\cdot \mid x, y_{<t}), \qquad y = (y_0, \dots, y_{T-1}),
 $$
 
 当采样出结束符 $\langle\text{eos}\rangle$ 或触及最大生成预算 $L_{\max}$ 时生成终止（记实际回答长度为 $T = |y|$）。经典 RL 与单轮 LLM 生成的逐项对应关系如下 [@shen2026firstprinciplesderivationllmpolicy]，**全文后续所有推导均严格沿用这套记号**：
 
-<Wide>
-
-| 强化学习概念 (RL) | 语言模型对应项 (LLM) | 物理含义与结构性质 |
-| :---: | :---: | :--- |
-| **初始状态** $s_1 \sim p_1$ | $s_1 = x \sim \mathcal{D}$ | 从训练集中采样的一道输入 Prompt（注意 $s_1$ 本身是随机变量） |
-| **第 $t$ 步状态** $s_t$ | $s_t = (x, y_{<t})$ | Prompt 与前 $t-1$ 个已生成 token 构成的上下文前缀 |
-| **第 $t$ 步动作** $a_t \in \mathcal{A}$ | $y_t \in \mathcal{V}$ | 从词表 $\mathcal{V}$（通常 $|\mathcal{V}| \approx 3\times 10^4 \sim 2\times 10^5$）中采样的下一个 token |
-| **参数化策略** $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$ | Transformer 解码器顶层 `softmax(logits)` 输出的词元概率 |
-| **状态转移** $p(s_{t+1} \mid s_t, a_t)$ | $s_{t+1} = \mathrm{concat}(s_t, y_t)$ | **确定性前缀拼接**（除非在多轮 Agent 环境中插入外部工具返回） |
-| **即时与终端奖励** $r_t$ | $r_t = r_{\mathrm{reg}, t}$ ($t < T$), $r_T = r_{\mathrm{reg}, T} + R(x, y)$ | 中间步通常为 $0$（或扣减 token 级 KL 惩罚），末尾叠加结果评分 $R(x,y)$ |
-
-</Wide>
+| 强化学习概念 (RL)                         | 语言模型对应项 (LLM)                                                                 | 物理含义与结构性质                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| **初始状态** $s_0 \sim p_0$               | $s_0 = x \sim \mathcal{D}$                                                           | 从训练集中采样的一道输入 Prompt（注意 $s_0$ 本身是随机变量）           |
+| **第 $t$ 步状态** $s_t$                   | $s_t = (x, y_{<t})$                                                                  | Prompt 与前 $t$ 个已生成 token 构成的上下文前缀                        |
+| **第 $t$ 步动作** $a_t \in \mathcal{A}$   | $y_t \in \mathcal{V}$                                                                | 从词表 $\mathcal{V}$ 中采样的下一个 token                              |
+| **参数化策略** $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$                                                     | Transformer 解码器顶层 `softmax(logits)` 输出的词元概率                |
+| **状态转移** $p(s_{t+1} \mid s_t, a_t)$   | $s_{t+1} = \mathrm{concat}(s_t, y_t)$                                                | **确定性前缀拼接**（除非在多轮 Agent 环境中插入外部工具返回）          |
+| **即时与终端奖励** $r_t$                  | $r_t = r_{\mathrm{reg}, t}$ ($t < T-1$), $r_{T-1} = r_{\mathrm{reg}, T-1} + R(x, y)$ | 中间步通常为 $0$（或扣减 token 级 KL 惩罚），末尾叠加结果评分 $R(x,y)$ |
 
 与走迷宫、下围棋等传统 MDP 相比，单轮 LLM 自回归生成具有三个至关重要的**结构特殊性**：
 
 1. **有向无环前缀树（Finite-Depth Prefix Tree）**：每执行一步动作 $y_t$，状态前缀的长度严格加 $1$。这意味着**同一条轨迹内绝不可能重复访问同一个状态**，且至多经过 $L_{\max}$ 步必然到达终止叶节点。因此，即使不引入人为衰减而直接取无折扣因子 **$\gamma = 1$**，总回报依然严格有界！
-2. **状态空间指数爆炸但共享语义表示**：长度为 $t$ 的潜在前缀数量高达 $|\mathcal{V}|^{t-1}$，任何枚举状态表格（Tabular RL）的方法在 $t \ge 4$ 时便彻底失效；但神经网络 Transformer 天然能够把任意文本前缀编码为连续稠密向量。
-3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_1 = \dots = r_{T-1} = 0$），只有当整段回答在 $t = T$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
-
----
-
-### Value Functions and Bellman Recursion
-
-单条采样轨迹的回报 $G_t(\tau)$ 带有强烈的采样随机性。为了客观刻画在某个前缀 $s_t = (x, y_{<t})$ 处“当前策略到底有多大把握最终答对”，我们对未来所有可能的续写轨迹求条件期望，引入**状态价值函数**与**动作价值函数**。
-
-<Definition term="State Value Function & State-Action Q-Function">
-
-固定策略 $\pi$，定义状态 $s_t$ 的价值函数 $V^\pi(s_t)$ 与状态-动作对 $(s_t, y_t)$ 的动作价值函数 $Q^\pi(s_t, y_t)$ 分别为：
-
-$$
-V^{\pi}(s_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t\big], \qquad
-Q^{\pi}(s_t, y_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t, Y_t = y_t\big],
-$$
-
-并约定终止状态处 $V^\pi(s_{T+1}) = 0$。
-
-</Definition>
-
-用一句直观的数学题续写即可看清两者的物理含义：假设题目为 $x = \text{“计算 } 15 \times 14\text{：”}$，当 $\gamma = 1$ 且仅在最终答对 `210` 时给奖励 $1$（答错给 $0$）：
-- **$V^\pi(s_t)$** 是模型从当前已写出的一半草稿 $s_t$ 出发，按策略 $\pi$ 继续自由采样直至结束时的**期望正确率**（特别地，起点价值 $V^\pi(x)$ 就是该模型在这道题上的 **`Pass@1` 准确率**）；
-- **$Q^\pi(s_t, y_t)$** 则是模型在当前草稿 $s_t$ 处**先指定写出某一个特定词元 $y_t$**（例如写出关键拆项 `"15×10 + 15×4"` 的首词，或写出错误数字 `"190"`），随后再交回给策略 $\pi$ 续写到底的期望正确率。
-
-由全期望公式与 $G_t = r_t + \gamma G_{t+1}$ 的单步展开，立刻得到连接全局回报与局部相邻状态的 **Bellman 期望方程（Bellman Expectation Equation）**：
-
-<Theorem variant="proposition" title="Bellman Expectation Recursion" id="iterative_property">
-
-对任意策略 $\pi$ 与非终止状态 $s_t$，$V^\pi$ 与 $Q^\pi$ 满足如下互化与单步递推关系：
-
-$$
-\boxed{
-\begin{aligned}
-V^{\pi}(s_t) &= \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\big[Q^{\pi}(s_t, y_t)\big], \\
-Q^{\pi}(s_t, y_t) &= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\big[r_t + \gamma V^{\pi}(s_{t+1})\big].
-\end{aligned}
-}
-$$
-
-特别地，在单轮确定性拼接且无中间奖励（$r_t = 0, s_{t+1} = \mathrm{concat}(s_t, y_t)$）的生成步中，第二式简化为极其干净的 $Q^\pi(s_t, y_t) = \gamma V^\pi(s_t \oplus y_t)$。
-
-</Theorem>
-
-<Theorem variant="proof" title="Law of total expectation & Markov property">
-
-第一式直接由全概率公式对当前动作 $y_t \sim \pi(\cdot \mid s_t)$ 展开条件期望即得：
-
-$$
-V^\pi(s_t) = \sum_{y_t \in \mathcal{V}} \pi(y_t \mid s_t)\, \mathbb{E}^\pi[G_t \mid S_t = s_t, Y_t = y_t] = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}[Q^\pi(s_t, y_t)].
-$$
-
-第二式代入 $G_t = r_t + \gamma G_{t+1}$，利用 [马尔可夫性](#markov_property)（给定下一状态 $s_{t+1}$ 后，未来回报 $G_{t+1}$ 与 $(s_t, y_t, r_t)$ 条件独立）：
-
-$$
-\begin{aligned}
-Q^\pi(s_t, y_t)
-&= \mathbb{E}^\pi\big[r_t + \gamma G_{t+1} \mid S_t = s_t, Y_t = y_t\big] \\
-&= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\Big[r_t + \gamma \underbrace{\mathbb{E}^\pi[G_{t+1} \mid S_{t+1} = s_{t+1}]}_{V^\pi(s_{t+1})}\Big].
-\end{aligned}
-$$
-
-</Theorem>
-
-Bellman 方程的价值在于：**它把“评估整条遥远未来轨迹的期望回报”转化成了相邻两个前缀状态之间的局部自洽约束**——这正是第 4 章训练价值网络（Critic）做一步或多步自举（Bootstrapping）的理论基石。
-
-至于“满足该方程的函数是否唯一等于真实价值 $V^\pi$”：在单轮 LLM 的有限深度前缀树上，由于叶节点处 $V^\pi(s_{T+1}) = 0$ 已知，从最大长度 $L_{\max}$ 倒序向第 $1$ 步做**有限步逆向归纳（Backward Induction）**，每一步都是显式求期望，因此**对任意 $\gamma \in (0, 1]$（含 $\gamma = 1$），解的存在唯一性天然成立**。而在允许状态循环的无穷视野折扣 MDP（$\gamma < 1$）中，唯一性则由压缩映射不动点定理严格保证：
-
-<Accordion title="补充数学定理：无穷视野折扣 MDP 下的 Bellman 算子压缩映射唯一性">
-
-在状态空间有限（$|\mathcal{S}| < \infty$）、即时奖励有界且严格折扣 $\gamma \in (0, 1)$ 的一般马尔可夫决策过程中，定义线性 **Bellman 期望算子** $\mathcal{T}^\pi: \mathbb{R}^{|\mathcal{S}|} \to \mathbb{R}^{|\mathcal{S}|}$：
-
-$$
-(\mathcal{T}^\pi V)(s) := \mathbb{E}_{a \sim \pi(\cdot \mid s),\, (r, s') \sim p(\cdot \mid s, a)}\big[r + \gamma V(s')\big].
-$$
-
-考察无穷范数 $\|V\|_\infty = \max_{s \in \mathcal{S}} |V(s)|$。对任意两个函数 $V_1, V_2$，即时奖励项 $r$ 相消：
-
-$$
-\big|(\mathcal{T}^\pi V_1)(s) - (\mathcal{T}^\pi V_2)(s)\big|
-= \gamma \big|\mathbb{E}[V_1(s') - V_2(s')]\big|
-\leq \gamma \max_{s' \in \mathcal{S}} |V_1(s') - V_2(s')| = \gamma \|V_1 - V_2\|_\infty.
-$$
-
-对所有 $s$ 取最大值即得 $\|\mathcal{T}^\pi V_1 - \mathcal{T}^\pi V_2\|_\infty \leq \gamma \|V_1 - V_2\|_\infty$。因 $0 < \gamma < 1$，$\mathcal{T}^\pi$ 是完备度量空间 $(\mathbb{R}^{|\mathcal{S}|}, \|\cdot\|_\infty)$ 上的压缩映射；由 Banach 不动点定理，方程 $V = \mathcal{T}^\pi V$ 存在唯一解 $V^\pi$，且从任意初值 $V_0$ 反复迭代 $V_{k+1} = \mathcal{T}^\pi V_k$ 均以几何速率 $\gamma^k$ 收敛于 $V^\pi$。
-
-</Accordion>
-
----
-
-### Evaluation vs. Control: Why LLMs Forego Value-Based RL
-
-有了价值函数的定义，经典强化学习将算法清晰划分为两个层次：
-
-- **策略评估（Policy Evaluation）**：固定当前策略 $\pi$，估计 $V^\pi$ 或 $Q^\pi$（回答“当前策略表现如何”）；
-- **策略控制（Control / Policy Improvement）**：利用评估信息修改策略，寻找在所有状态上价值最高的最优策略 $\pi^*$（回答“怎样生成更好的动作”）。
-
-在经典强化学习史上，通往最优策略曾分化出**两大截然不同的算法家族**。理解它们的分野，就能彻底明白现代大语言模型为何做出了今天的技术路线选择。
-
-#### Route A: Value-Based Control (Bellman Optimality, Q-Learning & DQN)
-
-第一条路线**不显式维护策略网络**，而是直接逼近最优动作价值函数 $Q^*(s, a) := \max_\pi Q^\pi(s, a)$。由策略改进原理，最优价值满足非线性的 **Bellman 最优方程（Bellman Optimality Equation）**：
-
-$$
-V^*(s_t) = \max_{a \in \mathcal{A}} Q^*(s_t, a), \qquad
-Q^*(s_t, a_t) = \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, a_t)}\!\left[r_t + \gamma \max_{a' \in \mathcal{A}} Q^*(s_{t+1}, a')\right].
-$$
-
-以 **Q-Learning** 与 **DQN（Deep Q-Network）** [@Mnih2015DQN] 为代表的 Value-Based 方法训练一个价值网络 $Q_\phi(s_t, a_t)$ 去拟合上述含 $\max_{a'}$ 的自举目标：
-
-$$
-\mathcal{L}_{\mathrm{DQN}}(\phi) = \mathbb{E}_{(s_t, a_t, r_t, s_{t+1}) \sim \mathcal{B}}\left[\frac{1}{2}\Big(Q_\phi(s_t, a_t) - \mathrm{sg}\big[r_t + \gamma \max_{a' \in \mathcal{A}} Q_{\phi^-}(s_{t+1}, a')\big]\Big)^2\right],
-$$
-
-其中 $\mathrm{sg}[\cdot]$ 表示阻断目标梯度的 stop-gradient 算子，$\phi^-$ 为定期同步的目标网络。一旦学好 $Q_\phi$，策略便由确定性贪心规则隐式导出：$\pi_{\mathrm{greedy}}(s_t) = \arg\max_{a \in \mathcal{A}} Q_\phi(s_t, a)$。
-
-#### Why Pretrained LLMs Do Not Use DQN
-
-在 Atari 游戏等从零随机初始化的低维离散控制任务中，DQN 取得了里程碑式的成功。**但在现代大语言模型后训练中，工业界几乎全线放弃了纯 Value-Based（DQN）路线**。这并非因为“词表太大算不动 $\max$”（毕竟自回归语言模型每一步前向传播同样要在十万词表上算全量 logits），而是源于三个深层结构矛盾：
-
-1. **无法自然继承预训练语言先验 $\pi_{\mathrm{ref}}$**：
-   预训练和 SFT 产出的语言模型输出的是**对数几率（Logits）与归一化条件分布 $\pi_{\mathrm{ref}}(y_t \mid s_t)$**，而非预期未来奖励 $Q(s_t, y_t) \in [0, 1]$。若强行改训 $Q_\phi$，无法直接将预训练权重无损热启动为校准良好的动作价值函数，也难以像策略分布那样直观施加 KL 散度约束 $D_{\mathrm{KL}}(\pi_\theta \parallel \pi_{\mathrm{ref}})$ 来防止语言能力退化。
-2. **确定性贪心动作破坏文本生成多样性与稳定性**：
-   自然语言推理与创作天然需要可控的随机分布采样（用于核采样、多样化表达以及同题多次尝试 `Pass@k` 探索）。而在 $\arg\max_y Q_\phi(s_t, y)$ 规则下，$Q_\phi$ 在近似相等的两个同义词上发生 $10^{-4}$ 的微小数值抖动，就会导致生成策略发生 $0 \leftrightarrow 1$ 的剧烈跳变。
-3. **十万级词表 + 稀疏终端奖励下的致命高估放大（Overestimation Bias）**：
-   在长达数千步的前缀树与十万级词表 $\mathcal{V}$ 中，绝大多数长尾或生僻 token 组合在采样中从未被真实访问过。函数逼近器在这些未见动作 $(s_{t+1}, y')$ 上不可避免存在随机正误差，而 Bellman 最优目标中的 **$\max_{y' \in \mathcal{V}} Q_{\phi^-}(s_{t+1}, y')$ 会专门挑出全词表十万个动作里被高估最严重的噪声峰值**，并沿时间步反向逐层放大，极易导致价值爆炸与乱码退化。
-
-<Wide>
-
-| 对比维度 | Value-Based Control（如 Q-Learning / DQN） | Policy-Based Optimization（如 REINFORCE / PPO / GRPO） |
-| :--- | :--- | :--- |
-| **优化对象** | 拟合最优动作价值 $Q_\phi(s, y) \approx Q^*(s, y)$ | 直接更新显式参数化策略 $\pi_\theta(y \mid s)$ |
-| **动作生成规则** | 隐式贪心提取 $\arg\max_y Q_\phi(s, y)$（需外挂 $\epsilon$-greedy） | 原生输出归一化概率分布，天然支持温度采样与多路径探索 |
-| **预训练基座衔接** | **割裂**（Logits 不是价值，难以热启动或施加分布级正则） | **无缝继承**（直接令 $\theta_0 \gets \theta_{\mathrm{ref}}$，可直接计算与 $\pi_{\mathrm{ref}}$ 的 KL 散度） |
-| **大词表未访问动作** | **极度脆弱**（$\max_{y' \in \mathcal{V}}$ 持续放大生僻词上的随机高估噪声） | **天然稳健**（仅对实际采样到的 token 求梯度，不取全词表伪最大值） |
-| **核心算法难点** | 自举高估、离策略发散（Deadly Triad） | 轨迹采样梯度方差大，需精巧设计基线（Baseline）与信赖域约束 |
-
-</Wide>
-
-结论非常明确：**既然预训练 LLM 本身就已经是一个极其强大的参数化条件概率分布 $\pi_\theta(y_t \mid x, y_{<t})$，最顺理成章的路线不是推倒重来去学 $Q^*$，而是保留 $\pi_\theta$ 的分布形态，直接沿着期望回报 $\mathcal{J}(\theta)$ 的梯度方向微调参数 $\theta$**。
-
-但问题随之而来：轨迹回报 $R(x, y)$ 是等整段话抽样生成完之后才由外部规则或奖励模型给出的，中间隔着离散不可微的 token 采样操作——**我们该如何对期望下标里的分布参数 $\theta$ 求导？** 这正是下一章 **Policy Gradient Methods** 的起点。
-
----
+2. **状态空间指数爆炸但共享语义表示**：已生成 $t$ 个词元时的潜在前缀数量高达 $|\mathcal{V}|^{t}$，任何枚举状态表格（Tabular RL）的方法在 $t \ge 4$ 时便彻底失效；但神经网络 Transformer 天然能够把任意文本前缀编码为连续稠密向量。
+3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_0 = \dots = r_{T-2} = 0$），只有当整段回答在 $t = T-1$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
 
 ### Takeaway
 
-- **统一建模**：自回归文本生成是一个以提示词 $s_1 = x$ 为根节点、前缀拼接 $s_{t+1} = \mathrm{concat}(s_t, y_t)$ 为确定性转移、词表 token $y_t \in \mathcal{V}$ 为动作的**有限深度前缀树 MDP**（时间步统一记为 $t = 1, \dots, T$）。
-- **局部价值递推**：状态价值 $V^\pi(s_t)$ 与动作价值 $Q^\pi(s_t, y_t)$ 通过 Bellman 期望方程将终点的稀疏结果奖励逆向关联回每一个中间前缀状态。
-- **范式分野**：由于预训练先验继承困难、贪心解码抹杀多样性以及十万词表下 $\max_{y'} Q_\phi$ 的严重高估偏差，LLM 放弃了以 DQN 为代表的 Value-Based Control，全面转向直接优化显式策略 $\pi_\theta$ 的 **Policy Optimization** 范式（而价值函数 $V^\pi$ 将在第 4 章以“评估者 Critic”的新身份回归，专门服务于策略梯度的方差缩减）。
+TODO

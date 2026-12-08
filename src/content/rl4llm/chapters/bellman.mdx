@@ -1,0 +1,179 @@
+import Accordion from "../../../components/Accordion.astro";
+import Definition from "../../../components/Definition.astro";
+import Theorem from "../../../components/Theorem.astro";
+import Wide from "../../../components/Wide.astro";
+
+## Analysis on Policy
+
+使用 $G_0(\tau)$ 来评估当前策略 $\pi$ 有比较大的随机性，为了更好评估当前策略 $\pi$ 在时刻 $t$ 的状态 $s_t = (x, y_{<t})$ 或者执行的动作 $a_t \sim \pi(\cdot \mid s_t)$ 的好坏，我们引入 value function (state value function, 状态价值函数) 与 Q function (action value function, 动作价值函数)。
+
+### Value Function and Q Function
+
+<Definition term="Value Function and Q-Function">
+
+固定策略 $\pi$，我们定义状态 $s_t$ 的价值函数 $V^\pi(s_t)$ 与状态-动作对 $(s_t, y_t)$ 的动作价值函数 $Q^\pi(s_t, y_t)$ 分别为：
+
+$$
+V^{\pi}(s_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t\big], \qquad
+Q^{\pi}(s_t, y_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t, Y_t = y_t\big],
+$$
+
+并约定终止状态处 $V^\pi(s_T) = 0$。
+
+</Definition>
+
+用一句直观的数学题续写即可看清两者的物理含义：假设题目为 $x = \text{“计算 } 15 \times 14\text{：”}$，当 $\gamma = 1$ 且仅在最终答对 `210` 时给奖励 $1$（答错给 $0$）：
+
+- **$V^\pi(s_t)$** 是模型从当前已写出的一半草稿 $s_t$ 出发，按策略 $\pi$ 继续自由采样直至结束时的**期望正确率**（特别地，起点价值 $V^\pi(x)$ 就是该模型在这道题上的 **`Pass@1` 准确率**）；
+- **$Q^\pi(s_t, y_t)$** 则是模型在当前草稿 $s_t$ 处**先指定写出某一个特定词元 $y_t$**（例如写出关键拆项 `"15×10 + 15×4"` 的首词，或写出错误数字 `"190"`），随后再交回给策略 $\pi$ 续写到底的期望正确率。
+
+### Bellman Equation Theorem
+
+由全期望公式与 $G_t = r_t + \gamma G_{t+1}$ 的单步展开，立刻得到连接全局回报与局部相邻状态的 **Bellman 期望方程（Bellman Expectation Equation）**：
+
+<Theorem variant="proposition" title="Bellman Expectation Recursion" id="iterative_property">
+
+对任意策略 $\pi$ 与非终止状态 $s_t$，$V^\pi$ 与 $Q^\pi$ 满足如下互化与单步递推关系：
+
+$$
+\boxed{
+\begin{aligned}
+V^{\pi}(s_t) &= \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\big[Q^{\pi}(s_t, y_t)\big], \\
+Q^{\pi}(s_t, y_t) &= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\big[r_t + \gamma V^{\pi}(s_{t+1})\big].
+\end{aligned}
+}
+$$
+
+特别地，在单轮确定性拼接且无中间奖励（$r_t = 0, s_{t+1} = \mathrm{concat}(s_t, y_t)$）的生成步中，第二式简化为极其干净的 $Q^\pi(s_t, y_t) = \gamma V^\pi(s_t \oplus y_t)$。
+
+</Theorem>
+
+<Theorem variant="proof" title="Law of total expectation & Markov property">
+
+第一式直接由全概率公式对当前动作 $y_t \sim \pi(\cdot \mid s_t)$ 展开条件期望即得：
+
+$$
+V^\pi(s_t) = \sum_{y_t \in \mathcal{V}} \pi(y_t \mid s_t)\, \mathbb{E}^\pi[G_t \mid S_t = s_t, Y_t = y_t] = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}[Q^\pi(s_t, y_t)].
+$$
+
+第二式代入 $G_t = r_t + \gamma G_{t+1}$，利用 [马尔可夫性](#markov_property)（给定下一状态 $s_{t+1}$ 后，未来回报 $G_{t+1}$ 与 $(s_t, y_t, r_t)$ 条件独立）：
+
+$$
+\begin{aligned}
+Q^\pi(s_t, y_t)
+&= \mathbb{E}^\pi\big[r_t + \gamma G_{t+1} \mid S_t = s_t, Y_t = y_t\big] \\
+&= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\Big[r_t + \gamma \underbrace{\mathbb{E}^\pi[G_{t+1} \mid S_{t+1} = s_{t+1}]}_{V^\pi(s_{t+1})}\Big].
+\end{aligned}
+$$
+
+</Theorem>
+
+Bellman 方程的价值在于：**它把“评估整条遥远未来轨迹的期望回报”转化成了相邻两个前缀状态之间的局部自洽约束**——这正是第 4 章训练价值网络（Critic）做一步或多步自举（Bootstrapping）的理论基石。
+
+至于“满足该方程的函数是否唯一等于真实价值 $V^\pi$”：在单轮 LLM 的有限深度前缀树上，由于叶节点处 $V^\pi(s_T) = 0$ 已知，从最大长度 $L_{\max}$ 倒序向第 $0$ 步做**有限步逆向归纳（Backward Induction）**，每一步都是显式求期望，因此**对任意 $\gamma \in (0, 1]$（含 $\gamma = 1$），解的存在唯一性天然成立**。而在允许状态循环的无穷视野折扣 MDP（$\gamma < 1$）中，唯一性则由压缩映射不动点定理严格保证：
+
+<Accordion title="补充数学定理：无穷视野折扣 MDP 下的 Bellman 算子压缩映射唯一性">
+
+在状态空间有限（$|\mathcal{S}| < \infty$）、即时奖励有界且严格折扣 $\gamma \in (0, 1)$ 的一般马尔可夫决策过程中，定义线性 **Bellman 期望算子** $\mathcal{T}^\pi: \mathbb{R}^{|\mathcal{S}|} \to \mathbb{R}^{|\mathcal{S}|}$：
+
+$$
+(\mathcal{T}^\pi V)(s) := \mathbb{E}_{a \sim \pi(\cdot \mid s),\, (r, s') \sim p(\cdot \mid s, a)}\big[r + \gamma V(s')\big].
+$$
+
+考察无穷范数 $\|V\|_\infty = \max_{s \in \mathcal{S}} |V(s)|$。对任意两个函数 $V_1, V_2$，即时奖励项 $r$ 相消：
+
+$$
+\big|(\mathcal{T}^\pi V_1)(s) - (\mathcal{T}^\pi V_2)(s)\big|
+= \gamma \big|\mathbb{E}[V_1(s') - V_2(s')]\big|
+\leq \gamma \max_{s' \in \mathcal{S}} |V_1(s') - V_2(s')| = \gamma \|V_1 - V_2\|_\infty.
+$$
+
+对所有 $s$ 取最大值即得 $\|\mathcal{T}^\pi V_1 - \mathcal{T}^\pi V_2\|_\infty \leq \gamma \|V_1 - V_2\|_\infty$。因 $0 < \gamma < 1$，$\mathcal{T}^\pi$ 是完备度量空间 $(\mathbb{R}^{|\mathcal{S}|}, \|\cdot\|_\infty)$ 上的压缩映射；由 Banach 不动点定理，方程 $V = \mathcal{T}^\pi V$ 存在唯一解 $V^\pi$，且从任意初值 $V_0$ 反复迭代 $V_{k+1} = \mathcal{T}^\pi V_k$ 均以几何速率 $\gamma^k$ 收敛于 $V^\pi$。
+
+</Accordion>
+
+---
+
+### Optimal Policy
+
+上一节我们给出了 Bellman Equation Theorem, 来评估任意给定策略 $\pi$ 的表现。那么自然地，我们想要知道最优策略的表现是否也可以进行评估，为了回答这个问题，我们先给出最优策略的定义，然后介绍 Bellman Optimality Equation (BOE).
+
+我们首先给出最优策略的定义
+
+<Definition term="Optimal Policy" id="optimal_policy_def">
+
+在所有合法策略集合 $\Pi$ 上，若策略 $\pi^* \in \Pi$ 在所有状态上同时不劣于任意其他策略，即：
+
+$$
+V^{\pi^*}(s_t) \ge V^{\pi}(s_t), \qquad \forall s_t \in \mathcal{S},\ \forall \pi \in \Pi,
+$$
+
+则称 $\pi^*$ 为该 MDP 的**最优策略（Optimal Policy）**（注意 $\pi^*$ 自动最大化全局目标 $\mathcal{J}(\pi) = \mathbb{E}_{s_0 \sim p_0}[V^\pi(s_0)]$）。
+
+</Definition>
+
+接下来，基于 optimal policy, 我们给出 optimal value function 与 optimal Q function 的定义
+
+<Definition term="Optimal Value Functions" id="optimal_value_def">
+
+基于最优策略 $\pi^*$，我们定义状态 $s_t$ 的**最优状态价值函数（Optimal Value Function）**与状态-动作对 $(s_t, y_t)$ 的**最优动作价值函数（Optimal Q-Function）**分别为：
+
+$$
+V^*(s_t) := V^{\pi^*}(s_t) = \max_{\pi \in \Pi} V^\pi(s_t), \qquad
+Q^*(s_t, y_t) := Q^{\pi^*}(s_t, y_t) = \max_{\pi \in \Pi} Q^\pi(s_t, y_t),
+$$
+
+并约定终止状态处 $V^*(s_T) = 0$。即便最优策略 $\pi^*$ 可能不唯一，所有最优策略共享唯一的最优价值函数 $V^*$ 与 $Q^*$。
+
+</Definition>
+
+与 $V(s_t)$ 一样，$V^*(s_t)$ 代表从当前状态 $s_t$ 出发，沿最优策略 $\pi^*$ 所能获取的 return. $Q^*(s_t, y_t)$ 代表
+
+### Optimal Bellman Equation Theorem
+
+与固定策略下的 Bellman 期望方程严格对称，最优价值函数满足非线性的 **Bellman 最优方程（BOE）**，并且它直接给出了从最优价值构造最优策略的充要方法：
+
+<Theorem variant="theorem" title="Bellman Optimality Equation (BOE)" id="bellman_optimality_equation">
+
+1. **最优价值递推**：对任意非终止状态 $s_t$ 与动作 $y_t \in \mathcal{V}$，$V^*$ 与 $Q^*$ 满足如下互化与单步最优递推关系：
+   $$
+   \boxed{
+   \begin{aligned}
+   V^*(s_t) &= \max_{y_t \in \mathcal{V}} Q^*(s_t, y_t), \\
+   Q^*(s_t, y_t) &= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\left[r_t + \gamma \max_{y' \in \mathcal{V}} Q^*(s_{t+1}, y')\right]
+   \end{aligned}
+   }
+   $$
+2. **贪心导出最优策略（Greedy Extraction）**：有限 MDP 中必然存在至少一个确定性最优策略；任何在每个状态都对 $Q^*$ 取贪心的策略
+   $$
+   \pi^*(s_t) \in \arg\max_{y_t \in \mathcal{V}} Q^*(s_t, y_t)
+   $$
+   都是最优策略（即满足 $V^{\pi^*} = V^*$）。
+
+</Theorem>
+
+在单轮 LLM 的有限深度前缀树 MDP 上，BOE 的成立与解的唯一性同样可以通过**有限步逆向归纳（Backward Induction）**一眼看穿：叶节点处 $V^*(s_T) = 0$ 已知；假设所有深度为 $t+1$ 的状态上 $V^*(s_{t+1})$ 均已唯一确定且可由某确定性策略达到，则在深度 $t$ 的任意状态 $s_t$ 处，任何策略在此步之后的期望回报都不可能超过 $\max_{y_t \in \mathcal{V}} \mathbb{E}[r_t + \gamma V^*(s_{t+1})]$，而直接选出使该式取最大值的确定性词元 $y_t^*$ 恰好取到等号。从 $t = L_{\max} - 1$ 倒推回根节点 $t = 0$，即同时得到 $V^*, Q^*$ 的唯一性与确定性最优策略 $\pi^*$ 的存在性。
+
+<Accordion title="补充数学定理：无穷视野折扣 MDP 下的 Bellman 最优算子压缩映射唯一性">
+
+在状态与动作空间有限、即时奖励有界且严格折扣 $\gamma \in (0, 1)$ 的无穷视野 MDP 中，定义非线性 **Bellman 最优算子** $\mathcal{T}^*: \mathbb{R}^{|\mathcal{S}|} \to \mathbb{R}^{|\mathcal{S}|}$：
+
+$$
+(\mathcal{T}^* V)(s) := \max_{a \in \mathcal{A}}\ \mathbb{E}_{(r, s') \sim p(\cdot \mid s, a)}\big[r + \gamma V(s')\big].
+$$
+
+利用不等式 $|\max_a f(a) - \max_a g(a)| \le \max_a |f(a) - g(a)|$，对任意 $V_1, V_2 \in \mathbb{R}^{|\mathcal{S}|}$ 有：
+
+$$
+\big|(\mathcal{T}^* V_1)(s) - (\mathcal{T}^* V_2)(s)\big|
+\le \max_{a \in \mathcal{A}} \gamma \big|\mathbb{E}[V_1(s') - V_2(s')]\big|
+\le \gamma \|V_1 - V_2\|_\infty.
+$$
+
+因此 $\|\mathcal{T}^* V_1 - \mathcal{T}^* V_2\|_\infty \le \gamma \|V_1 - V_2\|_\infty$，$\mathcal{T}^*$ 是无穷范数下的 $\gamma$-压缩映射。由 Banach 不动点定理，BOE 方程 $V = \mathcal{T}^* V$ 存在唯一不动点 $V^*$，从任意初值 $V_0$ 迭代 $V_{k+1} = \mathcal{T}^* V_k$ 均以几何速率收敛于 $V^*$，且对 $Q^*$ 取贪心得到的确定性策略满足 $V^{\pi^*} = V^*$。
+
+</Accordion>
+
+### Takeaway
+
+TODO

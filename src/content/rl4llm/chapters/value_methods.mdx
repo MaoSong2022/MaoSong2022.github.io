@@ -1,0 +1,67 @@
+import Wide from "../../../components/Wide.astro";
+
+## Value Based Methods
+
+BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护或优化策略参数，只要设法求出最优动作价值 $Q^*$（或配合环境模型求出 $V^*$），再在每个状态按 $\arg\max_a Q^*(s_t, a)$ 贪心选动作，就能直接导出最优策略。** 围绕“如何求解/逼近 $Q^*$”，经典强化学习沿着放宽环境假设与扩展状态规模的主线，演进出了三条代表性方法：
+
+### Value Iterations Methods
+
+1. **Value Iteration（值迭代，Model-Based / Tabular）**：
+   直接将 BOE 作为不动点迭代算子反复更新状态价值表：
+   $$
+   V_{k+1}(s) \leftarrow \max_{a \in \mathcal{A}}\ \mathbb{E}_{(r, s') \sim p(\cdot \mid s, a)}\!\big[r + \gamma V_k(s')\big],
+   $$
+   收敛到 $V^*$ 后再贪心反推最优动作。它的局限在于必须精确已知环境转移模型 $p$，且需要枚举所有状态。
+
+### Q Learning Methods
+
+2. **Q-Learning（Model-Free / Tabular）**：
+   去掉对环境模型的依赖，直接通过与环境交互采样出的单步转移 $(s_t, a_t, r_t, s_{t+1})$，用**时序差分（TD）自举目标**在线逼近 $Q^*$：
+
+   $$
+   Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \Big(\underbrace{r_t + \gamma \max_{a' \in \mathcal{A}} Q(s_{t+1}, a')}_{\text{TD Target}} - Q(s_t, a_t)\Big).
+   $$
+
+   由于目标里显式取了 $\max_{a'}$，Q-Learning 天然是 **Off-Policy** 的（可以用带探索的任意行为策略收集数据，同时学习贪心最优价值）。但维护 $|\mathcal{S}| \times |\mathcal{A}|$ 表格依然无法扩展到高维或指数爆炸的状态空间。
+
+3. **DQN（Deep Q-Network，函数逼近）** [@Mnih2015DQN]：
+   用深度神经网络 $Q_\phi(s_t, a_t)$ 替代 Q 表，并引入**经验回放池（Replay Buffer）$\mathcal{B}$** 打破样本时序相关性、引入定期同步的**目标网络（Target Network）$\phi^-$** 稳定含 $\max_{a'}$ 的自举目标，通过最小化均方 TD 误差来训练价值网络：
+   $$
+   \mathcal{L}_{\mathrm{DQN}}(\phi) = \mathbb{E}_{(s_t, a_t, r_t, s_{t+1}) \sim \mathcal{B}}\left[\frac{1}{2}\Big(Q_\phi(s_t, a_t) - \mathrm{sg}\big[r_t + \gamma \max_{a' \in \mathcal{A}} Q_{\phi^-}(s_{t+1}, a')\big]\Big)^2\right],
+   $$
+   其中 $\mathrm{sg}[\cdot]$ 表示阻断目标梯度的 stop-gradient 算子。训练完成后，策略便由确定性贪心规则隐式导出：$\pi_{\mathrm{greedy}}(s_t) = \arg\max_{a \in \mathcal{A}} Q_\phi(s_t, a)$（采样阶段通常辅以 $\epsilon$-greedy 维持探索）。
+
+### Why LLMs Forego Value-Based Methods
+
+在 Atari 游戏等从零随机初始化的低维离散控制任务中，DQN 取得了里程碑式的成功。**但在现代大语言模型后训练中，工业界几乎全线放弃了纯 Value-Based（DQN）路线**。这并非因为“词表太大算不动 $\max$”（毕竟自回归语言模型每一步前向传播同样要在十万词表上算全量 logits），而是源于三个深层结构矛盾：
+
+1. **无法自然继承预训练语言先验 $\pi_{\mathrm{ref}}$**：
+   预训练和 SFT 产出的语言模型输出的是**对数几率（Logits）与归一化条件分布 $\pi_{\mathrm{ref}}(y_t \mid s_t)$**，而非预期未来奖励 $Q(s_t, y_t) \in [0, 1]$。若强行改训 $Q_\phi$，无法直接将预训练权重无损热启动为校准良好的动作价值函数，也难以像策略分布那样直观施加 KL 散度约束 $D_{\mathrm{KL}}(\pi_\theta \parallel \pi_{\mathrm{ref}})$ 来防止语言能力退化。
+2. **确定性贪心动作破坏文本生成多样性与稳定性**：
+   自然语言推理与创作天然需要可控的随机分布采样（用于核采样、多样化表达以及同题多次尝试 `Pass@k` 探索）。而在 $\arg\max_y Q_\phi(s_t, y)$ 规则下，$Q_\phi$ 在近似相等的两个同义词上发生 $10^{-4}$ 的微小数值抖动，就会导致生成策略发生 $0 \leftrightarrow 1$ 的剧烈跳变。
+3. **十万级词表 + 稀疏终端奖励下的致命高估放大（Overestimation Bias）**：
+   在长达数千步的前缀树与十万级词表 $\mathcal{V}$ 中，绝大多数长尾或生僻 token 组合在采样中从未被真实访问过。函数逼近器在这些未见动作 $(s_{t+1}, y')$ 上不可避免存在随机正误差，而 Bellman 最优目标中的 **$\max_{y' \in \mathcal{V}} Q_{\phi^-}(s_{t+1}, y')$ 会专门挑出全词表十万个动作里被高估最严重的噪声峰值**，并沿时间步反向逐层放大，极易导致价值爆炸与乱码退化。
+
+<Wide>
+
+| 对比维度             | Value-Based Methods（如 Q-Learning / DQN）                                 | Policy-Based Methods（如 REINFORCE / PPO / GRPO）                                                           |
+| :------------------- | :------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| **优化对象**         | 拟合最优动作价值 $Q_\phi(s, y) \approx Q^*(s, y)$                          | 直接更新显式参数化策略 $\pi_\theta(y \mid s)$                                                               |
+| **动作生成规则**     | 隐式贪心提取 $\arg\max_y Q_\phi(s, y)$（需外挂 $\epsilon$-greedy）         | 原生输出归一化概率分布，天然支持温度采样与多路径探索                                                        |
+| **预训练基座衔接**   | **割裂**（Logits 不是价值，难以热启动或施加分布级正则）                    | **无缝继承**（直接令 $\theta_0 \gets \theta_{\mathrm{ref}}$，可直接计算与 $\pi_{\mathrm{ref}}$ 的 KL 散度） |
+| **大词表未访问动作** | **极度脆弱**（$\max_{y' \in \mathcal{V}}$ 持续放大生僻词上的随机高估噪声） | **天然稳健**（仅对实际采样到的 token 求梯度，不取全词表伪最大值）                                           |
+| **核心算法难点**     | 自举高估、离策略发散（Deadly Triad）                                       | 轨迹采样梯度方差大，需精巧设计基线（Baseline）与信赖域约束                                                  |
+
+</Wide>
+
+由此，LLM 强化学习的范式选择变得非常清晰：与其试图一步到位求解全局 $Q^*$ 再硬做 $\arg\max$，不如充分尊重一个基本事实——**预训练 LLM 本身就已经是一个极其强大的参数化条件概率分布 $\pi_\theta(y_t \mid x, y_{<t})$**。最顺理成章的路线是保留 $\pi_\theta$ 的分布形态，从当前策略出发做**渐进式的策略改进（Policy Improvement）**，直接沿着期望回报 $\mathcal{J}(\theta)$ 的梯度方向微调参数 $\theta$。
+
+但问题随之而来：轨迹回报 $R(x, y)$ 是等整段话抽样生成完之后才由外部规则或奖励模型给出的，中间隔着离散不可微的 token 采样操作——**我们该如何对期望下标里的分布参数 $\theta$ 求导？** 这正是下一章 **Policy Gradient Methods** 的起点。
+
+---
+
+### Takeaway
+
+- **统一建模**：自回归文本生成是一个以提示词 $s_0 = x$ 为根节点、前缀拼接 $s_{t+1} = \mathrm{concat}(s_t, y_t)$ 为确定性转移、词表 token $y_t \in \mathcal{V}$ 为动作的**有限深度前缀树 MDP**（时间步统一记为 $t = 0, \dots, T-1$，终止状态为 $s_T$）。
+- **价值递推与最优性**：固定策略的 $V^\pi, Q^\pi$ 满足 Bellman 期望方程（BEE），而最优价值 $V^*, Q^*$ 满足非线性的 Bellman 最优方程（BOE），且对 $Q^*$ 取贪心即可导出最优策略 $\pi^*$——这正是 Value Iteration、Q-Learning 与 DQN 等 Value-Based 方法的共同理论基石。
+- **范式分野**：由于预训练先验继承困难、贪心解码抹杀多样性以及十万词表下 $\max_{y'} Q_\phi$ 的严重高估偏差，LLM 放弃了纯 Value-Based 路线，全面转向保留分布形态、做渐进式策略改进的 **Policy Optimization** 范式（而价值函数 $V^\pi$ 将在第 4 章以“评估者 Critic”的新身份回归，专门服务于策略梯度的方差缩减）。
