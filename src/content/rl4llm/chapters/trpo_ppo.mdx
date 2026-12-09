@@ -10,48 +10,60 @@ import Wide from "../../../components/Wide.astro";
 上一节中，我们通过引入 critic model 与 GAE, 将 policy gradient 的 variance 限制在一个可控的范围内。
 但是，actor-critic methods 仍然存在两个问题：
 
-1. 对学习率敏感，由于 policy model $\pi_{\theta}$ 既是 target policy, 也是 behavior policy, 一旦我们的学习率设置过大，模型产出的数据质量下降，模型本身也会因低质量数据参与训练而进一步收到影响。
-2. 数据使用效率低，当前 actor-critic methods 是严格 on-policy 的算法，在 LLM 中，这会极大影响算力和数据使用效率，因此希望能够使用旧策略采样的数据来更新当前策略，这样既可以减少算力损耗，也可以提高数据使用效率。
+在讨论这两个问题之前，我们先明确两个概念：在 RL 中，负责与环境交互、采集数据的策略称为 **behavior policy**, 而被梯度更新优化的策略称为 **target policy**. 当两者相同时，我们称算法为 **on-policy**; 当两者不同（即用旧策略或其它策略采集的数据来更新当前策略）时，我们称该算法为 **off-policy**.
+
+第一个问题是对学习率敏感，由于 actor-critic methods 是严格 on-policy 的, policy model $\pi_{\theta}$ 既是 target policy, 也是 behavior policy, 一旦我们的学习率设置过大，模型产出的数据质量下降，模型本身也会因低质量数据参与训练而进一步受到影响，最终导致训练崩溃
+
+第二个问题是数据使用效率低，严格 on-policy 意味着每一次更新之后，先前采样的轨迹就必须全部丢弃。在 LLM 场景下，采样的算力和时间开销很高，下图展示了 Microsoft AI 在 RL 训练时不同任务类型轨迹采样的时间分布，可以看到，对于复杂任务比如 software engineering, 采样时间的中位数为 1.5 个小时，如果基于严格 on-policy 更新的话，整体训练效率会很低。
+
+<HtmlEmbed
+  src="embeds/rl-rollout-duration.html"
+  title="Rollout Duration by Task Type (1.13M Production Rollouts)"
+  caption="不同任务类型下单个 rollout 的耗时分布, sourced from https://microsoft.ai/news/rl-infrastructure-at-microsoft-ai/."
+/>
+
+因此我们希望能够复用旧策略采样的数据来进行更新，进而减少算力损耗并提高数据使用效率。
 
 我们将这两个问题合并为一个问题
 
-> 如何通过旧策略 $\pi\_{\theta_{old}}$ 采样的轨迹数据，来有效优化当前策略 $\pi_{\theta}$.
+> 如何通过旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采样的轨迹数据，安全且有效地优化当前策略 $\pi_{\theta}$.
 
 ### Policy Improvement Theorem
 
-为了回答这个问题，我们先介绍 policy improvement theorem, 这个定理衡量了两个策略之间的差距：
+为了复用数据，我们在每次迭代中先冻结当前策略作为 behavior policy $\pi_{\theta_{\mathrm{old}}}$, 用这个 behavior policy 采集一批轨迹存入 trajectory buffer, 随后我们基于这批数据对 target policy $\pi_\theta$ 连续执行多个 mini-batch 的梯度更新。
 
-在样本复用（Off-Policy Reuse）模式下，我们每次先冻结当前策略作为行为策略快照 $\pi_{\theta_{\mathrm{old}}}$（简记为旧策略 $\mu$），采集一批轨迹缓冲，随后在这批固定数据上对目标策略 $\pi_\theta$（简记为新策略 $\pi$）连续执行多个 mini-batch / epoch 的梯度更新。从第 $2$ 次更新起，即有 $\pi_\theta \neq \pi_{\theta_{\mathrm{old}}}$。
+对于第 $1$ 次更新，由于 $\pi_\theta = \pi_{\theta_{\mathrm{old}}}$, 这仍是标准的 on-policy update; 但从第 $2$ 次更新起，$\pi_\theta$ 就已经偏离了 $\pi_{\theta_{\mathrm{old}}}$, 更新变成了 off-policy update,
+此时，我们希望更新后的新策略不会比旧策略更差，即实现目标函数的单调增加: $\mathcal{J}(\pi_\theta) \ge \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$.
 
-要判断一次参数更新究竟是提升了模型能力还是把模型推向崩溃，首要理论问题便是：**任意新策略 $\pi$ 与旧策略 $\mu$ 的真实期望回报之差 $\mathcal{J}(\pi) - \mathcal{J}(\mu)$ 到底等于什么？** 强化学习理论中著名的 **Performance Difference Lemma（性能差异引理）** [@Kakade2002] 给出了一个无需近似的精确恒等式。
+因此，我们不再孤立看待 $\mathcal{J}(\pi_\theta)$, 而是转而考察新策略相对于旧策略的 **性能提升量** $\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 由于当前迭代中 $\pi_{\theta_{\mathrm{old}}}$ 是冻结的，$\mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 对 $\theta$ 而言只是常数，最大化 $\mathcal{J}(\pi_\theta)$ 本身与最大化该提升量完全等价。 **Performance Difference Lemma** [@Kakade2002] 给出了这个性能提升量的定义：
 
 <Theorem variant="lemma" title="Performance Difference Lemma" id="performance_difference_lemma">
 
-对任意两个策略 $\pi$ 和 $\mu$，它们在初始提示词分布 $p_1$ 下的期望回报之差，严格等于**旧策略 $\mu$ 的优势函数在新策略 $\pi$ 诱导轨迹分布下的折扣累加期望**：
+对策略 $\pi_{\theta}$ 和 $\pi_{\theta_{\mathrm{old}}}$，它们在初始提示词分布 $p_0$ 下的期望回报之差，严格等于**旧策略 $\pi_{\theta_{\mathrm{old}}}$ 的优势函数在新策略 $\pi_{\theta}$ 诱导轨迹分布下的折扣累加期望**：
 
 $$
-\mathcal{J}(\pi) - \mathcal{J}(\mu) = \mathbb{E}_{\tau \sim (p_1, \pi, p)}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\mu}(s_t, y_t)\right].
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{\tau \sim (p_0, \pi_{\theta}, p)}\left[\sum_{t=0}^{T-1}\gamma^{t} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
 $$
 
 </Theorem>
 
 <Theorem variant="proof" title="Telescoping sum over trajectory states">
 
-对任意一条长度为 $T$、终止状态满足 $V^\mu(s_{T+1}) = 0$ 的轨迹 $\tau = (s_1, y_1, r_1, \dots, s_T, y_T, r_T, s_{T+1})$，利用伸缩求和（Telescoping Sum）恒等式展开初始状态价值：
+对任意一条长度为 $T$、终止状态满足 $V^{\pi_{\theta_{\mathrm{old}}}}(s_{T}) = 0$ 的轨迹 $\tau = (s_0, y_0, r_0, \dots, s_T, y_T, r_T, s_{T})$，我们展开初始状态价值可以得到：
 
 $$
-\sum_{t=1}^{T}\big(\gamma^{t} V^{\mu}(s_{t+1}) - \gamma^{t-1} V^{\mu}(s_t)\big) = \gamma^T \underbrace{V^{\mu}(s_{T+1})}_{= 0} - V^{\mu}(s_1) = -V^{\mu}(s_1).
+\sum_{t=0}^{T-1}\left(\gamma^{t+1} V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - \gamma^{t} V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\right) = \gamma^T V^{\pi_{\theta_{\mathrm{old}}}}(s_{T}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_0) = -V^{\pi_{\theta_{\mathrm{old}}}}(s_0)
 $$
 
-注意初始状态 $s_1 = x \sim \mathcal{D}$ 的分布与后续采取什么策略无关，故 $\mathcal{J}(\mu) = \mathbb{E}_{s_1 \sim p_1}[V^\mu(s_1)] = \mathbb{E}_{\tau \sim \pi}[V^\mu(s_1)]$。将其代入回报差：
+注意初始状态 $s_0 = x \sim \mathcal{D}$ 的分布与后续采取什么策略无关，故 $\mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_0 \sim p_0}[V^{\pi_{\theta_{\mathrm{old}}}}(s_0)] = \mathbb{E}_{\tau \sim \pi_{\theta}}[V^{\pi_{\theta_{\mathrm{old}}}}(s_0)]$, 从而我们有：
 
 $$
 \begin{aligned}
-\mathcal{J}(\pi) - \mathcal{J}(\mu)
-&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1} r_t - V^{\mu}(s_1)\right] \\
-&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\big(r_t + \gamma V^{\mu}(s_{t+1}) - V^{\mu}(s_t)\big)\right] \\
-&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\Big(\underbrace{\mathbb{E}_{(r_t, s_{t+1}) \sim p}[r_t + \gamma V^{\mu}(s_{t+1}) \mid s_t, y_t]}_{Q^\mu(s_t, y_t)} - V^{\mu}(s_t)\Big)\right] \\
-&= \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\mu}(s_t, y_t)\right].
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} r_t - V^{\pi_{\theta_{\mathrm{old}}}}(s_0)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=0}^{T-1}\gamma^{t}\big(r_t + \gamma V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=0}^{T-1}\gamma^{t}\Big(\underbrace{\mathbb{E}_{(r_t, s_{t+1}) \sim p}[r_t + \gamma V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) \mid s_t, y_t]}_{Q^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)} - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\Big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
 \end{aligned}
 $$
 
@@ -59,72 +71,81 @@ $$
 
 </Theorem>
 
-这个恒等式的物理意义极为直观：只要新策略 $\pi$ 在自己访问到的每一个前缀状态 $s_t$ 上，倾向于挑选那些相对于旧策略平均水平而言具有正优势（$A^\mu(s_t, y_t) > 0$）的词元，总期望回报就一定严格提高！
-
-然而，上式仍无法直接拿来优化 $\pi_\theta$——**因为外层期望下标是 $\tau \sim \pi_\theta$，这意味着每改一次 $\theta$，前缀状态序列 $s_t$ 的访问分布本身也在跟着变，而我们手头只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采好的固定数据！**
-
----
+这个恒等式说明只要新策略 $\pi_{\theta}$ 在自己访问到的每一个前缀状态 $s_t$ 上，倾向于挑选那些相对于旧策略平均水平而言具有正优势（$A^\pi_{\theta_{\mathrm{old}}}(s_t, y_t) > 0$）的action/token, 最终期望回报就一定严格提高。然而，上式仍无法直接拿来优化 $\pi_\theta$, 这是因为 $\tau$ 需要从当前策略 $\pi_\theta$ 获得，而我们手头只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采好的固定数据。TRPO 则通过 importance sampling 和 trust region 解决了这个问题。
 
 ### Trust Region Policy Optimization (TRPO)
 
-#### Surrogate Objective & Monotonic Improvement Bound
+为了摆脱 [Performance Difference Lemma](#performance_difference_lemma) 对当前策略 $\pi_{\theta}$ 重新采样的依赖，TRPO (Trust Region Policy Optimization, [@TRPO]) 提出了两点关键改进。
 
-为了彻底摆脱对新策略重新采样的依赖，**TRPO（Trust Region Policy Optimization）** [@TRPO] 对性能差异引理右侧做了**“一精一近”**两步关键变形（令旧策略 $\mu = \pi_{\theta_{\mathrm{old}}}$）：
+第一个改进是通过 importance sampling 来转换采样分布，TRPO 利用 importance sampling 将 action/token level 的 performance difference 改写成如下形式：
 
-1. **动作分布精确换元（Importance Sampling）**：在任意给定前缀 $s_t$ 处，利用重要性采样权重将动作期望从 $y_t \sim \pi_\theta(\cdot \mid s_t)$ **无损改写**为旧策略动作采样：
-   $$
-   \mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\big]
-   = \mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\left[\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
-   $$
-2. **前缀状态分布局部近似（State Visitation Approximation）**：将未知的新策略前缀访问分布 $s_t \sim d_t^{\pi_\theta}$ **近似替换**为已采集缓存的旧策略前缀分布 $s_t \sim d_t^{\pi_{\theta_{\mathrm{old}}}}$，由此定义完全可由旧样本计算的**局部代理目标（Surrogate Objective）**：
-   $$
-   \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{T}\gamma^{t-1} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
-   $$
+$$
+\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_{t})}\!\big[A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\big]
+= \mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\left[\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+$$
 
-容易验证，在采样刚结束的起点 $\theta = \theta_{\mathrm{old}}$ 处，$\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{old}}; \theta_{\mathrm{old}}) = 0$，且它与真实回报目标的**一阶梯度完全相等**：$\nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})\big|_{\theta=\theta_{\mathrm{old}}} = \nabla_\theta \mathcal{J}(\theta)\big|_{\theta=\theta_{\mathrm{old}}}$。
+这里 $y_t \sim \pi_\theta(\cdot \mid s_t)$. 这样我们的采样的分布也基于 $\pi_{\theta_{\mathrm{old}}}$ 了。$\pi_{\theta}$ 只需要计算每个 action/token 的概率就可以了。
 
-但一旦连续更新多步使 $\pi_\theta$ 偏离 $\pi_{\theta_{\mathrm{old}}}$，第二步“用旧前缀分布代替新前缀分布”的近似误差就会迅速累积！下面的单调策略改进下界定理精确量化了这一误差。
+需要注意的是，根据定义 $y_t \sim \pi_\theta(\cdot\mid s_t)$, 这里的 $s_t=(s_0,y_0,\dots,y_{t-1})$ 是 policy $\pi_{\theta}$ 产生的上下文分布。
+为了解决计算依赖 $\pi_{\theta}$ 产生的上下文 $s_t$ 的问题，TRPO 提出了第二个改进，将 $\pi_{\theta}$ 产生的上下文的分布 $s_t$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 产生的上下文的分布，这样我们就得到了 TRPO 的 surrogate objective:
 
-<Theorem title="Monotonic Policy Improvement Bound (TRPO)" id="trpo_bound">
+$$
+\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+$$
+
+容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
+
+$$
+\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{old}}; \theta_{\mathrm{old}}) = \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})=0
+$$
+
+并且此时它与目标函数 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 的梯度完全相等，即
+
+$$
+\nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})\left\vert_{\theta=\theta_{\mathrm{old}}} = \nabla_\theta \left(\mathcal{J}(\pi_\theta)- \mathcal{J}(\pi_{\theta_{\mathrm{old}}})\right)\right\vert_{\theta=\theta_{\mathrm{old}}}
+$$
+
+从而 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 是目标函数 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 的一个一阶近似。
+
+直接使用 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 作为目标函数会带来误差，这个误差来源于我们使用 $\pi_{\theta_{\mathrm{old}}}$ 的上下文分布替换了 $\pi_{\theta}$ 的上下文分布，下面的定理精确量化了这一误差。
+
+<Theorem title="Monotonic Policy Improvement Bound" id="trpo_bound">
 
 令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的真实期望回报提升满足如下全局下界 [@Kakade2002; @TRPO]：
 
 $$
-\mathcal{J}(\theta) - \mathcal{J}(\theta_{\mathrm{old}})
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
 \geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big),
 $$
 
-其中 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) = \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)$，$C > 0$ 为仅依赖视野长度/折扣因子与最大优势幅度的常数（由全变差距离平方与 Pinsker 不等式 $D_{\mathrm{TV}}^2 \le \frac{1}{2}D_{\mathrm{KL}}$ 导出）。
+其中 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) = \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)$，$C > 0$ 为一个常数。
 
 </Theorem>
 
-<Note variant="info" emoji="🔑" title="从数学上彻底看懂上一章的多步复用崩塌">
+定理的证明请参考 [@TRPO].
 
-观察上式右侧的两项博弈：第一项代理目标 $\mathcal{L}_{\mathrm{surr}}$ 是概率比 $\frac{\pi_\theta}{\pi_{\theta_{\mathrm{old}}}}$ 的线性函数——如果不加约束地连续更新多步，优化器会把某几个偶然采到的正优势低概率词元的概率比疯狂推高（例如从 $10^{-4}$ 推到 $10^{-1}$，比值暴涨 $1000$ 倍！）；与此同时，第二项散度惩罚 $-C \cdot D_{\mathrm{KL}}^{\max}$ 随之急剧爆表，意味着模型在后续生成中早已偏离了旧样本覆盖的正常语法前缀区域，真实回报 $\mathcal{J}(\theta)$ 断崖式暴跌。因此，**样本复用的生命线是“信赖域（Trust Region）”——只有把新旧策略的分布散度严格关进笼子里，代理目标的提升才能转化为真实能力的提升！**
-
-</Note>
-
-在工程上，对全状态空间取 $\max_s$ 无法计算，且理论最坏情况系数 $C$ 过于保守。TRPO 将其松弛为样本状态平均 KL 散度受限的约束优化问题：
+从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 会成为一个不可忽视的误差，导致训练不稳定。
+因此，只有在两个策略较近的时候，我们才能使用这个 surrogate objective, TRPO 基于这个思想，将最终的优化目标定义为如下形式：
 
 $$
-\max_{\theta}\ \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})
-\qquad \mathrm{s.t.}\quad
-\mathbb{E}_{s_t \sim d^{\pi_{\theta_{\mathrm{old}}}}}\!\Big[D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\Big] \leq \delta_{\mathrm{KL}}.
+\begin{aligned}
+    \max_{\theta}\ &\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]\\
+\mathrm{s.t.}\ &
+\overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)=\mathbb{E}_{s_t}\left[D_{\mathrm{KL}}\left(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\right)\right] \leq \delta_{\mathrm{KL}}
+\end{aligned}
 $$
 
-<Accordion title="补充推导：TRPO 二阶自然梯度求解及其在大语言模型上的算力死穴">
+这里 $s_t$ 是 $\pi_{\theta_{\mathrm{old}}}$ 的上下文的分布，$\delta_{\mathrm{KL}}$ 是一个超参数用于控制 off-policy 程度。由于 $D_{\mathrm{KL}}^{\max}$ 在 LLM 词表空间中难以直接计算与求导，TRPO 这里使用了平均 KL divergence $\overline{D}_{\mathrm{KL}}$ 来替换。
 
-为了求解上述带约束问题，TRPO 在 $\theta_{\mathrm{old}}$ 处对代理目标做一阶泰勒展开 $\mathcal{L}_{\mathrm{surr}} \approx g^\top(\theta - \theta_{\mathrm{old}})$，对平均 KL 散度做二阶泰勒展开 $\overline{D}_{\mathrm{KL}} \approx \frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中海森矩阵 $H$ 恰为参数空间的 Fisher 信息矩阵）。由拉格朗日乘子法解得自然梯度更新方向 $d = H^{-1} g$，再配合回溯线搜索（Backtracking Line Search）确保非线性真实 KL 约束严格满足：
+可以看到，TRPO 实际上是通过将 [Monotonic Policy Improvement Bound](#trpo_bound) 的 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 限制在一定范围之后，再进行目标函数的替换，这样就避免了前面提到的训练不稳定的问题。
+
+为了求解上述带约束问题，TRPO 在 $\theta_{\mathrm{old}}$ 处对 surrogate objective 做一阶泰勒展开 $\mathcal{L}_{\mathrm{surr}} \approx g^\top(\theta - \theta_{\mathrm{old}})$，对平均 KL divergence 做二阶泰勒展开 $\overline{D}_{\mathrm{KL}} \approx \frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中海森矩阵 $H$ 恰为参数空间的 Fisher 信息矩阵）。由拉格朗日乘子法解得自然梯度更新方向 $d = H^{-1} g$，再配合回溯线搜索（Backtracking Line Search）确保非线性真实 KL 约束严格满足：
 
 $$
 \theta_{\mathrm{new}} = \theta_{\mathrm{old}} + \alpha^j \sqrt{\frac{2\delta_{\mathrm{KL}}}{g^\top H^{-1} g}}\, H^{-1} g.
 $$
 
-尽管可以用共轭梯度法（Conjugate Gradient）配合海森-向量积避免显式实例化 $|\theta| \times |\theta|$ 的巨型矩阵 $H$，但每一次参数更新仍需要十余次全模型二阶反向传播与多轮前向线搜索校验。在数十亿至数千亿参数的 Transformer 与分布式流水线并行架构中，二阶算子的显存与通信开销完全不可承受——我们迫切需要一种**纯一阶梯度（兼容标准 AdamW）**的信赖域近似方案。
-
-</Accordion>
-
----
+尽管可以用共轭梯度法（Conjugate Gradient）配合海森-向量积避免显式实例化 $|\theta| \times |\theta|$ 的巨型矩阵 $H$，但每一次参数更新仍需要十余次全模型二阶反向传播与多轮前向线搜索校验。在数十亿至数千亿参数的 Transformer 与分布式流水线并行架构中，二阶算子的显存与通信开销完全不可承受，因此，如何简化 TRPO 来应对 LLM 场景下的大规模参数量变成了一个新的问题。
 
 ### Proximal Policy Optimization (PPO)
 

@@ -1,0 +1,594 @@
+<div class="rl-rollout-duration"></div>
+<style>
+  .rl-rollout-duration {
+    --rrd-bar-fill: color-mix(in srgb, var(--primary-color) 42%, var(--page-bg));
+    --rrd-bar-hover: var(--primary-color);
+    --rrd-row-hover: color-mix(in srgb, var(--primary-color) 8%, transparent);
+    --rrd-median: var(--text-color);
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+    position: relative;
+  }
+  [data-theme="dark"] .rl-rollout-duration {
+    --rrd-bar-fill: color-mix(in srgb, var(--primary-color) 52%, transparent);
+    --rrd-bar-hover: color-mix(in srgb, var(--primary-color) 88%, #ffffff);
+    --rrd-row-hover: color-mix(in srgb, var(--primary-color) 12%, transparent);
+  }
+  .rl-rollout-duration * {
+    box-sizing: border-box;
+  }
+  .rl-rollout-duration .rrd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rl-rollout-duration .rrd-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted-color);
+  }
+  .rl-rollout-duration .rrd-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rl-rollout-duration .rrd-swatch-bar {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--rrd-bar-fill);
+    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, transparent);
+    display: inline-block;
+  }
+  .rl-rollout-duration .rrd-swatch-median {
+    width: 2px;
+    height: 12px;
+    background: var(--rrd-median);
+    border-radius: 1px;
+    display: inline-block;
+  }
+  .rl-rollout-duration .rrd-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rl-rollout-duration .rrd-btn {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--muted-color);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  }
+  .rl-rollout-duration .rrd-btn:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+  }
+  .rl-rollout-duration .rrd-btn.is-active {
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color);
+  }
+  .rl-rollout-duration .rrd-stage {
+    width: 100%;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--page-bg);
+    padding: 12px 10px 8px;
+    overflow-x: auto;
+  }
+  .rl-rollout-duration svg.rrd-svg {
+    width: 100%;
+    min-width: 640px;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .rl-rollout-duration .rrd-row-group {
+    cursor: pointer;
+  }
+  .rl-rollout-duration .rrd-row-bg {
+    fill: transparent;
+    transition: fill 0.15s ease;
+  }
+  .rl-rollout-duration .rrd-row-group:hover .rrd-row-bg {
+    fill: var(--rrd-row-hover);
+  }
+  .rl-rollout-duration .rrd-hist-bar {
+    fill: var(--rrd-bar-fill);
+    transition: fill 0.15s ease;
+  }
+  .rl-rollout-duration .rrd-row-group:hover .rrd-hist-bar {
+    fill: var(--rrd-bar-hover);
+  }
+  .rl-rollout-duration svg text.rrd-task-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    fill: var(--text-color);
+  }
+  .rl-rollout-duration svg text.rrd-task-meta {
+    font-size: 11.5px;
+    fill: var(--muted-color);
+  }
+  .rl-rollout-duration svg text.rrd-axis-top-label {
+    font-size: 11.5px;
+    fill: var(--muted-color);
+    text-anchor: middle;
+  }
+  .rl-rollout-duration svg text.rrd-axis-tick-label {
+    font-size: 11.5px;
+    fill: var(--muted-color);
+    text-anchor: middle;
+  }
+  .rl-rollout-duration svg text.rrd-axis-bottom-title {
+    font-size: 12px;
+    font-weight: 600;
+    fill: var(--text-color);
+    text-anchor: middle;
+  }
+  .rl-rollout-duration .rrd-grid-line {
+    stroke: var(--grid-color);
+    stroke-width: 1;
+  }
+  .rl-rollout-duration .rrd-median-marker {
+    stroke: var(--rrd-median);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .rl-rollout-duration .rrd-table-wrap {
+    display: none;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--page-bg);
+    overflow-x: auto;
+  }
+  .rl-rollout-duration .rrd-table-wrap.is-visible {
+    display: block;
+  }
+  .rl-rollout-duration table.rrd-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+    font-size: 13px;
+    text-align: left;
+    background: transparent;
+  }
+  .rl-rollout-duration table.rrd-table th {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--table-header-bg, var(--surface-bg));
+    color: var(--muted-color);
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .rl-rollout-duration table.rrd-table td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--grid-color);
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+  }
+  .rl-rollout-duration table.rrd-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+  .rl-rollout-duration table.rrd-table tbody tr:hover td {
+    background: var(--rrd-row-hover);
+  }
+  .rl-rollout-duration .rrd-num {
+    text-align: right;
+    font-family: var(--font-mono, monospace);
+    font-size: 12.5px;
+  }
+  .rl-rollout-duration .rrd-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(17, 24, 39, 0.95);
+    color: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 10px 13px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    z-index: var(--z-tooltip, 1200);
+    min-width: 215px;
+  }
+  .rl-rollout-duration .rrd-tooltip.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .rl-rollout-duration .rrd-tooltip-title {
+    font-weight: 600;
+    font-size: 13px;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
+    color: var(--primary-color);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .rl-rollout-duration .rrd-tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .rl-rollout-duration .rrd-tooltip-label {
+    color: rgba(255, 255, 255, 0.68);
+  }
+  .rl-rollout-duration .rrd-tooltip-val {
+    font-weight: 600;
+    font-family: var(--font-mono, monospace);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let root = scriptEl ? scriptEl.previousElementSibling : null;
+    while (root && !(root.classList && root.classList.contains('rl-rollout-duration'))) {
+      root = root.previousElementSibling;
+    }
+    if (!root) {
+      const candidates = Array.from(document.querySelectorAll('.rl-rollout-duration')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      root = candidates[candidates.length - 1] || null;
+    }
+    if (!root || (root.dataset && root.dataset.mounted === 'true')) return;
+    if (root.dataset) root.dataset.mounted = 'true';
+
+    // Data from Microsoft AI: RL infrastructure at Microsoft AI (Figure 2, 1.13M rollouts)
+    const DATA = [
+      {
+        task: 'Instruction following',
+        rollouts: 90869,
+        medianSec: 2 * 60,
+        medianLabel: '2 min',
+        turns: 1,
+        modeRange: '1.5–1.7 min',
+        modeSec: 1.6 * 60,
+        sigmaLeft: 0.42,
+        sigmaRight: 0.48,
+      },
+      {
+        task: 'Visual Q&A',
+        rollouts: 144234,
+        medianSec: 2 * 60,
+        medianLabel: '2 min',
+        turns: 1,
+        modeRange: '1.7–1.9 min',
+        modeSec: 1.8 * 60,
+        sigmaLeft: 0.36,
+        sigmaRight: 0.42,
+      },
+      {
+        task: 'Math & science',
+        rollouts: 186799,
+        medianSec: 7 * 60,
+        medianLabel: '7 min',
+        turns: 1,
+        modeRange: '7.4–8.4 min',
+        modeSec: 7.9 * 60,
+        sigmaLeft: 0.45,
+        sigmaRight: 0.52,
+      },
+      {
+        task: 'Tool use',
+        rollouts: 92676,
+        medianSec: 12 * 60,
+        medianLabel: '12 min',
+        turns: 13,
+        modeRange: '9–11 min',
+        modeSec: 10.0 * 60,
+        sigmaLeft: 0.34,
+        sigmaRight: 0.44,
+      },
+      {
+        task: 'Competitive coding',
+        rollouts: 96677,
+        medianSec: 34 * 60,
+        medianLabel: '34 min',
+        turns: 1,
+        modeRange: '42–47 min',
+        modeSec: 44.5 * 60,
+        sigmaLeft: 0.55,
+        sigmaRight: 0.25,
+      },
+      {
+        task: 'Web research',
+        rollouts: 148492,
+        medianSec: 51 * 60,
+        medianLabel: '51 min',
+        turns: 89,
+        modeRange: '1.1–1.2 h',
+        modeSec: 1.15 * 3600,
+        sigmaLeft: 0.38,
+        sigmaRight: 0.24,
+      },
+      {
+        task: 'Web development',
+        rollouts: 35639,
+        medianSec: 58 * 60,
+        medianLabel: '58 min',
+        turns: 104,
+        modeRange: '53–59 min',
+        modeSec: 56.0 * 60,
+        sigmaLeft: 0.22,
+        sigmaRight: 0.26,
+      },
+      {
+        task: 'Software engineering',
+        rollouts: 339181,
+        medianSec: 93 * 60,
+        medianLabel: '93 min',
+        turns: 249,
+        modeRange: '1.6–1.8 h',
+        modeSec: 1.7 * 3600,
+        sigmaLeft: 0.32,
+        sigmaRight: 0.28,
+      },
+    ];
+
+    root.innerHTML = `
+      <div class="rrd-toolbar">
+        <div class="rrd-legend">
+          <span class="rrd-leg-item"><span class="rrd-swatch-bar"></span>Rollout 时长分布（对数横轴）</span>
+          <span class="rrd-leg-item"><span class="rrd-swatch-median"></span>中位数 (Median)</span>
+        </div>
+        <div class="rrd-controls" role="tablist">
+          <button type="button" class="rrd-btn is-active" data-view="chart" role="tab" aria-selected="true">分布图</button>
+          <button type="button" class="rrd-btn" data-view="table" role="tab" aria-selected="false">数据表</button>
+        </div>
+      </div>
+      <div class="rrd-stage" data-panel="chart">
+        <svg class="rrd-svg" viewBox="0 0 840 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rollout duration by problem type"></svg>
+      </div>
+      <div class="rrd-table-wrap" data-panel="table">
+        <table class="rrd-table">
+          <thead>
+            <tr>
+              <th>Task type</th>
+              <th class="rrd-num">Rollouts</th>
+              <th class="rrd-num">Median time</th>
+              <th class="rrd-num">Median turns</th>
+              <th class="rrd-num">Most common range</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="rrd-tooltip" role="tooltip"></div>
+    `;
+
+    const svg = root.querySelector('.rrd-svg');
+    const tbody = root.querySelector('.rrd-table tbody');
+    const tooltip = root.querySelector('.rrd-tooltip');
+    const chartPanel = root.querySelector('[data-panel="chart"]');
+    const tablePanel = root.querySelector('[data-panel="table"]');
+    const viewButtons = Array.from(root.querySelectorAll('[data-view]'));
+
+    const logMin = Math.log10(2.5);
+    const logMax = Math.log10(130000);
+    const plotLeft = 220;
+    const plotRight = 815;
+    const plotWidth = plotRight - plotLeft;
+
+    function secToX(sec) {
+      const ratio = (Math.log10(sec) - logMin) / (logMax - logMin);
+      return plotLeft + ratio * plotWidth;
+    }
+
+    function showTooltip(e, d) {
+      tooltip.innerHTML = `
+        <div class="rrd-tooltip-title">${d.task}</div>
+        <div class="rrd-tooltip-row"><span class="rrd-tooltip-label">Rollouts:</span><span class="rrd-tooltip-val">${d.rollouts.toLocaleString()}</span></div>
+        <div class="rrd-tooltip-row"><span class="rrd-tooltip-label">Median time:</span><span class="rrd-tooltip-val">${d.medianLabel}</span></div>
+        <div class="rrd-tooltip-row"><span class="rrd-tooltip-label">Median turns:</span><span class="rrd-tooltip-val">${d.turns}</span></div>
+        <div class="rrd-tooltip-row"><span class="rrd-tooltip-label">Most common range:</span><span class="rrd-tooltip-val">${d.modeRange}</span></div>
+      `;
+      tooltip.classList.add('is-visible');
+      const rect = root.getBoundingClientRect();
+      const pad = 14;
+      let left = e.clientX - rect.left + pad;
+      let top = e.clientY - rect.top + pad;
+      const tipW = tooltip.offsetWidth || 220;
+      const tipH = tooltip.offsetHeight || 126;
+      if (left + tipW > rect.width - 8) left = Math.max(8, e.clientX - rect.left - tipW - pad);
+      if (top + tipH > rect.height - 8) top = Math.max(8, e.clientY - rect.top - tipH - pad);
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      tooltip.classList.remove('is-visible');
+    }
+
+    function renderChart() {
+      const ns = 'http://www.w3.org/2000/svg';
+      const topMargin = 28;
+      const rowHeight = 56;
+      const chartBottom = topMargin + DATA.length * rowHeight + 6;
+
+      const topHeaders = [
+        { label: 'seconds', sec: 18 },
+        { label: 'minutes', sec: 10 * 60 },
+        { label: 'hours', sec: 2.5 * 3600 },
+      ];
+      topHeaders.forEach((h) => {
+        const txt = document.createElementNS(ns, 'text');
+        txt.setAttribute('x', secToX(h.sec));
+        txt.setAttribute('y', 16);
+        txt.setAttribute('class', 'rrd-axis-top-label');
+        txt.textContent = h.label;
+        svg.appendChild(txt);
+      });
+
+      const ticks = [
+        { label: '10 s', sec: 10 },
+        { label: '1 min', sec: 60 },
+        { label: '10 min', sec: 600 },
+        { label: '1 h', sec: 3600 },
+        { label: '10 h', sec: 36000 },
+        { label: '1 day', sec: 86400 },
+      ];
+      ticks.forEach((t) => {
+        const x = secToX(t.sec);
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', x);
+        line.setAttribute('y1', topMargin);
+        line.setAttribute('x2', x);
+        line.setAttribute('y2', chartBottom);
+        line.setAttribute('class', 'rrd-grid-line');
+        svg.appendChild(line);
+
+        const label = document.createElementNS(ns, 'text');
+        label.setAttribute('x', x);
+        label.setAttribute('y', chartBottom + 18);
+        label.setAttribute('class', 'rrd-axis-tick-label');
+        label.textContent = t.label;
+        svg.appendChild(label);
+      });
+
+      const baseLine = document.createElementNS(ns, 'line');
+      baseLine.setAttribute('x1', plotLeft);
+      baseLine.setAttribute('y1', chartBottom);
+      baseLine.setAttribute('x2', plotRight);
+      baseLine.setAttribute('y2', chartBottom);
+      baseLine.setAttribute('class', 'rrd-grid-line');
+      svg.appendChild(baseLine);
+
+      const axisTitle = document.createElementNS(ns, 'text');
+      axisTitle.setAttribute('x', (plotLeft + plotRight) / 2);
+      axisTitle.setAttribute('y', chartBottom + 42);
+      axisTitle.setAttribute('class', 'rrd-axis-bottom-title');
+      axisTitle.textContent = 'Elapsed time per rollout (log scale)';
+      svg.appendChild(axisTitle);
+
+      const numBins = 115;
+      const binStep = plotWidth / numBins;
+      const barW = Math.max(1.8, binStep - 1.1);
+
+      DATA.forEach((d, idx) => {
+        const rowY = topMargin + idx * rowHeight;
+        const baselineY = rowY + rowHeight - 6;
+        const maxBarH = 38;
+
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'rrd-row-group');
+
+        const bg = document.createElementNS(ns, 'rect');
+        bg.setAttribute('x', 0);
+        bg.setAttribute('y', rowY);
+        bg.setAttribute('width', 840);
+        bg.setAttribute('height', rowHeight);
+        bg.setAttribute('rx', 6);
+        bg.setAttribute('class', 'rrd-row-bg');
+        g.appendChild(bg);
+
+        const nameEl = document.createElementNS(ns, 'text');
+        nameEl.setAttribute('x', 10);
+        nameEl.setAttribute('y', rowY + 25);
+        nameEl.setAttribute('class', 'rrd-task-name');
+        nameEl.textContent = d.task;
+        g.appendChild(nameEl);
+
+        const metaEl = document.createElementNS(ns, 'text');
+        metaEl.setAttribute('x', 10);
+        metaEl.setAttribute('y', rowY + 42);
+        metaEl.setAttribute('class', 'rrd-task-meta');
+        const turnWord = d.turns === 1 ? 'turn' : 'turns';
+        metaEl.textContent = `${d.medianLabel} median · ${d.turns} ${turnWord}`;
+        g.appendChild(metaEl);
+
+        const modeLog = Math.log10(d.modeSec);
+        const densities = [];
+        let peak = 0;
+
+        for (let b = 0; b < numBins; b++) {
+          const binCenterX = plotLeft + (b + 0.5) * binStep;
+          const binLog = logMin + ((binCenterX - plotLeft) / plotWidth) * (logMax - logMin);
+          const diff = binLog - modeLog;
+          const sigma = diff < 0 ? d.sigmaLeft : d.sigmaRight;
+          const ripple = 1 + 0.04 * Math.sin(b * 1.9 + idx * 2.3);
+          let val = Math.exp(-0.5 * Math.pow(diff / sigma, 2)) * ripple;
+          if (val < 0.018) val = 0;
+          densities.push(val);
+          if (val > peak) peak = val;
+        }
+
+        densities.forEach((val, b) => {
+          if (val <= 0) return;
+          const h = (val / peak) * maxBarH;
+          const rect = document.createElementNS(ns, 'rect');
+          rect.setAttribute('x', plotLeft + b * binStep + 0.5);
+          rect.setAttribute('y', baselineY - h);
+          rect.setAttribute('width', barW);
+          rect.setAttribute('height', h);
+          rect.setAttribute('rx', 0.8);
+          rect.setAttribute('class', 'rrd-hist-bar');
+          g.appendChild(rect);
+        });
+
+        const medX = secToX(d.medianSec);
+        const medLine = document.createElementNS(ns, 'line');
+        medLine.setAttribute('x1', medX);
+        medLine.setAttribute('y1', baselineY - maxBarH - 2);
+        medLine.setAttribute('x2', medX);
+        medLine.setAttribute('y2', baselineY + 1);
+        medLine.setAttribute('class', 'rrd-median-marker');
+        g.appendChild(medLine);
+
+        g.addEventListener('mousemove', (e) => showTooltip(e, d));
+        g.addEventListener('mouseleave', hideTooltip);
+
+        svg.appendChild(g);
+      });
+    }
+
+    function renderTable() {
+      DATA.forEach((d) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${d.task}</strong></td>
+          <td class="rrd-num">${d.rollouts.toLocaleString()}</td>
+          <td class="rrd-num">${d.medianLabel}</td>
+          <td class="rrd-num">${d.turns}</td>
+          <td class="rrd-num">${d.modeRange}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function setView(view) {
+      const isChart = view === 'chart';
+      chartPanel.style.display = isChart ? 'block' : 'none';
+      tablePanel.classList.toggle('is-visible', !isChart);
+      if (!isChart) hideTooltip();
+      viewButtons.forEach((btn) => {
+        const active = btn.dataset.view === view;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    }
+
+    viewButtons.forEach((btn) => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    renderChart();
+    renderTable();
+  })();
+</script>
