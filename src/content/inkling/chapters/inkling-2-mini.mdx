@@ -1,21 +1,27 @@
 ## Inkling 2 Mini
 
-Inkling 2 Mini 是 Thinking Machine Lab 提出的一个多模态 MoE looped models. 参数量为 26B-A3B, 上下文为 1M tokens.
+Inkling 2 Mini 是 Thinking Machine Lab 提出的一个基于 MoE, hybrid attention 与 loop transformer 架构的多模态大模型. 参数量为 26B-A3B, 上下文为 1M tokens.
 
 ### Architecture
 
-Inkling 2 Mini 一共有 24 layers, 作者将 transformer 分为三个部分： pre-loop layers: 前 6 层，loop layers, 中间 12 层，post-loop layers: 最后 6 层。 loop layers 在计算时会循环三次，因此实际上一次 decoding 总共运行 $6 + 12 * 3 + 6 = 48$ layers.
+Inkling 2 Mini 一共有 24 layers, 作者将 transformer 分为三个部分： 
 
-计算时，对于 pre-loop layers 和 loop layers 每一次 pass 的输出，Inkling 2 Mini 都会存储下来，然后在 loop layers 计算的时候，首先会通过 block attention residual 来汇总历史的 hidden states, 这包括 query, key, value 以及 FFN layer 的输入对应的 hidden states, 然后通过一个 message gate 来对历史汇总的 hidden states 与当前的 hidden states 进行加权，计算方式为 `(1 - forget_gate) * hidden_states + message_gate * message`. 最后在计算之前，先使用一个 layernorm 进行 normalization.
+- pre-loop layers: 前 6 层，计算一次
+- loop layers, 中间 12 层，计算三次
+- post-loop layers: 最后 6 层，计算一次
 
-对于 attention, 作者使用了 hybrid attention module, local attention 为 SWA (window size 为 1024), global attention 为 GQA, loop layers 不同 pass 不共享 KV cache, 作者还引入了三点改进：
+由于 loop layers 在计算时会循环三次，因此实际上一次 decoding 总共运行 $6 + 12 * 3 + 6 = 48$ layers.
 
-1. convolution, 在 attention 计算完之后，会加入一个 convolution
+计算时，Inkling 2 Mini 会存储 pre-loop layers 和 loop layers 第一次 pass 的输出的 hidden states. 从 loop layers 第二次 pass 开始，模型在计算 attention layer 和 FFN layer 之前，首先会通过 block attention residual 来汇总历史 query, key, value 以及 FFN layer 的输入对应的 hidden states, 汇总方式为使用一个 message gate 来对历史汇总的 hidden states 与当前的 message 进行加权，计算方式为 `(1 - forget_gate) * hidden_states + message_gate * message`. 在参与 attention 或者 FFN 计算之前，还会使用一个 layernorm 进行 normalization.
+
+对于 attention, 作者使用了 hybrid attentio, local attention 为 SWA (window size 为 1024), global attention 为 GQA, loop layers 的不同 pass 不共享 KV cache, 作者还引入了以下改进：
+
+1. convolution, 在 attention 计算完之后，会加入一个 convolution, local attention 使用了 static short convolution, global attention 使用了 dynamic convolution.
 2. 对 global attention, 引入 attention sink 来提高长上下文能力
 3. 使用了可学习的相对位置编码
 4. 输出是额外使用一个 output gate 来控制
-5. local attention 使用了 static short convolution, global attention 使用了 dynamic convolution.
+5. 使用 log scaled clip 来提高模型的长上下文能力
 
-对于 FFN, 作者使用了 MoE layers, 路由专家个数为 128, 其中激活 8 个。MoE layer 计算完之后，也会计算一个 convolution. 对于 MoE experts 的激活函数，作者使用了基于 softcat 的 SwiGLU.
+对于 FFN, 作者使用了 MoE layers, 路由专家个数为 128, 其中激活 8 个。MoE layer 计算完之后，也会计算一个 convolution. 对于 MoE experts 的激活函数，作者使用了基于 softcat 的 SwiGLU. 作者还会对 router weights 进行 scale.
 
 对于 speculative decoding, 作者使用了 DSpark drafter.
