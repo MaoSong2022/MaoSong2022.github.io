@@ -96,7 +96,7 @@ $$
 容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
 
 $$
-\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{old}}; \theta_{\mathrm{old}}) = \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})=0
+\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{old}}; \theta_{\mathrm{old}}) =0= \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
 $$
 
 并且此时它与目标函数 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 的梯度完全相等，即
@@ -115,7 +115,7 @@ $$
 
 $$
 \mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
-\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big),
+\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
 $$
 
 其中 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) = \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)$，$C > 0$ 为一个常数。
@@ -124,8 +124,15 @@ $$
 
 定理的证明请参考 [@TRPO].
 
-从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 会成为一个不可忽视的误差，导致训练不稳定。
-因此，只有在两个策略较近的时候，我们才能使用这个 surrogate objective, TRPO 基于这个思想，将最终的优化目标定义为如下形式：
+从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 会成为一个不可忽视的误差，导致训练不稳定。为了解决这个问题，我们可以直接对全局下界进行优化，即
+
+$$
+\max_{\theta}\  \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
+$$
+
+基于上面的定理，我们可以保证 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})\geq0$, 即 policy monotonically non-decreasing.
+
+但是，优化上面这个全局下界的问题是，step size 会非常小. 为了解决这个问题， TRPO 应用了 trust region 的思想来增大 step size, 进而提高收敛速率，最终的优化目标为如下形式：
 
 $$
 \begin{aligned}
@@ -137,56 +144,86 @@ $$
 
 这里 $s_t$ 是 $\pi_{\theta_{\mathrm{old}}}$ 的上下文的分布，$\delta_{\mathrm{KL}}$ 是一个超参数用于控制 off-policy 程度。由于 $D_{\mathrm{KL}}^{\max}$ 在 LLM 词表空间中难以直接计算与求导，TRPO 这里使用了平均 KL divergence $\overline{D}_{\mathrm{KL}}$ 来替换。
 
-可以看到，TRPO 实际上是通过将 [Monotonic Policy Improvement Bound](#trpo_bound) 的 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 限制在一定范围之后，再进行目标函数的替换，这样就避免了前面提到的训练不稳定的问题。
-
-为了求解上述带约束问题，TRPO 在 $\theta_{\mathrm{old}}$ 处对 surrogate objective 做一阶泰勒展开 $\mathcal{L}_{\mathrm{surr}} \approx g^\top(\theta - \theta_{\mathrm{old}})$，对平均 KL divergence 做二阶泰勒展开 $\overline{D}_{\mathrm{KL}} \approx \frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中海森矩阵 $H$ 恰为参数空间的 Fisher 信息矩阵）。由拉格朗日乘子法解得自然梯度更新方向 $d = H^{-1} g$，再配合回溯线搜索（Backtracking Line Search）确保非线性真实 KL 约束严格满足：
+由于神经网络的高度非线性 (non-linearity) , 这个约束优化问题并不容易求解. TRPO 的做法是在当前策略 $\theta_{\mathrm{old}}$ 处对 $\mathcal{L}_{\mathrm{surr}}$ 做一阶泰勒展开得到梯度方向 $g$，对 $\overline{D}_{\mathrm{KL}}$ 做二阶泰勒展开得到二次型 $\frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中 $H$ 即 Fisher 信息矩阵）。通过拉格朗日乘子法可得到自然梯度方向 $H^{-1}g$，再结合回溯线搜索调整步长，使实际更新尽可能落在真实的非线性 KL 约束内：
 
 $$
 \theta_{\mathrm{new}} = \theta_{\mathrm{old}} + \alpha^j \sqrt{\frac{2\delta_{\mathrm{KL}}}{g^\top H^{-1} g}}\, H^{-1} g.
 $$
 
-尽管可以用共轭梯度法（Conjugate Gradient）配合海森-向量积避免显式实例化 $|\theta| \times |\theta|$ 的巨型矩阵 $H$，但每一次参数更新仍需要十余次全模型二阶反向传播与多轮前向线搜索校验。在数十亿至数千亿参数的 Transformer 与分布式流水线并行架构中，二阶算子的显存与通信开销完全不可承受，因此，如何简化 TRPO 来应对 LLM 场景下的大规模参数量变成了一个新的问题。
+尽管可以借助 conjugate gradient methods 与 Hessian-Vector Product 避免显式构造 Fisher 信息矩阵 $H$, 但这套求解方案在大规模神经网络，特别是 LLM 场景中实用性太低，主要原因如下：
+
+1. 目前 LLM 使用的算法基本都是一阶梯度算法，如 AdamW, Muon 等，而 TRPO 每次都需要计算 Hessian-Vector Product, 计算与存储开销太高。
+2. 大规模神经网络的 line search 效率非常低，严重影响训练效率高
+
+这两个问题导致 TRPO 的应用范围有限，但是随后的 PPO 解决了 TRPO 计算复杂度高的问题。
 
 ### Proximal Policy Optimization (PPO)
 
-**PPO（Proximal Policy Optimization）** [@PPO] 的破局思路极其简洁实用：**既然信赖域的本质目的只是阻止新旧策略在每个采样词元上的重要性概率比偏离 $1$ 太远，何不省去复杂的二阶 KL 约束，直接在逐词元目标函数里对概率比做裁剪（Clipping）？**
+TRPO 的核心问题在于涉及到了 Fisher 信息矩阵和复杂的 line search. 为了保留 TRPO 的核心思想同时简化求解， PPO (Proximal Policy Optimization, [@PPO] ) 使用了轻量化的 clipping 机制来限制更新幅度。
 
-定义第 $t$ 个生成词元（$t = 1, \dots, T$，$T = |y|$）处的**新旧策略概率比（Probability Ratio）**：
+PPO 的思想非常简单：TRPO 约束的作用是让当前策略 $\pi_{\theta}$ 与 $\pi_{\theta_{\mathrm{old}}}$ 不要相差太远，我们可以使用更简单的 importance sampling ratio clpiing 机制来实现这一点。
+
+我们定义第 $t$ 个 token（$t = 0, \dots, T-1$，$T = |y|$）的 importance sampling ratio 为:
 
 $$
-r_t(\theta) := \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\theta_{\mathrm{old}}}(y_t \mid x, y_{<t})}.
+r_t(\theta) := \frac{\pi_\theta(y_t \mid x, s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid x, s_t)}.
 $$
 
-当刚完成采样、进入第 $1$ 个更新步时，$\theta = \theta_{\mathrm{old}}$，所有词元位置恒有 $r_t(\theta_{\mathrm{old}}) = 1$。
+当 $\theta = \theta_{\mathrm{old}}$ 时，我们有 $r_t(\theta_{\mathrm{old}}) = 1$, 并将 TRPO 的目标函数写作
 
-初学者常有一个疑问：为什么不直接把目标写成硬截断 $\mathrm{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t$，而要在未裁剪项与裁剪项之间套一层 $\min(\cdot)$？
+$$
+\mathcal{J}^{CPI}(\theta) =\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1}r_t(\theta) A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+$$
 
-设想一个应当被强化的好词元（$\hat{A}_t > 0$）在前面的某个 mini-batch 更新中受其他样本牵连，概率意外跌落到了 $r_t(\theta) < 1 - \epsilon$：此时它本来**亟需正梯度把自己拉回正常水平**，但如果直接硬截断在 $[1-\epsilon, 1+\epsilon]$，该区间的函数值变成了常数 $(1-\epsilon)\hat{A}_t$，梯度直接归零，模型永远失去了纠错机会！同理，若一个坏词元（$\hat{A}_t < 0$）意外涨到了 $r_t(\theta) > 1 + \epsilon$，硬截断也会锁死压制它的梯度。
+我们考虑如下目标函数
 
-因此，PPO 只拦截**“顺着优势方向贪得无厌的过冲”**，而完全放行**“逆着优势方向偏离后的回调纠错”**——这就是取**悲观下界（Pessimistic Lower Bound）** $\min(\cdot)$ 的精妙所在：
+$$
+\mathcal{J}^{trunc\_CPI} = \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1}\mathrm{clip}\left(r_t(\theta), 1-\epsilon,1+\epsilon\right) A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+$$
 
-<Wide>
+这里 $\mathrm{clip}(\cdot,\alpha,\beta)$ 为 clip function ($\alpha\leq\beta$), 定义为
+
+$$
+\mathrm{clip}(x,\alpha,\beta) = \begin{cases}
+    \beta, & \text{ if } x > \beta\\
+    x, & \text{ if } x\in [\alpha,\beta]\\
+    \alpha,&\text{ if } x < \alpha
+\end{cases}
+$$
+
+但是，如果直接使用 $\mathcal{J}^{trunc\_CPI}$ 做为目标函数会出现一些问题，我们来看一下分析一下：
+
+| $\hat{A}_t$ | $r_t(\theta)$                  | result                    |
+| ----------- | ------------------------------ | ------------------------- |
+| $> 0$       | $> 1 + \epsilon$               | $(1 + \epsilon)\hat{A}_t$ |
+| $< 0$       | $> 1 + \epsilon$               | $(1 + \epsilon)\hat{A}_t$ |
+| -           | $[1 - \epsilon, 1 + \epsilon]$ | $r_t(\theta)\hat{A}_t$    |
+| $> 0$       | $< 1 - \epsilon$               | $(1 - \epsilon)\hat{A}_t$ |
+| $< 0$       | $< 1 - \epsilon$               | $(1 - \epsilon)\hat{A}_t$ |
+
+可以看到，最终结果与 $\hat{A}_t$ 完全无关，这就导致两个问题：
+
+1. 当 $\hat{A}_t >0$ 并且 $r_t(\theta) < 1 - \epsilon$ 时，此时当前 policy 比旧 policy 更好，但是我们却将更新幅度限制在了 $1 - \epsilon$, 也就是说我们没有鼓励当前 policy 生成更优 action
+2. 当 $\hat{A}_t <0$ 并且 $r_t(\theta) > 1 + \epsilon$ 时，此时当前 policy 比旧 policy 更差，但是我们却将更新幅度限制在了 $1+\epsilon$, 也就是说我们没有惩罚当前 policy 生成更差 action
+
+总的说，我们只考虑了如何限制当前 policy 的更新幅度，但是没有考虑 policy 的更新方向，为了解决上面这两个问题， PPO 进一步使用了 $\min$ 函数来控制，即
 
 $$
 \boxed{
-\mathcal{J}_{\mathrm{PPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{T}\sum_{t=1}^{T} \min\!\Big(r_t(\theta)\hat{A}_t,\; \mathrm{clip}\big(r_t(\theta),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_t\Big)\right]
+\mathcal{J}_{\mathrm{PPO}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1} \min\left(r_t(\theta)\hat{A}_t, \mathrm{clip}\left(r_t(\theta),1-\epsilon,1+\epsilon\right)\hat{A}_t\right)\right]
 }
 $$
 
-</Wide>
+其中裁剪半径 $\epsilon > 0$ 通常取 $0.2$. 可以看到，目标函数的第一项是 $\mathcal{J}^{CPI}(\theta)$, 第二项是 $\mathcal{J}^{trunc\_CPI}$, 通过对这两者取 minimum, 我们可以保证 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 是 $\mathcal{J}^{CPI}(\theta)$ 的一个 lower bound. 现在，当当前 policy 更好时，我们会进行鼓励，反之，当当前 policy 更差时，我们会施加惩罚。这样，policy 就能朝着 advantage 为正的方向移动。
 
-其中裁剪半径 $\epsilon > 0$ 通常取 $0.2$。按优势符号 $\hat{A}_t$ 与概率比 $r_t(\theta)$ 所处区间拆解为四种情形，保护逻辑一目了然：
+我们按照 advantage $\hat{A}_t$ 与 importance sampling ratio $r_t(\theta)$ 可以将结果分类为四种情况：
 
-<Wide>
-
-| 优势符号 $\hat{A}_t$ | 概率比区间 $r_t(\theta)$ |  $\min(\cdot)$ 生效分支   |          对 $\theta$ 的梯度状态           | 物理行为与信赖域保护机制                                                    |
-| :------------------: | :----------------------: | :-----------------------: | :---------------------------------------: | :-------------------------------------------------------------------------- |
-| **$> 0$（好词元）**  |   $\leq 1 + \epsilon$    |  $r_t(\theta)\hat{A}_t$   | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率涨幅尚未超限（或意外跌破 $1-\epsilon$ 需纠错），**正常推高该词元概率**  |
-| **$> 0$（好词元）**  |     $> 1 + \epsilon$     | $(1 + \epsilon)\hat{A}_t$ |          **$0$（上界截断生效）**          | 概率相比旧策略已涨超 $1+\epsilon$，**立即关停梯度**，阻止单轮过度推高       |
-| **$< 0$（坏词元）**  |   $\geq 1 - \epsilon$    |  $r_t(\theta)\hat{A}_t$   | **非零**（$\hat{A}_t \nabla_\theta r_t$） | 概率跌幅尚未超限（或意外涨超 $1+\epsilon$ 需压回），**正常压低该词元概率**  |
-| **$< 0$（坏词元）**  |     $< 1 - \epsilon$     | $(1 - \epsilon)\hat{A}_t$ |          **$0$（下界截断生效）**          | 概率相比旧策略已跌破 $1-\epsilon$，**立即关停梯度**，防止单步将词表分布砸穿 |
-
-</Wide>
+| $\hat{A}_t$ |    $r_t(\theta)$    |           loss            |           gradient            | performance          |
+| :---------: | :-----------------: | :-----------------------: | :---------------------------: | :------------------- |
+|    $> 0$    | $\leq 1 + \epsilon$ |  $r_t(\theta)\hat{A}_t$   | $\hat{A}_t \nabla_\theta r_t$ | 促进 action 概率提高 |
+|    $> 0$    |  $> 1 + \epsilon$   | $(1 + \epsilon)\hat{A}_t$ |              $0$              | 截断，无效数据       |
+|    $< 0$    | $\geq 1 - \epsilon$ |  $r_t(\theta)\hat{A}_t$   | $\hat{A}_t \nabla_\theta r_t$ | 促进 action 概率降低 |
+|    $< 0$    |  $< 1 - \epsilon$   | $(1 - \epsilon)\hat{A}_t$ |              $0$              | 截断，无效数据       |
 
 下面的交互式沙盒直观展示了标准 PPO 对称裁剪，以及第 7 章即将登场的 DAPO 非对称 `Clip-Higher` 与 CISPO 在正负优势下的有效目标曲线和零梯度保护区间：
 
