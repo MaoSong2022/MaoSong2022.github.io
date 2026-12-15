@@ -126,6 +126,14 @@
   border-bottom: 1px dashed var(--alg-rule-mid);
 }
 
+.article-algorithm__output {
+  padding: 0.6rem 1.05rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-color);
+  border-top: 1px dashed var(--alg-rule-mid);
+}
+
 .article-algorithm__io-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -308,6 +316,7 @@
   }
 
   .article-algorithm__io,
+  .article-algorithm__output,
   .article-algorithm__footer {
     padding: 0.5rem 0.75rem;
   }
