@@ -68,6 +68,12 @@ $$
 对 $M$ 条独立同分布采样轨迹取蒙特卡洛（Monte Carlo）样本均值，即得到经典的 **REINFORCE** 算法 [@Williams1992]：
 
 <Algorithm title="Vanilla Policy Gradient (REINFORCE)">
+  <Fragment slot="input">
+    initial policy parameters $\theta_{\mathrm{ref}}$, prompt dataset $\mathcal{D}$, batch size $M$, discount factor $\gamma$, learning rate $\eta$
+  </Fragment>
+  <Fragment slot="output">
+    trained policy $\pi_\theta$
+  </Fragment>
 
 1. **Initialize** policy parameters $\theta_0 \gets \theta_{\mathrm{ref}}$ from pretrained / SFT checkpoint.
 2. **For** iteration $k = 0, 1, \dots$:
