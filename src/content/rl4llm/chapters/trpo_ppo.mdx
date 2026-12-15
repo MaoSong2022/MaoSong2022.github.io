@@ -160,15 +160,22 @@ $$
 相比于 [A2C algorithm](#alg_a2c_with_gae)，TRPO 保持了“采样 $\to$ GAE 优势估计 $\to$ Actor/Critic 更新”的整体骨架，但做出了两处关键改进：**冻结旧策略 $\pi_{\theta_{\mathrm{old}}}$ 作为 behavior policy 以支持对同一批轨迹做多个 mini-batch 的 off-policy 复用**，以及**在每个 mini-batch 上用带 KL 约束的二阶自然梯度与回溯线搜索替代一阶策略梯度更新**：
 
 <Algorithm title="Trust Region Policy Optimization (TRPO)">
+  <Fragment slot="input">
+    policy model $\pi_{\theta}$, critic model $V_{\phi}$, GAE weight $\lambda$, trust region radius $\delta_{\mathrm{KL}}$, lr $\alpha$
+  </Fragment>
 
-- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, discount factor $\gamma$, GAE parameter $\lambda$, KL trust-region radius $\delta_{\mathrm{KL}}$, backtracking coefficient $\alpha \in (0, 1)$.
-- **For** each iteration:
-  1. **Rollout (Freeze Behavior Policy, vs. A2C)**: Snapshot $\theta_{\mathrm{old}} \gets \theta$. Collect a trajectory buffer $\mathcal{D} = \{\tau_i\}$ using behavior policy $\pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$.
-  2. **Advantage & Target Estimation**: Run GAE (Backward Recursion) with $V_\phi$ to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
-  3. **Multi-Mini-Batch Off-Policy Updates (vs. A2C)**: **For** each mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward as $\pi_\theta$ diverges from $\pi_{\theta_{\mathrm{old}}}$):
-     - **Actor Update (IS Surrogate + Trust Region)**: Compute the importance-sampled surrogate gradient $g = \nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ on $\mathcal{B}$, solve $H x \approx g$ via Conjugate Gradient (using Hessian-Vector Products of $\overline{D}_{\mathrm{KL}}$) to obtain $\Delta = \sqrt{\frac{2\delta_{\mathrm{KL}}}{x^\top H x}}\, x$, and run backtracking line search for the smallest $j \in \{0, 1, \dots, J\}$ such that $\theta_{\mathrm{new}} = \theta + \alpha^j \Delta$ improves $\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{new}}; \theta_{\mathrm{old}})$ while satisfying $\overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_{\theta_{\mathrm{new}}}) \le \delta_{\mathrm{KL}}$; update $\theta \gets \theta_{\mathrm{new}}$.
-     - **Critic Update**: Update $\phi$ by minimizing the semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
-  4. **Discard Buffer**: Discard $\mathcal{D}$ after all mini-batch updates finish.
+1. **for** $\text{step} = 1, \dots, M$ **do**
+   - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$
+   - Sample a trajectory buffer $\mathcal{D}_b = \{\tau_i\} \sim \pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$
+   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
+   - **for** each mini-batch $\mathcal{B} \subset \mathcal{D}_b$ **do**
+     - Compute surrogate gradient $g = \nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ on $\mathcal{B}$
+     - Solve $Hx \approx g$ via Conjugate Gradient (using HVP of $\overline{D}_{\mathrm{KL}}$) and set $\Delta = \sqrt{\frac{2\delta_{\mathrm{KL}}}{x^\top H x}}\, x$
+     - Find smallest $j \in \{0, \dots, J\}$ such that $\theta_{\mathrm{new}} = \theta + \alpha^j \Delta$ improves $\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{new}}; \theta_{\mathrm{old}})$ with $\overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_{\theta_{\mathrm{new}}}) \le \delta_{\mathrm{KL}}$; set $\theta \leftarrow \theta_{\mathrm{new}}$
+     - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
+   - Discard $\mathcal{D}_b$
+
+**Output** $\pi_\theta$
 
 </Algorithm>
 
@@ -257,18 +264,23 @@ $$
   caption="PPO 目标函数与梯度的可视化。"
 />
 
-在传统 RL 场景下，PPO 相比 TRPO 的核心改进非常直接：去掉共轭梯度与回溯线搜索，改用一阶优化器对裁剪后的代理目标 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 在同一批轨迹上进行 $K$ 轮 mini-batch 复用更新：
+在传统 RL 场景下，PPO 相比 TRPO 的核心改进非常直接：去掉共轭梯度与回溯线搜索，改用一阶优化器对裁剪后的代理目标 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 在同一批轨迹上切分多个 mini-batch 进行更新：
 
 <Algorithm title="Standard PPO-Clip (Traditional RL)">
+  <Fragment slot="input">
+    policy model $\pi_{\theta}$, critic model $V_{\phi}$, GAE weight $\lambda$, clip ratio $\epsilon$
+  </Fragment>
 
-- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, discount factor $\gamma$, GAE parameter $\lambda$, clipping radius $\epsilon$, reuse epochs $K$, learning rates $\eta_\theta, \eta_\phi$.
-- **For** each iteration:
-  1. **Rollout (Freeze Behavior Policy)**: Snapshot $\theta_{\mathrm{old}} \gets \theta$. Collect a trajectory buffer $\mathcal{D} = \{\tau_i\}$ using behavior policy $\pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$.
-  2. **Advantage & Target Estimation**: Run GAE (Backward Recursion) with $V_\phi$ to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
-  3. **Multi-Mini-Batch Off-Policy Updates (vs. TRPO)**: **For** $k = 1, \dots, K$ and each shuffled mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward as $\pi_\theta$ diverges from $\pi_{\theta_{\mathrm{old}}}$):
-     - **Actor Update (Clipped IS Surrogate + First-Order)**: Compute $r_t(\theta) = \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}$ on $\mathcal{B}$ and update $\theta$ via first-order ascent (e.g., Adam) on $\mathcal{J}_{\mathrm{PPO}}(\theta)$.
-     - **Critic Update**: Update $\phi$ by minimizing the semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
-  4. **Discard Buffer**: Discard $\mathcal{D}$ after all $K$ epochs of mini-batch updates finish.
+1. **for** $\text{step} = 1, \dots, M$ **do**
+   - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$
+   - Sample a trajectory buffer $\mathcal{D}_b = \{\tau_i\} \sim \pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$
+   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
+   - **for** each mini-batch $\mathcal{B} \subset \mathcal{D}_b$ **do**
+     - Compute $r_t(\theta)$ and update $\pi_\theta$ by maximizing $\mathcal{J}_{\mathrm{PPO}}(\theta)$
+     - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
+   - Discard $\mathcal{D}_b$
+
+**Output** $\pi_\theta$
 
 </Algorithm>
 
@@ -282,15 +294,22 @@ $$
 完整的 LLM PPO 算法流程如下：
 
 <Algorithm title="PPO-Clip for LLMs">
+  <Fragment slot="input">
+    policy model $\pi_{\theta}$, critic model $V_{\phi}$, reward model $R(\cdot,\cdot)$, reference model $\pi_{\mathrm{ref}}$, task prompts $\mathcal{D}$; GAE weight $\lambda$, clip ratio $\epsilon$, KL penalty ratio $\beta$
+  </Fragment>
 
-- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, **frozen reference model $\pi_{\mathrm{ref}}$**, reward model / verifier $R(\cdot, \cdot)$, KL penalty $\beta$, discount factor $\gamma$, GAE parameter $\lambda$, clipping radius $\epsilon$, reuse epochs $K$.
-- **For** each iteration:
-  1. **Rollout (Freeze Behavior Policy, vs. Standard PPO)**: Snapshot $\theta_{\mathrm{old}} \gets \theta,\ \phi_{\mathrm{old}} \gets \phi$. Sample prompts $x \sim \mathcal{D}_{\mathrm{prompt}}$ and generate responses $y = (y_1, \dots, y_T) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ into buffer $\mathcal{D}$, caching detached **$\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$**, $\log \pi_{\mathrm{ref}}(y_t \mid s_t)$, $V_{\phi_{\mathrm{old}}}(s_t)$, and **`response_mask`**.
-  2. **Advantage & Target Estimation (KL-Shaped Rewards + Masked GAE, vs. Standard PPO)**: Construct token rewards $r_t = -\beta\big(\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t) - \log \pi_{\mathrm{ref}}(y_t \mid s_t)\big) + \mathbb{I}[t = T]\, R(x, y)$; run `compute_masked_gae` over `response_mask == 1` to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_{\phi_{\mathrm{old}}}(s_t)\big]$.
-  3. **Multi-Mini-Batch Off-Policy Updates (Masked, vs. Standard PPO)**: **For** $k = 1, \dots, K$ and each shuffled mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward):
-     - **Actor Update (Log-Space Ratio + Masked Clipped Surrogate)**: Whiten $\hat{A}_t^{\mathrm{GAE}}$ strictly on `response_mask == 1`, recover $r_t(\theta) = \exp\big(\log \pi_\theta(y_t \mid s_t) - \log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)\big)$, and update $\theta$ via first-order ascent on masked $\mathcal{J}_{\mathrm{PPO}}(\theta)$.
-     - **Critic Update**: Update $\phi$ by minimizing the masked semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
-  4. **Discard Buffer**: Discard $\mathcal{D}$ after all $K$ epochs of mini-batch updates finish.
+1. **for** $\text{step} = 1, \dots, M$ **do**
+   - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$ and critic snapshot $V_{\phi_{\mathrm{old}}} \leftarrow V_\phi$
+   - Sample a batch of prompts $\mathcal{D}_b \subset \mathcal{D}$
+   - Sample responses $y = (y_1, \dots, y_T) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ for each $x \in \mathcal{D}_b$, caching $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$, $\log \pi_{\mathrm{ref}}(y_t \mid s_t)$, $V_{\phi_{\mathrm{old}}}(s_t)$
+   - Compute token rewards $r_t = -\beta\big(\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t) - \log \pi_{\mathrm{ref}}(y_t \mid s_t)\big) + \mathbb{I}[t = T]\, R(x, y)$
+   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_{\phi_{\mathrm{old}}}(s_t)\big]$
+   - **for** each mini-batch $\mathcal{B} \subset \mathcal{D}_b$ **do**
+     - Whiten $\hat{A}_t^{\mathrm{GAE}}$ and recover $r_t(\theta)$
+     - Update policy $\pi_\theta$ by maximizing masked $\mathcal{J}_{\mathrm{PPO}}(\theta)$
+     - Update critic $V_\phi$ by minimizing masked $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
+
+**Output** $\pi_\theta$
 
 </Algorithm>
 
