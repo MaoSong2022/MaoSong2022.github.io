@@ -75,14 +75,19 @@ $$
 />
 
 <Algorithm title="GRPO Training Loop">
+  <Fragment slot="input">
+    prompt dataset $\mathcal{D}$, initial/reference model $\pi_{\mathrm{ref}}$, Verifier $R(\cdot)$, group size $G$
+  </Fragment>
+  <Fragment slot="output">
+    trained policy $\pi_\theta$
+  </Fragment>
 
-- **Input**: Prompt dataset $\mathcal{D}$, initial/reference model $\pi_{\mathrm{ref}}$, Verifier $R(\cdot)$, group size $G$.
-- **Initialize**: Trainable Actor $\pi_\theta \gets \pi_{\mathrm{ref}}$ (**no Critic model instantiated**).
-- **For** each outer iteration:
-  1. Sample a mini-batch of $N_p$ prompts $\{x\}$ from $\mathcal{D}$ and snapshot $\pi_{\theta_{\mathrm{old}}} \gets \pi_\theta$.
-  2. For each prompt $x$, concurrently generate $G$ responses $\{y^{(i)}\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ with shared prompt KV cache.
-  3. Evaluate terminal task scores $R_i = R(x, y^{(i)})$ and compute group-normalized advantages $\hat{A}_i = (R_i - \mu_G) / (\sigma_G + \varepsilon_{\mathrm{std}})$.
-  4. Iterate $K$ mini-batch updates over the $N_p \times G$ trajectories to maximize $\mathcal{J}_{\mathrm{GRPO}}(\theta)$.
+1. Initialize trainable Actor $\pi_\theta \gets \pi_{\mathrm{ref}}$ (**no Critic model instantiated**).
+2. **for** each outer iteration **do**
+   - Sample a mini-batch of $N_p$ prompts $\{x\}$ from $\mathcal{D}$ and snapshot $\pi_{\theta_{\mathrm{old}}} \gets \pi_\theta$.
+   - For each prompt $x$, concurrently generate $G$ responses $\{y^{(i)}\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ with shared prompt KV cache.
+   - Evaluate terminal task scores $R_i = R(x, y^{(i)})$ and compute group-normalized advantages $\hat{A}_i = (R_i - \mu_G) / (\sigma_G + \varepsilon_{\mathrm{std}})$.
+   - Iterate $K$ mini-batch updates over the $N_p \times G$ trajectories to maximize $\mathcal{J}_{\mathrm{GRPO}}(\theta)$.
 
 </Algorithm>
 
