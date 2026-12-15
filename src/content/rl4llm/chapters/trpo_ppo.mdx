@@ -163,6 +163,9 @@ $$
   <Fragment slot="input">
     policy model $\pi_{\theta}$, critic model $V_{\phi}$, GAE weight $\lambda$, trust region radius $\delta_{\mathrm{KL}}$, lr $\alpha$
   </Fragment>
+  <Fragment slot="output">
+    trained policy $\pi_\theta$
+  </Fragment>
 
 1. **for** $\text{step} = 1, \dots, M$ **do**
    - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$
@@ -174,8 +177,6 @@ $$
      - Find smallest $j \in \{0, \dots, J\}$ such that $\theta_{\mathrm{new}} = \theta + \alpha^j \Delta$ improves $\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{new}}; \theta_{\mathrm{old}})$ with $\overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_{\theta_{\mathrm{new}}}) \le \delta_{\mathrm{KL}}$; set $\theta \leftarrow \theta_{\mathrm{new}}$
      - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
    - Discard $\mathcal{D}_b$
-
-**Output** $\pi_\theta$
 
 </Algorithm>
 
@@ -270,6 +271,9 @@ $$
   <Fragment slot="input">
     policy model $\pi_{\theta}$, critic model $V_{\phi}$, GAE weight $\lambda$, clip ratio $\epsilon$
   </Fragment>
+  <Fragment slot="output">
+    trained policy $\pi_\theta$
+  </Fragment>
 
 1. **for** $\text{step} = 1, \dots, M$ **do**
    - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$
@@ -279,8 +283,6 @@ $$
      - Compute $r_t(\theta)$ and update $\pi_\theta$ by maximizing $\mathcal{J}_{\mathrm{PPO}}(\theta)$
      - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
    - Discard $\mathcal{D}_b$
-
-**Output** $\pi_\theta$
 
 </Algorithm>
 
@@ -297,6 +299,9 @@ $$
   <Fragment slot="input">
     policy model $\pi_{\theta}$, critic model $V_{\phi}$, reward model $R(\cdot,\cdot)$, reference model $\pi_{\mathrm{ref}}$, task prompts $\mathcal{D}$; GAE weight $\lambda$, clip ratio $\epsilon$, KL penalty ratio $\beta$
   </Fragment>
+  <Fragment slot="output">
+    trained policy $\pi_\theta$
+  </Fragment>
 
 1. **for** $\text{step} = 1, \dots, M$ **do**
    - Update the old policy model $\pi_{\theta_{\mathrm{old}}} \leftarrow \pi_\theta$ and critic snapshot $V_{\phi_{\mathrm{old}}} \leftarrow V_\phi$
@@ -308,8 +313,6 @@ $$
      - Whiten $\hat{A}_t^{\mathrm{GAE}}$ and recover $r_t(\theta)$
      - Update policy $\pi_\theta$ by maximizing masked $\mathcal{J}_{\mathrm{PPO}}(\theta)$
      - Update critic $V_\phi$ by minimizing masked $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$
-
-**Output** $\pi_\theta$
 
 </Algorithm>
 
