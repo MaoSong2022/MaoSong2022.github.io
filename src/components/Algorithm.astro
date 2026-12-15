@@ -50,30 +50,32 @@ const titleId = id ? `${id}-title` : undefined;
     }
   </figcaption>
   {
-    (hasInput || hasOutput) && (
+    hasInput && (
       <div class="article-algorithm__io">
-        {hasInput && (
-          <div class="article-algorithm__io-row">
-            <span class="article-algorithm__io-key">Input:</span>
-            <div class="article-algorithm__io-val">
-              <slot name="input" />
-            </div>
+        <div class="article-algorithm__io-row">
+          <span class="article-algorithm__io-key">Input:</span>
+          <div class="article-algorithm__io-val">
+            <slot name="input" />
           </div>
-        )}
-        {hasOutput && (
-          <div class="article-algorithm__io-row">
-            <span class="article-algorithm__io-key">Output:</span>
-            <div class="article-algorithm__io-val">
-              <slot name="output" />
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     )
   }
   <div class="article-algorithm__body">
     <slot />
   </div>
+  {
+    hasOutput && (
+      <div class="article-algorithm__output">
+        <div class="article-algorithm__io-row">
+          <span class="article-algorithm__io-key">Output:</span>
+          <div class="article-algorithm__io-val">
+            <slot name="output" />
+          </div>
+        </div>
+      </div>
+    )
+  }
   {
     hasFooter && (
       <div class="article-algorithm__footer">
