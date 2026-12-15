@@ -7,35 +7,33 @@ import Wide from "../../../components/Wide.astro";
 
 ## Policy Improvement Methods
 
-上一节中，我们通过引入 critic model 与 GAE, 将 policy gradient 的 variance 限制在一个可控的范围内。
-但是，actor-critic methods 仍然存在两个问题：
+上一节中，我们通过引入 critic model 与 GAE, 将 policy gradient 的 variance 限制在一个可控的范围内。但是 actor-critic methods 仍然存在两个问题。
 
-在讨论这两个问题之前，我们先明确两个概念：在 RL 中，负责与环境交互、采集数据的策略称为 **behavior policy**, 而被梯度更新优化的策略称为 **target policy**. 当两者相同时，我们称算法为 **on-policy**; 当两者不同（即用旧策略或其它策略采集的数据来更新当前策略）时，我们称该算法为 **off-policy**.
+我们先给出 on-policy 和 off-policy 的定义。在 RL 中，我们称负责与环境交互、采集数据的策略为 **behavior policy**, 称不断更新优化的策略为 **target policy**. 当两者相同（采集的数据始终来自当前最新的策略）时，我们称算法为 **on-policy**; 当两者不同（即用旧策略或其它策略采集的数据来更新当前策略）时，我们称该算法为 **off-policy**.
 
-第一个问题是对学习率敏感，由于 actor-critic methods 是严格 on-policy 的, policy model $\pi_{\theta}$ 既是 target policy, 也是 behavior policy, 一旦我们的学习率设置过大，模型产出的数据质量下降，模型本身也会因低质量数据参与训练而进一步受到影响，最终导致训练崩溃
+Actor-critic methods 的第一个问题是对学习率敏感，由于 actor-critic methods 是严格 on-policy 的, policy model $\pi_{\theta}$ 既是 target policy, 也是 behavior policy, 一旦我们的学习率设置过大，模型产出的数据质量下降，模型本身也会因低质量数据参与训练而进一步受到影响，最终导致训练崩溃。
 
-第二个问题是数据使用效率低，严格 on-policy 意味着每一次更新之后，先前采样的轨迹就必须全部丢弃。在 LLM 场景下，采样的算力和时间开销很高，下图展示了 Microsoft AI 在 RL 训练时不同任务类型轨迹采样的时间分布，可以看到，对于复杂任务比如 software engineering, 采样时间的中位数为 1.5 个小时，如果基于严格 on-policy 更新的话，整体训练效率会很低。
+第二个问题是数据使用效率低，严格 on-policy 意味着每一次更新之后，先前采样的轨迹就必须全部丢弃。在 LLM 场景下，采样的算力和时间开销很高，下图展示了 Microsoft AI 在 RL 训练时不同任务类型轨迹采样的时间分布 [@MAI-RL-Infra]，可以看到，对于复杂任务比如 software engineering, 采样时间的中位数为 1.5 小时，如果基于严格 on-policy 更新的话，整体训练效率会很低。
 
 <HtmlEmbed
   src="embeds/rl-rollout-duration.html"
   title="Rollout Duration by Task Type (1.13M Production Rollouts)"
-  caption="不同任务类型下单个 rollout 的耗时分布, sourced from https://microsoft.ai/news/rl-infrastructure-at-microsoft-ai/."
+  caption="不同任务类型下单个 rollout 的耗时分布"
 />
 
 因此我们希望能够复用旧策略采样的数据来进行更新，进而减少算力损耗并提高数据使用效率。
 
 我们将这两个问题合并为一个问题
 
-> 如何通过旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采样的轨迹数据，安全且有效地优化当前策略 $\pi_{\theta}$.
+> 如何通过旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采样的轨迹数据，**安全**且**高效**地优化当前策略 $\pi_{\theta}$.
 
 ### Policy Improvement Theorem
 
-为了复用数据，我们在每次迭代中先冻结当前策略作为 behavior policy $\pi_{\theta_{\mathrm{old}}}$, 用这个 behavior policy 采集一批轨迹存入 trajectory buffer, 随后我们基于这批数据对 target policy $\pi_\theta$ 连续执行多个 mini-batch 的梯度更新。
+为了复用旧策略采样的轨迹数据，我们在每次迭代中先冻结当前策略 $\pi_{\theta}$ 作为 behavior policy $\pi_{\theta_{\mathrm{old}}}$, 然后我们用这个 behavior policy 采集一批轨迹存入 trajectory buffer, 接下来我们基于这批数据对 target policy $\pi_\theta$ 连续执行多个 mini-batch 的梯度更新。
 
-对于第 $1$ 次更新，由于 $\pi_\theta = \pi_{\theta_{\mathrm{old}}}$, 这仍是标准的 on-policy update; 但从第 $2$ 次更新起，$\pi_\theta$ 就已经偏离了 $\pi_{\theta_{\mathrm{old}}}$, 更新变成了 off-policy update,
-此时，我们希望更新后的新策略不会比旧策略更差，即实现目标函数的单调增加: $\mathcal{J}(\pi_\theta) \ge \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$.
+对于第 $1$ 次更新，由于 $\pi_\theta = \pi_{\theta_{\mathrm{old}}}$, 这仍是标准的 on-policy update; 但从第 $2$ 次更新起，$\pi_\theta$ 就已经偏离了 $\pi_{\theta_{\mathrm{old}}}$, 更新变成了 off-policy update, 此时，我们希望更新后的新策略不会比旧策略更差，即实现目标函数的单调增加: $\mathcal{J}(\pi_\theta) \ge \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$.
 
-因此，我们不再孤立看待 $\mathcal{J}(\pi_\theta)$, 而是转而考察新策略相对于旧策略的 **性能提升量** $\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 由于当前迭代中 $\pi_{\theta_{\mathrm{old}}}$ 是冻结的，$\mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 对 $\theta$ 而言只是常数，最大化 $\mathcal{J}(\pi_\theta)$ 本身与最大化该提升量完全等价。 **Performance Difference Lemma** [@Kakade2002] 给出了这个性能提升量的定义：
+基于单调增加这个目标，我们不再考虑目标函数 $\mathcal{J}(\pi_\theta)$, 而是转而考察新策略相对于旧策略的 performance difference $\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 由于当前迭代中 $\pi_{\theta_{\mathrm{old}}}$ 是冻结的，$\mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 对 $\theta$ 而言只是常数，最大化 $\mathcal{J}(\pi_\theta)$ 本身与最大化 performance difference 完全等价。 **Performance Difference Lemma** [@Kakade2002] 给出了这个性能提升量的定量分析：
 
 <Theorem variant="lemma" title="Performance Difference Lemma" id="performance_difference_lemma">
 
@@ -49,7 +47,7 @@ $$
 
 <Theorem variant="proof" title="Telescoping sum over trajectory states">
 
-对任意一条长度为 $T$、终止状态满足 $V^{\pi_{\theta_{\mathrm{old}}}}(s_{T}) = 0$ 的轨迹 $\tau = (s_0, y_0, r_0, \dots, s_T, y_T, r_T, s_{T})$，我们展开初始状态价值可以得到：
+对任意一条长度为 $T$、终止状态满足 $V^{\pi_{\theta_{\mathrm{old}}}}(s_{T}) = 0$ 的轨迹 $\tau = (s_0, y_0, r_0, \dots, s_{T-1}, y_{T-1}, r_{T-1}, s_{T})$，我们展开初始状态价值可以得到：
 
 $$
 \sum_{t=0}^{T-1}\left(\gamma^{t+1} V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - \gamma^{t} V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\right) = \gamma^T V^{\pi_{\theta_{\mathrm{old}}}}(s_{T}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_0) = -V^{\pi_{\theta_{\mathrm{old}}}}(s_0)
@@ -71,27 +69,30 @@ $$
 
 </Theorem>
 
-这个恒等式说明只要新策略 $\pi_{\theta}$ 在自己访问到的每一个前缀状态 $s_t$ 上，倾向于挑选那些相对于旧策略平均水平而言具有正优势（$A^\pi_{\theta_{\mathrm{old}}}(s_t, y_t) > 0$）的action/token, 最终期望回报就一定严格提高。然而，上式仍无法直接拿来优化 $\pi_\theta$, 这是因为 $\tau$ 需要从当前策略 $\pi_\theta$ 获得，而我们手头只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采好的固定数据。TRPO 则通过 importance sampling 和 trust region 解决了这个问题。
+这个恒等式说明只要新策略 $\pi_{\theta}$ 在自己访问到的每一个前缀状态 $s_t$ 上，倾向于挑选那些相对于旧策略平均水平而言具有正优势（$A^\pi_{\theta_{\mathrm{old}}}(s_t, y_t) > 0$）的 action/token, 最终期望回报就一定严格提高。
+
+虽然我们给出了 performance difference 的定义，但是我们无法直接基于 performance difference 来优化 $\pi_\theta$, 这是因为 $\tau$ 基于当前策略 $\pi_\theta$ , 而我们采样的时候只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ . 为了解决这个问题，TRPO 使用了 importance sampling 和 trust region 两个技巧。
 
 ### Trust Region Policy Optimization (TRPO)
 
-为了摆脱 [Performance Difference Lemma](#performance_difference_lemma) 对当前策略 $\pi_{\theta}$ 重新采样的依赖，TRPO (Trust Region Policy Optimization, [@TRPO]) 提出了两点关键改进。
+为了摆脱 [Performance Difference Lemma](#performance_difference_lemma) 对当前策略 $\pi_{\theta}$ 的依赖，TRPO (Trust Region Policy Optimization, [@TRPO]) 提出了两点关键改进。
 
-第一个改进是通过 importance sampling 来转换采样分布，TRPO 利用 importance sampling 将 action/token level 的 performance difference 改写成如下形式：
+第一个改进是通过 importance sampling 来转换采样分布从而解决动作采样需要依赖当前策略的问题，TRPO 利用 importance sampling 将 action/token level 的 performance difference 改写成如下形式：
 
 $$
 \mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_{t})}\!\big[A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\big]
 = \mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\left[\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
 $$
 
-这里 $y_t \sim \pi_\theta(\cdot \mid s_t)$. 这样我们的采样的分布也基于 $\pi_{\theta_{\mathrm{old}}}$ 了。$\pi_{\theta}$ 只需要计算每个 action/token 的概率就可以了。
+这里 $y_t \sim \pi_\theta(\cdot \mid s_t)$. 这样我们动作采样的分布基于 $\pi_{\theta_{\mathrm{old}}}$ 而不是 $\pi_{\theta}$. $\pi_{\theta}$ 只需要计算每个 action/token 的概率就可以了。
 
-需要注意的是，根据定义 $y_t \sim \pi_\theta(\cdot\mid s_t)$, 这里的 $s_t=(s_0,y_0,\dots,y_{t-1})$ 是 policy $\pi_{\theta}$ 产生的上下文分布。
-为了解决计算依赖 $\pi_{\theta}$ 产生的上下文 $s_t$ 的问题，TRPO 提出了第二个改进，将 $\pi_{\theta}$ 产生的上下文的分布 $s_t$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 产生的上下文的分布，这样我们就得到了 TRPO 的 surrogate objective:
+需要注意的是，根据定义 $y_t \sim \pi_\theta(\cdot\mid s_t)$, 这里的 $s_t=(s_0,y_0,\dots,y_{t-1})$ 是 policy $\pi_{\theta}$ 产生的状态分布。为了解决依赖 $\pi_{\theta}$ 产生的状态 $s_t$ 的问题，TRPO 提出了第二个改进，将 $\pi_{\theta}$ 产生的状态分布 $s_t$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 产生的状态分布，这样我们就得到了 TRPO 的 surrogate objective:
 
 $$
 \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
+
+在实际实现与现代 LLM 训练中，我们通常不会显式保留 $\gamma^t$ 这个 discount factor, 而是将其吸收到状态分布与优势函数 $A^{\pi_{\theta_{\mathrm{old}}}}$ 中，或在有限长度的生成任务中我们直接取 $\gamma = 1$, 为了简化，后续我们将不再保留 $\gamma^t$.
 
 容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
 
@@ -127,35 +128,56 @@ $$
 从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$, 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 会成为一个不可忽视的误差，导致训练不稳定。为了解决这个问题，我们可以直接对全局下界进行优化，即
 
 $$
-\max_{\theta}\  \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
+\theta^* = \arg\max_{\theta}\  \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
 $$
 
-基于上面的定理，我们可以保证 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})\geq0$, 即 policy monotonically non-decreasing.
+基于上面的定理，我们可以保证
 
-但是，优化上面这个全局下界的问题是，step size 会非常小. 为了解决这个问题， TRPO 应用了 trust region 的思想来增大 step size, 进而提高收敛速率，最终的优化目标为如下形式：
+$$
+\mathcal{J}(\pi_{\theta^*}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})\geq\mathcal{J}(\pi_{\theta_{\mathrm{old}}}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})=0,
+$$
+
+即 policy monotonically non-decreasing.
+
+但是，优化上面这个全局下界的问题是，step size 会非常小（step size 大的话，第二项 KL divergence 会影响目标函数值）。为了解决这个问题， TRPO 应用了 trust region 的思想来增大 step size, 进而提高收敛速率，最终的优化目标为如下形式：
 
 $$
 \begin{aligned}
-    \max_{\theta}\ &\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=0}^{T-1}\gamma^{t} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]\\
+    \max_{\theta}\ &\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]\\
 \mathrm{s.t.}\ &
 \overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)=\mathbb{E}_{s_t}\left[D_{\mathrm{KL}}\left(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\right)\right] \leq \delta_{\mathrm{KL}}
 \end{aligned}
 $$
 
-这里 $s_t$ 是 $\pi_{\theta_{\mathrm{old}}}$ 的上下文的分布，$\delta_{\mathrm{KL}}$ 是一个超参数用于控制 off-policy 程度。由于 $D_{\mathrm{KL}}^{\max}$ 在 LLM 词表空间中难以直接计算与求导，TRPO 这里使用了平均 KL divergence $\overline{D}_{\mathrm{KL}}$ 来替换。
+这里 $s_t$ 是 $\pi_{\theta_{\mathrm{old}}}$ 的状态分布，$\delta_{\mathrm{KL}}$ 是一个超参数用于控制 off-policy 程度。由于 $D_{\mathrm{KL}}^{\max}$ 在 LLM 词表空间中难以直接计算与求导，TRPO 这里使用了平均 KL divergence $\overline{D}_{\mathrm{KL}}$ 来替换。
 
-由于神经网络的高度非线性 (non-linearity) , 这个约束优化问题并不容易求解. TRPO 的做法是在当前策略 $\theta_{\mathrm{old}}$ 处对 $\mathcal{L}_{\mathrm{surr}}$ 做一阶泰勒展开得到梯度方向 $g$，对 $\overline{D}_{\mathrm{KL}}$ 做二阶泰勒展开得到二次型 $\frac{1}{2}(\theta - \theta_{\mathrm{old}})^\top H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中 $H$ 即 Fisher 信息矩阵）。通过拉格朗日乘子法可得到自然梯度方向 $H^{-1}g$，再结合回溯线搜索调整步长，使实际更新尽可能落在真实的非线性 KL 约束内：
+由于神经网络的高度非线性 (non-linearity) , 这个约束优化问题并不容易求解。TRPO 的做法是在当前策略 $\theta_{\mathrm{old}}$ 处对 $\mathcal{L}_{\mathrm{surr}}$ 做一阶泰勒展开得到梯度方向 $g$，对 $\overline{D}_{\mathrm{KL}}$ 做二阶泰勒展开得到二次型 $\frac{1}{2}(\theta - \theta_{\mathrm{old}})^T H (\theta - \theta_{\mathrm{old}}) \le \delta_{\mathrm{KL}}$（其中 $H$ 是 Fisher 信息矩阵）。通过拉格朗日乘子法可得到自然梯度方向 $H^{-1}g$，再结合回溯线搜索调整步长，使实际更新尽可能落在真实的非线性 KL 约束内：
 
 $$
 \theta_{\mathrm{new}} = \theta_{\mathrm{old}} + \alpha^j \sqrt{\frac{2\delta_{\mathrm{KL}}}{g^\top H^{-1} g}}\, H^{-1} g.
 $$
 
-尽管可以借助 conjugate gradient methods 与 Hessian-Vector Product 避免显式构造 Fisher 信息矩阵 $H$, 但这套求解方案在大规模神经网络，特别是 LLM 场景中实用性太低，主要原因如下：
+相比于 [A2C algorithm](#alg_a2c_with_gae)，TRPO 保持了“采样 $\to$ GAE 优势估计 $\to$ Actor/Critic 更新”的整体骨架，但做出了两处关键改进：**冻结旧策略 $\pi_{\theta_{\mathrm{old}}}$ 作为 behavior policy 以支持对同一批轨迹做多个 mini-batch 的 off-policy 复用**，以及**在每个 mini-batch 上用带 KL 约束的二阶自然梯度与回溯线搜索替代一阶策略梯度更新**：
+
+<Algorithm title="Trust Region Policy Optimization (TRPO)">
+
+- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, discount factor $\gamma$, GAE parameter $\lambda$, KL trust-region radius $\delta_{\mathrm{KL}}$, backtracking coefficient $\alpha \in (0, 1)$.
+- **For** each iteration:
+  1. **Rollout (Freeze Behavior Policy, vs. A2C)**: Snapshot $\theta_{\mathrm{old}} \gets \theta$. Collect a trajectory buffer $\mathcal{D} = \{\tau_i\}$ using behavior policy $\pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$.
+  2. **Advantage & Target Estimation**: Run GAE (Backward Recursion) with $V_\phi$ to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
+  3. **Multi-Mini-Batch Off-Policy Updates (vs. A2C)**: **For** each mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward as $\pi_\theta$ diverges from $\pi_{\theta_{\mathrm{old}}}$):
+     - **Actor Update (IS Surrogate + Trust Region)**: Compute the importance-sampled surrogate gradient $g = \nabla_\theta \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ on $\mathcal{B}$, solve $H x \approx g$ via Conjugate Gradient (using Hessian-Vector Products of $\overline{D}_{\mathrm{KL}}$) to obtain $\Delta = \sqrt{\frac{2\delta_{\mathrm{KL}}}{x^\top H x}}\, x$, and run backtracking line search for the smallest $j \in \{0, 1, \dots, J\}$ such that $\theta_{\mathrm{new}} = \theta + \alpha^j \Delta$ improves $\mathcal{L}_{\mathrm{surr}}(\theta_{\mathrm{new}}; \theta_{\mathrm{old}})$ while satisfying $\overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_{\theta_{\mathrm{new}}}) \le \delta_{\mathrm{KL}}$; update $\theta \gets \theta_{\mathrm{new}}$.
+     - **Critic Update**: Update $\phi$ by minimizing the semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
+  4. **Discard Buffer**: Discard $\mathcal{D}$ after all mini-batch updates finish.
+
+</Algorithm>
+
+尽管我们可以借助 conjugate gradient methods 与 Hessian-Vector Product 避免显式构造 Fisher 信息矩阵 $H$, 但这套求解方案在大规模神经网络，特别是 LLM 场景中实用性太低，主要原因如下：
 
 1. 目前 LLM 使用的算法基本都是一阶梯度算法，如 AdamW, Muon 等，而 TRPO 每次都需要计算 Hessian-Vector Product, 计算与存储开销太高。
-2. 大规模神经网络的 line search 效率非常低，严重影响训练效率高
+2. 大规模神经网络的 line search 效率非常低，严重影响训练效率。
 
-这两个问题导致 TRPO 的应用范围有限，但是随后的 PPO 解决了 TRPO 计算复杂度高的问题。
+这两个问题导致 TRPO 在 LLM 场景下的应用范围有限，随后的 PPO 解决了 TRPO 计算复杂度高的问题。
 
 ### Proximal Policy Optimization (PPO)
 
@@ -166,22 +188,22 @@ PPO 的思想非常简单：TRPO 约束的作用是让当前策略 $\pi_{\theta}
 我们定义第 $t$ 个 token（$t = 0, \dots, T-1$，$T = |y|$）的 importance sampling ratio 为:
 
 $$
-r_t(\theta) := \frac{\pi_\theta(y_t \mid x, s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid x, s_t)}.
+r_t(\theta) := \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}
 $$
 
-当 $\theta = \theta_{\mathrm{old}}$ 时，我们有 $r_t(\theta_{\mathrm{old}}) = 1$, 并将 TRPO 的目标函数写作
+当 $\theta = \theta_{\mathrm{old}}$ 时，我们有 $r_t(\theta_{\mathrm{old}}) = 1$, 我们将 TRPO 的目标函数写作
 
 $$
 \mathcal{J}^{CPI}(\theta) =\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1}r_t(\theta) A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
-我们考虑如下目标函数
+这里 CPI 代表 conservative policy iteration, 我们考虑如下目标函数 truncation CPI:
 
 $$
 \mathcal{J}^{trunc\_CPI} = \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=0}^{T-1}\mathrm{clip}\left(r_t(\theta), 1-\epsilon,1+\epsilon\right) A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
-这里 $\mathrm{clip}(\cdot,\alpha,\beta)$ 为 clip function ($\alpha\leq\beta$), 定义为
+其中裁剪半径 $\epsilon > 0$ 通常取 $0.2$. 这里 $\mathrm{clip}(\cdot,\alpha,\beta)$ 为 clip function ($\alpha\leq\beta$), 定义为
 
 $$
 \mathrm{clip}(x,\alpha,\beta) = \begin{cases}
@@ -191,7 +213,9 @@ $$
 \end{cases}
 $$
 
-但是，如果直接使用 $\mathcal{J}^{trunc\_CPI}$ 做为目标函数会出现一些问题，我们来看一下分析一下：
+可以看到， truncation CPI 将 $r_t(\theta)$ 限制在 $[1-\epsilon, 1+\epsilon]$ 区间内。相比于 TRPO 的 trust region 严格要求在所有 token 上都满足约束，truncation CPI 仅要求当前采样的 token 上满足约束，这样就大大简化了计算开销。
+
+但是，如果直接使用 $\mathcal{J}^{trunc\_CPI}$ 做为最终优化目标会出现问题，我们来分析一下：
 
 | $\hat{A}_t$ | $r_t(\theta)$                  | result                    |
 | ----------- | ------------------------------ | ------------------------- |
@@ -214,7 +238,7 @@ $$
 }
 $$
 
-其中裁剪半径 $\epsilon > 0$ 通常取 $0.2$. 可以看到，目标函数的第一项是 $\mathcal{J}^{CPI}(\theta)$, 第二项是 $\mathcal{J}^{trunc\_CPI}$, 通过对这两者取 minimum, 我们可以保证 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 是 $\mathcal{J}^{CPI}(\theta)$ 的一个 lower bound. 现在，当当前 policy 更好时，我们会进行鼓励，反之，当当前 policy 更差时，我们会施加惩罚。这样，policy 就能朝着 advantage 为正的方向移动。
+可以看到，目标函数的第一项是 $\mathcal{J}^{CPI}(\theta)$, 第二项是 $\mathcal{J}^{trunc\_CPI}$, 通过对这两者取 minimum, 我们可以保证 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 是 $\mathcal{J}^{CPI}(\theta)$ 的一个 lower bound. 现在，当当前 policy 更好时，我们会进行鼓励，反之，当当前 policy 更差时，我们会施加惩罚。这样，policy 就能朝着 advantage 为正的方向移动。
 
 我们按照 advantage $\hat{A}_t$ 与 importance sampling ratio $r_t(\theta)$ 可以将结果分类为四种情况：
 
@@ -225,35 +249,54 @@ $$
 |    $< 0$    | $\geq 1 - \epsilon$ |  $r_t(\theta)\hat{A}_t$   | $\hat{A}_t \nabla_\theta r_t$ | 促进 action 概率降低 |
 |    $< 0$    |  $< 1 - \epsilon$   | $(1 - \epsilon)\hat{A}_t$ |              $0$              | 截断，无效数据       |
 
-下面的交互式沙盒直观展示了标准 PPO 对称裁剪，以及第 7 章即将登场的 DAPO 非对称 `Clip-Higher` 与 CISPO 在正负优势下的有效目标曲线和零梯度保护区间：
+下面的交互式沙盒直观展示了标准 PPO 在不同优势值 $\hat{A}_t$、重要性采样比率 $r_t(\theta)$ 与裁剪半径 $\epsilon$ 下的代理目标函数曲线与梯度变化：
 
 <HtmlEmbed
   src="embeds/ppo-clipping-sandbox.html"
-  title="Interactive Sandbox: PPO / DAPO / CISPO Surrogate Objective & Gradient Clipping"
-  caption="拖动优势值 A_t 与当前概率比 r_t(θ)，观察实线有效目标何时进入水平零梯度保护区，以及负优势下为何 r_t > 1+ε 依然保留压制梯度。"
+  title="Interactive Sandbox: PPO Clipped Surrogate Objective & Gradient"
+  caption="PPO 目标函数与梯度的可视化。"
 />
 
-### Full LLM PPO Training Loop
+在传统 RL 场景下，PPO 相比 TRPO 的核心改进非常直接：去掉共轭梯度与回溯线搜索，改用一阶优化器对裁剪后的代理目标 $\mathcal{J}_{\mathrm{PPO}}(\theta)$ 在同一批轨迹上进行 $K$ 轮 mini-batch 复用更新：
 
-将 PPO-Clip 代理目标与第 4 章的 **Critic + GAE** 组装，并引入冻结参考模型 $\pi_{\mathrm{ref}}$ 的逐词元 KL 惩罚防止奖励黑客（Reward Hacking）与语言退化，即得到标准的 LLM PPO 完整闭环：
+<Algorithm title="Standard PPO-Clip (Traditional RL)">
 
-<Algorithm title="PPO-Clip Training Loop for LLMs">
-
-- **Models in GPU Memory**: Trainable Actor $\pi_\theta$, Trainable Critic $V_\phi$, Frozen Reference $\pi_{\mathrm{ref}}$, Reward Model or Rule Verifier $R(\cdot)$.
-- **For** each outer iteration:
-  1. **Rollout**: Snapshot $\theta_{\mathrm{old}} \gets \theta,\ \phi_{\mathrm{old}} \gets \phi$. Sample prompts $x \sim \mathcal{D}$ and responses $y = (y_1, \dots, y_T) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$, caching detached $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$ and $V_{\phi_{\mathrm{old}}}(s_t)$.
-  2. **Rewards & GAE**: Construct step rewards $r_t = -\beta \log\frac{\pi_{\theta_{\mathrm{old}}}(y_t\mid s_t)}{\pi_{\mathrm{ref}}(y_t\mid s_t)}$ for $t < T$ and $r_T = -\beta \log\frac{\pi_{\theta_{\mathrm{old}}}(y_T\mid s_T)}{\pi_{\mathrm{ref}}(y_T\mid s_T)} + R(x, y)$; run backward recursion (`compute_masked_gae`) to obtain token advantages $\hat{A}_t$ and value targets $\hat{R}_t$.
-  3. **Multi-Epoch Optimization**: Shuffle the rollout buffer and iterate for $K$ epochs in mini-batches, maximizing $\mathcal{J}_{\mathrm{PPO}}(\theta)$ to update Actor $\theta$ and minimizing $\frac{1}{2}(V_\phi(s_t) - \hat{R}_t)^2$ to update Critic $\phi$.
+- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, discount factor $\gamma$, GAE parameter $\lambda$, clipping radius $\epsilon$, reuse epochs $K$, learning rates $\eta_\theta, \eta_\phi$.
+- **For** each iteration:
+  1. **Rollout (Freeze Behavior Policy)**: Snapshot $\theta_{\mathrm{old}} \gets \theta$. Collect a trajectory buffer $\mathcal{D} = \{\tau_i\}$ using behavior policy $\pi_{\theta_{\mathrm{old}}}$ and record $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$.
+  2. **Advantage & Target Estimation**: Run GAE (Backward Recursion) with $V_\phi$ to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
+  3. **Multi-Mini-Batch Off-Policy Updates (vs. TRPO)**: **For** $k = 1, \dots, K$ and each shuffled mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward as $\pi_\theta$ diverges from $\pi_{\theta_{\mathrm{old}}}$):
+     - **Actor Update (Clipped IS Surrogate + First-Order)**: Compute $r_t(\theta) = \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}$ on $\mathcal{B}$ and update $\theta$ via first-order ascent (e.g., Adam) on $\mathcal{J}_{\mathrm{PPO}}(\theta)$.
+     - **Critic Update**: Update $\phi$ by minimizing the semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
+  4. **Discard Buffer**: Discard $\mathcal{D}$ after all $K$ epochs of mini-batch updates finish.
 
 </Algorithm>
 
-在编写或排查工业级 PPO 代码时，有三条直接决定训练生死的张量与数值铁律：
+将标准 PPO 迁移到 **LLM 场景**时，需要针对自回归生成、超大词表与稀疏终态奖励做出四项关键适配：
 
-1. **严禁直接做概率除法，必须在对数空间计算 $r_t(\theta)$**：长尾词元的概率 $\pi(y_t \mid s_t)$ 常低至 $10^{-8}$ 以下，FP16/BF16 下直接计算 `pi / pi_old` 极易下溢为 `0` 或除零产生 `NaN`。唯一正确的写法是缓存对数概率并用指数差恢复：`ratio = torch.exp(logprobs - old_logprobs.detach())`。
-2. **第 1 个 Mini-batch 的 `ratio == 1.0` 自检铁律**：每轮采样刚结束、尚未更新参数就进入第 $1$ 个 mini-batch 前向传播时，理论上必有 `logprobs == old_logprobs`，即 `clip_frac == 0` 且 `approx_kl == 0`。**如果首步就观测到显著非零的 `clip_frac`（例如 $> 2\%$），说明推理引擎（vLLM/SGLang）与训练引擎（FSDP/Megatron）存在严重的[训推数值不一致（TIM）](/blog/train-inference-mismatch/)，必须在排查算子精度或启用修正后再继续训练！**
-3. **优势白化（Advantage Whitening）必须严格限定在 `response_mask` 内**：对 $\hat{A}_t$ 做减均值除标准差归一化时，只能统计有效生成词元（`response_mask == 1`）；若误用全张量 `.mean()` / `.std()` 把大量 Prompt 和右侧 Padding 处的 `0` 混入统计量，当有效回答较短时会严重放大优势幅值。
+1. **引入冻结的 Reference Model $\pi_{\mathrm{ref}}$**：早期 PPO 训练基于 SFT 模型启动，直接优化奖励容易引发 distribution drift 与 reward hacking，因此在每一步引入逐 token KL 惩罚以约束策略不偏离 $\pi_{\mathrm{ref}}$ 过远。
+2. **对数空间缓存与计算概率比**：LLM 词表规模通常达 $100\text{k}\sim 200\text{k}$，长尾 token 概率可低至 $10^{-8}$ 以下，直接做概率除法极易下溢，因此缓存 $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$ 并通过 $\exp(\log \pi_\theta - \log \pi_{\theta_{\mathrm{old}}})$ 恢复 $r_t(\theta)$。
+3. **稀疏终态奖励与逐 token KL 塑形**：Reward Model 或 Verifier 通常仅在序列结束位置 $t = T$ 给出标量得分 $R(x, y)$，中间步奖励由 KL 惩罚构成，再经由 GAE 向前回传至每个 token。
+4. **严格的 `response_mask` 掩码**：Prompt 与 Padding 位置不参与优势白化（Advantage Whitening）、GAE 递推及 Actor/Critic 损失平均。
 
-<Accordion title="PyTorch Implementation: Masked PPO Actor & Critic Loss">
+完整的 LLM PPO 算法流程如下：
+
+<Algorithm title="PPO-Clip for LLMs">
+
+- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, **frozen reference model $\pi_{\mathrm{ref}}$**, reward model / verifier $R(\cdot, \cdot)$, KL penalty $\beta$, discount factor $\gamma$, GAE parameter $\lambda$, clipping radius $\epsilon$, reuse epochs $K$.
+- **For** each iteration:
+  1. **Rollout (Freeze Behavior Policy, vs. Standard PPO)**: Snapshot $\theta_{\mathrm{old}} \gets \theta,\ \phi_{\mathrm{old}} \gets \phi$. Sample prompts $x \sim \mathcal{D}_{\mathrm{prompt}}$ and generate responses $y = (y_1, \dots, y_T) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)$ into buffer $\mathcal{D}$, caching detached **$\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$**, $\log \pi_{\mathrm{ref}}(y_t \mid s_t)$, $V_{\phi_{\mathrm{old}}}(s_t)$, and **`response_mask`**.
+  2. **Advantage & Target Estimation (KL-Shaped Rewards + Masked GAE, vs. Standard PPO)**: Construct token rewards $r_t = -\beta\big(\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t) - \log \pi_{\mathrm{ref}}(y_t \mid s_t)\big) + \mathbb{I}[t = T]\, R(x, y)$; run `compute_masked_gae` over `response_mask == 1` to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_{\phi_{\mathrm{old}}}(s_t)\big]$.
+  3. **Multi-Mini-Batch Off-Policy Updates (Masked, vs. Standard PPO)**: **For** $k = 1, \dots, K$ and each shuffled mini-batch $\mathcal{B} \subset \mathcal{D}$ (on-policy on the 1st mini-batch; off-policy from the 2nd onward):
+     - **Actor Update (Log-Space Ratio + Masked Clipped Surrogate)**: Whiten $\hat{A}_t^{\mathrm{GAE}}$ strictly on `response_mask == 1`, recover $r_t(\theta) = \exp\big(\log \pi_\theta(y_t \mid s_t) - \log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)\big)$, and update $\theta$ via first-order ascent on masked $\mathcal{J}_{\mathrm{PPO}}(\theta)$.
+     - **Critic Update**: Update $\phi$ by minimizing the masked semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{B}$.
+  4. **Discard Buffer**: Discard $\mathcal{D}$ after all $K$ epochs of mini-batch updates finish.
+
+</Algorithm>
+
+下面是 LLM 场景下 PPO 算法实现的核心部分（包含逐 token 奖励构造与 Masked Actor/Critic Loss）：
+
+<Accordion title="PyTorch Implementation: LLM PPO Reward Shaping & Masked Loss">
 
 ```python
 import torch
@@ -265,6 +308,19 @@ def masked_whiten(values: torch.Tensor, mask: torch.Tensor, eps: float = 1e-8) -
     mean = masked_mean(values, mask, eps)
     var = masked_mean((values - mean).square(), mask, eps)
     return (values - mean) * torch.rsqrt(var + eps) * mask
+
+def build_token_rewards(
+    old_logprobs: torch.Tensor,    # [B, L], detached log pi_old(y_t | s_t)
+    ref_logprobs: torch.Tensor,    # [B, L], detached log pi_ref(y_t | s_t)
+    outcome_rewards: torch.Tensor, # [B], scalar RM / verifier score R(x, y)
+    response_mask: torch.Tensor,   # [B, L], 1.0 on generated tokens, 0.0 on prompt/pad
+    kl_coef: float = 0.02,
+) -> torch.Tensor:
+    # Per-token KL penalty + outcome reward placed on the last valid generated token
+    rewards = -kl_coef * (old_logprobs - ref_logprobs) * response_mask
+    last_idx = response_mask.cumsum(dim=1).argmax(dim=1)
+    rewards[torch.arange(rewards.size(0), device=rewards.device), last_idx] += outcome_rewards
+    return rewards
 
 def compute_ppo_loss(
     logprobs: torch.Tensor,       # [B, L], current log pi_theta(y_t | s_t)
@@ -308,32 +364,25 @@ def compute_ppo_loss(
 
 ### Experiments
 
-回到我们的统一基准实验链。在第三阶对比中，我们固定每批采样 $512$ 条回答并切分为 $4$ 个 mini-batch 复用更新（$K = 4$），直接对照上一章刚发生崩塌的无裁剪复用与开启 $\epsilon = 0.2$ 悲观裁剪的 PPO：
-
-<Wide>
+回到我们的统一 LLM 基准实验链。在第三阶对比中，我们固定每批采样 $512$ 条回答，对比严格 On-Policy 的 $K=1$ 基线（`stage2_a2c_gae`），以及将同一批样本切分为 $4$ 个 mini-batch 复用更新（$K = 4$）时的无裁剪复用与开启 $\epsilon = 0.2$ 悲观裁剪的 PPO：
 
 | 实验组标识              | 样本复用轮数 $K$ | 信赖域机制                      | 核心指标表现与系统成本账单                                                                                                                                                         |
 | :---------------------- | :--------------: | :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage2_a2c_gae`        |     $K = 1$      | 严格 On-Policy                  | 训练稳定，但每批采样仅更新一次即丢弃，达到同等 `eval/pass_at_1` 所需的 rollout 总步数与采样耗时最高。                                                                              |
 | `stage2_naive_reuse_k4` |     $K = 4$      | 无裁剪（纯 IS）                 | `approx_kl > 5.0`，数步内 `eval/pass_at_1` 归零崩溃。                                                                                                                              |
 | `stage3_ppo_clip_k4`    |     $K = 4$      | **PPO-Clip ($\epsilon = 0.2$)** | **彻底治愈崩塌**：`policy/approx_kl` 稳定约束在 $0.008 \sim 0.02$，`policy/clip_frac` 维持在健康的 $6\% \sim 15\%$；相比 $K=1$ On-Policy，达到同等准确率所需的采样总步数大幅缩减。 |
 
-</Wide>
+从实验结果可以看到，PPO 可以稳定提高模型表现，并且由于是一阶算法，计算开销也大幅度降低。因此，从 InstructGPT 到早期 ChatGPT, PPO 一直是 LLM RL 训练（主要是 RLHF）的核心算法。
 
-至此，PPO 似乎已经拼齐了“参数化策略 + 逐步信用分配 + 安全多轮复用”的所有拼图。这也是为什么从 InstructGPT 到早期 ChatGPT，PPO 一直是 LLM 后训练的绝对主力。
+但是，当大模型的参数量进一步增长到 100B 甚至是 1T ，并且面临的是 RLVR 等需要 long CoT 才能解决的复杂问题时，PPO 的训练稳定性和复杂度逐渐变得难以接受：
 
-然而，当大模型进入**百亿至千亿参数规模**与**数千至数万词元的长思维链（Long CoT）推理**时代（如 OpenAI o1、DeepSeek-R1），观察 `stage3_ppo_clip_k4` 的系统监控面板（`sys/peak_mem_gb` 与 `sys/step_time_s`），PPO 暴露出了两个难以承受的沉重包袱：
-
-1. **双倍训练态显存与通信开销**：
-   在标准 PPO 流水线中，除了需要存参数、梯度和两份 FP32 AdamW 动量/方差状态的 **Actor $\pi_\theta$**（以混合精度训练计，每 $1\text{B}$ 参数约占 $16\text{GB}$ 训练态显存）之外，还必须同步训练一个**同等参数规模的 Critic $V_\phi$**（再吃掉一份 $16\text{GB}/\text{B}$ 的模型权重、激活值、梯度与优化器状态，外加冻结的 $\pi_{\mathrm{ref}}$）！这意味着在相同 GPU 集群下，可训练的模型规模或上下文窗口长度被硬生生砍掉近一半。
-2. **长链稀疏验证奖励下 Critic 极难训准**：
-   在数学和代码推理中，长达 $8,000$ 个思考 token 之后只有一个二元 $0/1$ 结果分。中间一句看似离题的试错草稿，最终可能峰回路转导出正解；要求 Critic 准确预测数千步后极其敏感的离散成败概率非常困难，不仅需要烦琐的价值预热（Value Warmup）与学习率调参，拟合欠佳的 Critic 反而会向 Actor 持续注入有偏噪声。
-
-一个颠覆性的工程追问浮出水面：**既然保留 PPO 的一阶悲观裁剪就能安全复用样本，我们能不能彻底扔掉庞大又难训的 Critic 网络 $V_\phi$，只靠 Actor 自己采出的样本构造低方差基线？** 下一章的里程碑算法 **GRPO** 给出了肯定的回答。
+1. PPO 训练需要维护 4 个模型，其中 policy model $\pi_{\theta}$ 和 critic model $V_{\phi}$ 都需要参与训练，一般来说，critic model 与 policy model 的 size 差不多大，这就导致训练的内存与计算开销都加倍了，这影响了可训练模型的大小
+2. critic model 难以训练，RLVR 中一般使用 binary rewards 来给出奖励，而 critic model 此时需要在轨迹早期给出一个准确的预测，这极大提高了训练的难度。
 
 ---
 
 ### Takeaway
 
-- **Performance Difference Lemma** 与 **TRPO** 从理论上阐明了样本复用的核心矛盾：动作分布偏移可用重要性权重精确修正，但前缀状态分布偏移会产生正比于策略散度的近似误差，无信赖域约束的多步复用必然崩塌。
-- **PPO** 用一阶的悲观下界算子 $\min\big(r_t\hat{A}_t,\, \mathrm{clip}(r_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ 替代了高昂的二阶自然梯度，在工程上实现了高效稳定的多轮样本复用。
-- PPO 的最大痛点在于**必须同步训练一个与 Actor 等规模的 Critic 价值模型**（显存翻倍且在长链稀疏奖励下难以校准）——如何保留 PPO 的信赖域裁剪而彻底消灭 Critic，正是下一章 **GRPO** 的突破口。
+- **Performance Difference Lemma** 说明了 off-policy RL 的关键问题：采样分布依赖当前 policy
+- TRPO 使用 importance sampling 来改变采样分布，解决了动作分布依赖当前 policy 的问题，对于状态分布，TRPO 通过 Monotonic Policy Improvement Bound 保证了新旧策略状态分布的可替代性，最后，TRPO 通过 trust region 提高了训练效率。
+- **PPO** 通过对 importance sampling ratio 进行了 clip 避免了在所有状态分布上计算 KL divergence, 从而提高了整体的训练效率，降低了训练难度。但是，PPO 的问题在于需要同时训练 policy model 与 critic model, 这严重影响了 PPO 在超大规模模型，RLVR 等稀疏奖励场景下的可应用性。
