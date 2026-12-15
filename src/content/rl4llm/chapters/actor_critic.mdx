@@ -145,14 +145,20 @@ $$
 将上述 GAE 优势估计嵌入策略梯度与半梯度价值回归，即可得到完整的 **Advantage Actor-Critic (A2C)** 训练闭环：
 
 <Algorithm title="Advantage Actor-Critic (A2C with GAE)" id="alg_a2c_with_gae">
+  <Fragment slot="input">
+    policy model $\pi_{\theta}$, critic model $V_{\phi}$, discount factor $\gamma$, GAE weight $\lambda$, policy lr $\eta_\theta$, critic lr $\eta_\phi$
+  </Fragment>
 
-- **Inputs**: policy model $\pi_\theta$, critic model $V_\phi$, discount factor $\gamma$, GAE parameter $\lambda$, learning rates $\eta_\theta, \eta_\phi$.
-- **For** each iteration:
-  1. **Rollout (On-Policy)**: Collect a batch of trajectories $\mathcal{D} = \{\tau_i\}$ using the current policy $\pi_\theta$.
-  2. **Advantage & Target Estimation**: Run GAE (Backward Recursion) with $V_\phi$ to compute advantages $\hat{A}_t^{\mathrm{GAE}}$ and detached targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
-  3. **Actor Update**: Estimate policy gradient $g_\theta = \frac{1}{|\mathcal{D}|} \sum_{\tau \in \mathcal{D}} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)$ and perform one first-order ascent step $\theta \gets \theta + \eta_\theta g_\theta$.
-  4. **Critic Update**: Update $\phi$ by minimizing the semi-gradient value loss $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ over $\mathcal{D}$.
-  5. **Discard Buffer**: Discard $\mathcal{D}$ after the update (strictly on-policy).
+1. **for** $\text{step} = 1, \dots, M$ **do**
+   - Sample a batch of trajectories $\mathcal{D}_b = \{\tau_i\} \sim \pi_\theta$
+   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
+   - Update policy $\pi_\theta$ by one-step ascent:
+     $$
+     \theta \leftarrow \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
+     $$
+   - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{D}_b$
+
+**Output** $\pi_\theta$
 
 </Algorithm>
 
