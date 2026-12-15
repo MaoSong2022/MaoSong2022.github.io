@@ -132,14 +132,19 @@ $$
 - **当 $0 < \lambda < 1$ 时**（现代 LLM PPO 通常取 $\gamma = 1.0,\ \lambda = 0.95$）：终端验证奖励以 $(\gamma\lambda)^{T-t}$ 的软衰减传回前序 token，同时由 Critic 价值差提供局部细粒度修正；且在计算上只需沿序列**从末尾 $t=T$ 向起点 $t=1$ 反向线性扫描一遍（$\mathcal{O}(T)$ 复杂度）**即可算出全部位置：
 
 <Algorithm title="Generalized Advantage Estimation (Backward Recursion)">
+  <Fragment slot="input">
+    response length $T$, step rewards $(r_1, \dots, r_T)$, critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$, discount factor $\gamma$, GAE weight $\lambda$
+  </Fragment>
 
-1. Given response length $T$, step rewards $(r_1, \dots, r_T)$, and critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$.
-2. Initialize $\hat{A}_{T+1}^{\mathrm{GAE}} = 0$.
-3. **For** $t = T, T-1, \dots, 1$:
+1. Initialize $\hat{A}_{T+1}^{\mathrm{GAE}} = 0$.
+2. **for** $t = T, T-1, \dots, 1$ **do**
    - $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$
    - $\hat{A}_t^{\mathrm{GAE}} = \delta_t + \gamma\lambda\,\hat{A}_{t+1}^{\mathrm{GAE}}$
-4. Set Critic regression targets ($\lambda$-return): $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
+3. Set Critic regression targets ($\lambda$-return): $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
 
+<Fragment slot="output">
+    GAE advantages $(\hat{A}_1^{\mathrm{GAE}}, \dots, \hat{A}_T^{\mathrm{GAE}})$, critic regression targets $(\hat{R}_1, \dots, \hat{R}_T)$
+</Fragment>
 </Algorithm>
 
 将上述 GAE 优势估计嵌入策略梯度与半梯度价值回归，即可得到完整的 **Advantage Actor-Critic (A2C)** 训练闭环：
@@ -149,17 +154,17 @@ $$
     policy model $\pi_{\theta}$, critic model $V_{\phi}$, discount factor $\gamma$, GAE weight $\lambda$, policy lr $\eta_\theta$, critic lr $\eta_\phi$
   </Fragment>
 
-1. **for** $\text{step} = 1, \dots, M$ **do**
-   - Sample a batch of trajectories $\mathcal{D}_b = \{\tau_i\} \sim \pi_\theta$
-   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
-   - Update policy $\pi_\theta$ by one-step ascent:
-     $$
-     \theta \leftarrow \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
-     $$
-   - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{D}_b$
-   - Discard $\mathcal{D}_b$
+1.  **for** $\text{step} = 1, \dots, M$ **do**
+    - Sample a batch of trajectories $\mathcal{D}_b = \{\tau_i\} \sim \pi_\theta$
+    - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
+    - Update policy $\pi_\theta$ by one-step ascent:
+      $$
+          \theta \leftarrow \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
+      $$
+    - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{D}_b$
+    - Discard $\mathcal{D}_b$
 
-**Output** $\pi_\theta$
+    <Fragment slot="output">trained policy $\pi_\theta$</Fragment>
 
 </Algorithm>
 
