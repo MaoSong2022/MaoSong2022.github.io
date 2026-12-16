@@ -6,6 +6,8 @@ import Wide from "../../../components/Wide.astro";
 
 ## Group Relative Policy Optimization (GRPO)
 
+前面的章节里，我们从 policy gradient theorem 开始，介绍了 REINFORCE 算法，然后我们引入了 baseline 用于降低 variance, 其中 advantage 成了当前 RL 的主流选择, 接下来我们同时更新 policy model 与 value model 来实现 bootstrapping, 同时引入 GAE 来计算 advantage. 但是
+
 **GRPO（Group Relative Policy Optimization）** 是 DeepSeek 在 DeepSeekMath [@DeepSeek-Math] 与 DeepSeek-R1 [@DeepSeek-R1] 中确立的核心强化学习算法。承接上一章末尾暴露的痛点，GRPO 做出了一个极具工程穿透力的减法：**彻底移除可训练的 Critic 价值网络 $V_\phi$**，改为对同一道输入题目并行采样一组共 $G$ 条回答，直接用**同组回答的经验得分统计量**替代价值基线。
 
 ---
