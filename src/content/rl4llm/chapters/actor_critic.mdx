@@ -18,7 +18,9 @@ import Wide from "../../../components/Wide.astro";
 在 LLM 中，前缀状态空间 $|\mathcal{V}|^{t-1}$ 随长度指数爆炸，不可能像网格世界那样建表或求解线性方程组，必须使用参数化神经网络 $V_\phi: \mathcal{S} \to \mathbb{R}$ 在不同语义前缀之间共享表示。理想情况下，我们希望最小化策略诱导状态访问分布 $d^{\pi_\theta}$ 上的均方价值误差：
 
 $$
+\htmlId{value_estimation_objective}{\begin{equation}
 \mathcal{L}_{\mathrm{val}}(\phi) = \mathbb{E}_{s_t \sim d^{\pi_\theta}}\!\left[\frac{1}{2}\big(V_\phi(s_t) - V^{\pi_\theta}(s_t)\big)^2\right].
+\end{equation}}
 $$
 
 由于真实的 $V^{\pi_\theta}(s_t)$ 未知，根据用什么采样信号替代监督目标 $V^{\pi_\theta}(s_t)$，形成了**蒙特卡洛回归（Monte Carlo）**与**时序差分自举（Temporal-Difference, TD）**两条基本路径。
