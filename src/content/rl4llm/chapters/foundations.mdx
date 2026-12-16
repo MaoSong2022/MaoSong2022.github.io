@@ -24,15 +24,15 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 <Definition term="Finite-Horizon Markov Decision Process">
 
-Finite-horizon MDP 由五元组 $(\mathcal{S}, \mathcal{A}, p_0, p, \gamma)$ 描述（时间步索引统一记为 $t = 0, \dots, T-1$，最大视野上界 $T \le L_{\max} < \infty$）：
+Finite-horizon MDP 由五元组 $(\mathcal{S}, \mathcal{A}, p_1, p, \gamma)$ 描述（时间步索引统一记为 $t = 1, \dots, T$，最大视野上界 $T \le L_{\max} < \infty$）：
 
-1. State and action：第 $t$ 步状态 $s_t \in \mathcal{S}$，动作 $a_t \in \mathcal{A}$，回合结束时进入吸收终止状态 $s_T = \langle\text{term}\rangle$。
-2. Initial state：起点 $s_0 \sim p_0(\cdot)$。
+1. State and action：第 $t$ 步状态 $s_t \in \mathcal{S}$，动作 $a_t \in \mathcal{A}$，回合结束时进入吸收终止状态 $s_{T+1} = \langle\text{term}\rangle$。
+2. Initial state：起点 $s_1 \sim p_1(\cdot)$。
 3. Policy：智能体的决策分布 $a_t \sim \pi(\cdot \mid s_t)$；参数化神经网络策略记作 $\pi_\theta$。
 4. Markov property：状态 $s_{t+1}$ 与奖励 $r_t \in \mathbb{R}$ 仅依赖当前 $(s_t, a_t)$，与历史条件独立：
    $$
    \htmlId{markov_property}{\begin{equation}
-   p(r_t, s_{t+1} \mid s_0, a_0, \dots, s_t, a_t) = p(r_t, s_{t+1} \mid s_t, a_t).
+   p(r_t, s_{t+1} \mid s_1, a_1, \dots, s_t, a_t) = p(r_t, s_{t+1} \mid s_t, a_t).
    \end{equation}}
    $$
 
@@ -40,26 +40,26 @@ Finite-horizon MDP 由五元组 $(\mathcal{S}, \mathcal{A}, p_0, p, \gamma)$ 描
 
 ### RL Optimization Objective
 
-智能体从起点 $s_0$ 交互至终止状态 $s_T$ 所产生的完整序列称为一条**轨迹（Trajectory / Rollout）**：
+智能体从起点 $s_1$ 交互至终止状态 $s_{T+1}$ 所产生的完整序列称为一条**轨迹（Trajectory / Rollout）**：
 
 <Definition term="Trajectory and Return-to-Go" id="trajectory_def">
 
-一条长度为 $T$ 的交互轨迹定义为 $\tau = (s_0, a_0, r_0, s_1, a_1, r_1, \dots, s_{T-1}, a_{T-1}, r_{T-1}, s_T)$。由马尔可夫性，轨迹的联合概率密度可分解为：
+一条长度为 $T$ 的交互轨迹定义为 $\tau = (s_1, a_1, r_1, s_2, a_2, r_2, \dots, s_T, a_T, r_T, s_{T+1})$。由马尔可夫性，轨迹的联合概率密度可分解为：
 
 $$
-p(\tau \mid \pi) = p_0(s_0) \prod_{t=0}^{T-1} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
+p(\tau \mid \pi) = p_1(s_1) \prod_{t=1}^{T} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
 $$
 
 给定折扣因子 $\gamma \in (0, 1]$，从第 $t$ 步起算的未来累积折扣回报（**Return-to-Go**）定义为：
 
 $$
-G_t(\tau) := \sum_{k=t}^{T-1} \gamma^{k-t} r_k, \qquad t = 0, \dots, T-1.
+G_t(\tau) := \sum_{k=t}^{T} \gamma^{k-t} r_k, \qquad t = 1, \dots, T.
 $$
 
-特别地，整条轨迹的总回报即为 $R(\tau) := G_0(\tau) = \sum_{t=0}^{T-1}\gamma^{t} r_t$，且相邻两步满足线性递推恒等式：
+特别地，整条轨迹的总回报即为 $R(\tau) := G_1(\tau) = \sum_{t=1}^{T}\gamma^{t-1} r_t$，且相邻两步满足线性递推恒等式：
 
 $$
-\boxed{G_t(\tau) = r_t + \gamma G_{t+1}(\tau), \qquad G_T(\tau) := 0.}
+\boxed{G_t(\tau) = r_t + \gamma G_{t+1}(\tau), \qquad G_{T+1}(\tau) := 0.}
 $$
 
 </Definition>
@@ -68,34 +68,34 @@ $$
 
 $$
 \htmlId{rl_objective}{\begin{equation}
-\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_0, \pi, p)}\big[G_0(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=0}^{T-1} \gamma^{t} r_t\right].
+\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_1, \pi, p)}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} \gamma^{t-1} r_t\right].
 \end{equation}}
 $$
 
 ### Connection with LLM
 
-我们现在将上述定义精确映射到自回归大语言模型（如 Qwen [@Qwen3]、LLaMA [@LLaMA]、DeepSeek [@DeepSeek-R1]）。给定从任务数据集采样的提示词 $x \sim \mathcal{D}$，语言模型在每一步 $t \in \{0, \dots, T-1\}$ 根据提示词和已生成的词元前缀 $y_{<t} = (y_0, \dots, y_{t-1})$（约定 $y_{<0} = \varnothing$）输出词表 $\mathcal{V}$ 上的条件概率分布并采样下一个词元：
+我们现在将上述定义精确映射到自回归大语言模型（如 Qwen [@Qwen3]、LLaMA [@LLaMA]、DeepSeek [@DeepSeek-R1]）。给定从任务数据集采样的提示词 $x \sim \mathcal{D}$，语言模型在每一步 $t \in \{1, \dots, T\}$ 根据提示词和已生成的词元前缀 $y_{<t} = (y_1, \dots, y_{t-1})$（约定 $y_{<1} = \varnothing$）输出词表 $\mathcal{V}$ 上的条件概率分布并采样下一个词元：
 
 $$
-y_t \sim \pi_\theta(\cdot \mid x, y_{<t}), \qquad y = (y_0, \dots, y_{T-1}),
+y_t \sim \pi_\theta(\cdot \mid x, y_{<t}), \qquad y = (y_1, \dots, y_T),
 $$
 
 当采样出结束符 $\langle\text{eos}\rangle$ 或触及最大生成预算 $L_{\max}$ 时生成终止（记实际回答长度为 $T = |y|$）。经典 RL 与单轮 LLM 生成的逐项对应关系如下 [@shen2026firstprinciplesderivationllmpolicy]，**全文后续所有推导均严格沿用这套记号**：
 
-| 强化学习概念 (RL)                         | 语言模型对应项 (LLM)                                                                 | 物理含义与结构性质                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| **初始状态** $s_0 \sim p_0$               | $s_0 = x \sim \mathcal{D}$                                                           | 从训练集中采样的一道输入 Prompt（注意 $s_0$ 本身是随机变量）           |
-| **第 $t$ 步状态** $s_t$                   | $s_t = (x, y_{<t})$                                                                  | Prompt 与前 $t$ 个已生成 token 构成的上下文前缀                        |
-| **第 $t$ 步动作** $a_t \in \mathcal{A}$   | $y_t \in \mathcal{V}$                                                                | 从词表 $\mathcal{V}$ 中采样的下一个 token                              |
-| **参数化策略** $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$                                                     | Transformer 解码器顶层 `softmax(logits)` 输出的词元概率                |
-| **状态转移** $p(s_{t+1} \mid s_t, a_t)$   | $s_{t+1} = \mathrm{concat}(s_t, y_t)$                                                | **确定性前缀拼接**（除非在多轮 Agent 环境中插入外部工具返回）          |
-| **即时与终端奖励** $r_t$                  | $r_t = r_{\mathrm{reg}, t}$ ($t < T-1$), $r_{T-1} = r_{\mathrm{reg}, T-1} + R(x, y)$ | 中间步通常为 $0$（或扣减 token 级 KL 惩罚），末尾叠加结果评分 $R(x,y)$ |
+| 强化学习概念 (RL)                         | 语言模型对应项 (LLM)                                                       | 物理含义与结构性质                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **初始状态** $s_1 \sim p_1$               | $s_1 = x \sim \mathcal{D}$                                                 | 从训练集中采样的一道输入 Prompt（注意 $s_1$ 本身是随机变量）           |
+| **第 $t$ 步状态** $s_t$                   | $s_t = (x, y_{<t})$                                                        | Prompt 与前 $t-1$ 个已生成 token 构成的上下文前缀                      |
+| **第 $t$ 步动作** $a_t \in \mathcal{A}$   | $y_t \in \mathcal{V}$                                                      | 从词表 $\mathcal{V}$ 中采样的下一个 token                              |
+| **参数化策略** $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$                                           | Transformer 解码器顶层 `softmax(logits)` 输出的词元概率                |
+| **状态转移** $p(s_{t+1} \mid s_t, a_t)$   | $s_{t+1} = \mathrm{concat}(s_t, y_t)$                                      | **确定性前缀拼接**（除非在多轮 Agent 环境中插入外部工具返回）          |
+| **即时与终端奖励** $r_t$                  | $r_t = r_{\mathrm{reg}, t}$ ($t < T$), $r_T = r_{\mathrm{reg}, T} + R(x, y)$ | 中间步通常为 $0$（或扣减 token 级 KL 惩罚），末尾叠加结果评分 $R(x,y)$ |
 
 与走迷宫、下围棋等传统 MDP 相比，单轮 LLM 自回归生成具有三个至关重要的**结构特殊性**：
 
 1. **有向无环前缀树（Finite-Depth Prefix Tree）**：每执行一步动作 $y_t$，状态前缀的长度严格加 $1$。这意味着**同一条轨迹内绝不可能重复访问同一个状态**，且至多经过 $L_{\max}$ 步必然到达终止叶节点。因此，即使不引入人为衰减而直接取无折扣因子 **$\gamma = 1$**，总回报依然严格有界！
 2. **状态空间指数爆炸但共享语义表示**：已生成 $t$ 个词元时的潜在前缀数量高达 $|\mathcal{V}|^{t}$，任何枚举状态表格（Tabular RL）的方法在 $t \ge 4$ 时便彻底失效；但神经网络 Transformer 天然能够把任意文本前缀编码为连续稠密向量。
-3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_0 = \dots = r_{T-2} = 0$），只有当整段回答在 $t = T-1$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
+3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_1 = \dots = r_{T-1} = 0$），只有当整段回答在 $t = T$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
 
 ### Takeaway
 
