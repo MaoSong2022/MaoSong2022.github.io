@@ -62,6 +62,6 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
 
 ### Takeaway
 
-- **统一建模**：自回归文本生成是一个以提示词 $s_0 = x$ 为根节点、前缀拼接 $s_{t+1} = \mathrm{concat}(s_t, y_t)$ 为确定性转移、词表 token $y_t \in \mathcal{V}$ 为动作的**有限深度前缀树 MDP**（时间步统一记为 $t = 0, \dots, T-1$，终止状态为 $s_T$）。
+- **统一建模**：自回归文本生成是一个以提示词 $s_1 = x$ 为根节点、前缀拼接 $s_{t+1} = \mathrm{concat}(s_t, y_t)$ 为确定性转移、词表 token $y_t \in \mathcal{V}$ 为动作的**有限深度前缀树 MDP**（时间步统一记为 $t = 1, \dots, T$，终止状态为 $s_{T+1}$）。
 - **价值递推与最优性**：固定策略的 $V^\pi, Q^\pi$ 满足 Bellman 期望方程（BEE），而最优价值 $V^*, Q^*$ 满足非线性的 Bellman 最优方程（BOE），且对 $Q^*$ 取贪心即可导出最优策略 $\pi^*$——这正是 Value Iteration、Q-Learning 与 DQN 等 Value-Based 方法的共同理论基石。
 - **范式分野**：由于预训练先验继承困难、贪心解码抹杀多样性以及十万词表下 $\max_{y'} Q_\phi$ 的严重高估偏差，LLM 放弃了纯 Value-Based 路线，全面转向保留分布形态、做渐进式策略改进的 **Policy Optimization** 范式（而价值函数 $V^\pi$ 将在第 4 章以“评估者 Critic”的新身份回归，专门服务于策略梯度的方差缩减）。
