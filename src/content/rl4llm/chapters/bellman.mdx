@@ -5,7 +5,7 @@ import Wide from "../../../components/Wide.astro";
 
 ## Analysis on Policy
 
-使用 $G_0(\tau)$ 来评估当前策略 $\pi$ 有比较大的随机性，为了更好评估当前策略 $\pi$ 在时刻 $t$ 的状态 $s_t = (x, y_{<t})$ 或者执行的动作 $a_t \sim \pi(\cdot \mid s_t)$ 的好坏，我们引入 value function (state value function, 状态价值函数) 与 Q function (action value function, 动作价值函数)。
+使用 $G_1(\tau)$ 来评估当前策略 $\pi$ 有比较大的随机性，为了更好评估当前策略 $\pi$ 在时刻 $t$ 的状态 $s_t = (x, y_{<t})$ 或者执行的动作 $a_t \sim \pi(\cdot \mid s_t)$ 的好坏，我们引入 value function (state value function, 状态价值函数) 与 Q function (action value function, 动作价值函数)。
 
 ### Value Function and Q Function
 
@@ -108,7 +108,7 @@ $$
 V^{\pi^*}(s_t) \ge V^{\pi}(s_t), \qquad \forall s_t \in \mathcal{S},\ \forall \pi \in \Pi,
 $$
 
-则称 $\pi^*$ 为该 MDP 的**最优策略（Optimal Policy）**（注意 $\pi^*$ 自动最大化全局目标 $\mathcal{J}(\pi) = \mathbb{E}_{s_0 \sim p_0}[V^\pi(s_0)]$）。
+则称 $\pi^*$ 为该 MDP 的**最优策略（Optimal Policy）**（注意 $\pi^*$ 自动最大化全局目标 $\mathcal{J}(\pi) = \mathbb{E}_{s_1 \sim p_1}[V^\pi(s_1)]$）。
 
 </Definition>
 
@@ -152,7 +152,7 @@ $$
 
 </Theorem>
 
-在单轮 LLM 的有限深度前缀树 MDP 上，BOE 的成立与解的唯一性同样可以通过**有限步逆向归纳（Backward Induction）**一眼看穿：叶节点处 $V^*(s_T) = 0$ 已知；假设所有深度为 $t+1$ 的状态上 $V^*(s_{t+1})$ 均已唯一确定且可由某确定性策略达到，则在深度 $t$ 的任意状态 $s_t$ 处，任何策略在此步之后的期望回报都不可能超过 $\max_{y_t \in \mathcal{V}} \mathbb{E}[r_t + \gamma V^*(s_{t+1})]$，而直接选出使该式取最大值的确定性词元 $y_t^*$ 恰好取到等号。从 $t = L_{\max} - 1$ 倒推回根节点 $t = 0$，即同时得到 $V^*, Q^*$ 的唯一性与确定性最优策略 $\pi^*$ 的存在性。
+在单轮 LLM 的有限深度前缀树 MDP 上，BOE 的成立与解的唯一性同样可以通过**有限步逆向归纳（Backward Induction）**一眼看穿：叶节点处 $V^*(s_{T+1}) = 0$ 已知；假设所有深度为 $t+1$ 的状态上 $V^*(s_{t+1})$ 均已唯一确定且可由某确定性策略达到，则在深度 $t$ 的任意状态 $s_t$ 处，任何策略在此步之后的期望回报都不可能超过 $\max_{y_t \in \mathcal{V}} \mathbb{E}[r_t + \gamma V^*(s_{t+1})]$，而直接选出使该式取最大值的确定性词元 $y_t^*$ 恰好取到等号。从 $t = L_{\max}$ 倒推回根节点 $t = 1$，即同时得到 $V^*, Q^*$ 的唯一性与确定性最优策略 $\pi^*$ 的存在性。
 
 <Accordion title="补充数学定理：无穷视野折扣 MDP 下的 Bellman 最优算子压缩映射唯一性">
 
