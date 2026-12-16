@@ -131,7 +131,7 @@ $$
   此时 GAE 严格退化为**零自举偏差的蒙特卡洛基线估计**！
 - **当 $0 < \lambda < 1$ 时**（现代 LLM PPO 通常取 $\gamma = 1.0,\ \lambda = 0.95$）：终端验证奖励以 $(\gamma\lambda)^{T-t}$ 的软衰减传回前序 token，同时由 Critic 价值差提供局部细粒度修正；且在计算上只需沿序列**从末尾 $t=T$ 向起点 $t=1$ 反向线性扫描一遍（$\mathcal{O}(T)$ 复杂度）**即可算出全部位置：
 
-<Algorithm title="Generalized Advantage Estimation (Backward Recursion)">
+<Algorithm title="Generalized Advantage Estimation (Backward Recursion)" id="alg_GAE">
   <Fragment slot="input">
     response length $T$, step rewards $(r_1, \dots, r_T)$, critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$, discount factor $\gamma$, GAE weight $\lambda$
   </Fragment>
