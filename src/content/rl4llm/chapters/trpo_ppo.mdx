@@ -342,7 +342,7 @@ $$
 $$
 \htmlId{llm_ppo_objective}{\begin{equation}
 \boxed{
-\mathcal{J}_{\mathrm{PPO}}^{\mathrm{LLM}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\sum_{t=1}^{|y|} \min\!\Big(r_t(\theta)\hat{A}_t,\ \mathrm{clip}\big(r_t(\theta),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_t\Big)\right]
+\mathcal{J}_{\mathrm{PPO}}^{\mathrm{LLM}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\sum_{t=1}^{|y|} \min\!\left(r_t(\theta)\hat{A}_t,\ \mathrm{clip}\left(r_t(\theta),\, 1-\epsilon,\, 1+\epsilon\right)\hat{A}_t\right)\right]
 }
 \end{equation}}
 $$
