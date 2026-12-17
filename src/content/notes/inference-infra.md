@@ -5,6 +5,14 @@ updatedDate: 2026-12-04
 topic: "Infra"
 ---
 
+### 2026-12-15 | [A Thorough Examination of Decoding Methods in the Era of LLMs](https://www.alphaxiv.org/pdf/2402.06925)
+
+_Tsinghua University · 2024 · inference sampling_
+
+- **痛点：** 系统对比不同采样策略对模型表现的影响
+- **核心改动：** 采样策略与任务相关，closed-ended 偏好 deterministic methods, open-ended 偏好 stochastic methods
+- **启发/判断：** `[归档]` —— 可以放在 inference 采样策略中作为对比材料
+
 <!--
 倒序追加模板（新条目放在最顶部）：
 
