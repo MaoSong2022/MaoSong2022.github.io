@@ -103,7 +103,6 @@ $$
 原版 GRPO 对同题采样 $G$ 条回答 $\{y^{(1)}, \dots, y^{(G)}\}$，减去包含第 $i$ 条样本自身在内的均值 $\mu_G = \frac{1}{G}\sum_{j=1}^G R_j$。由于 $R_i$ 出现在了它自己的基线里，严格来说违背了独立性条件！
 
 **RLOO（REINFORCE Leave-One-Out）** [@RLOO] 给出了统计上最干净的修正：将第 $i$ 条回答自身剔除，仅用**同组其余 $G - 1$ 条独立采样回答的平均得分**充当第 $i$ 条轨迹的专属基线：
-
 $$
 b_i^{\mathrm{RLOO}}(x) := \frac{1}{G - 1}\sum_{j \neq i} R_j, \qquad
 \hat{A}_i^{\mathrm{RLOO}} := R_i - \frac{1}{G - 1}\sum_{j \neq i} R_j.
@@ -202,6 +201,31 @@ $$
 无论是 PPO、DAPO 还是 CISPO，都在用单点概率比 $r_{i,t}(\theta)$ 近似衡量策略距离。**DPPO** [@DPPO] 则直接回到第 5 章 TRPO 单调改进下界的源头指出：**相同的概率比在不同基础概率下对应的真实分布散度（TV / KL）天差地别**——基础概率从 $10^{-4}$ 翻倍至 $2 \times 10^{-4}$（$r = 2.0$，早已被 ratio clip 封杀）对整个词表分布的全变差扰动不足 $10^{-4}$；而头部词从 $0.50$ 涨至 $0.60$（$r = 1.2$，恰在阈值内）却已引发 $0.10$ 的巨大分布偏移！DPPO 直接用二元或 Top-$K$ 截断的真实 TV / KL 散度条件 $\mathbb{D}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t),\, \pi_\theta(\cdot \mid s_t)) \le \delta$ 取代概率比裁剪，在高离策略复用比下展现出更严密的理论自洽性与抗崩塌能力。
 
 #### SAO
+
+
+
+### Overview
+
+
+
+| Models                              | Algorithm  | Modification                                                 | Time  |
+| ----------------------------------- | ---------- | ------------------------------------------------------------ | ----- |
+| NVIDIA Nemotron 3                   | GRPO       | MIS                                                          |       |
+| NVIDIA Nemotron 3 Super/Ultra       | Async GRPO | PivotRL, MIS                                                 |       |
+| NVIDIA Nemotron 3.5 Super/Lightning | Async GRPO | MIS                                                          |       |
+| Magistral/Ministral 3               | GRPO       | DAPO, batch advantage normalization,                         |       |
+| Mistral Large 4                     | CISPO      |                                                              |       |
+| DeepSeek-V3                         | GRPO       | -                                                            |       |
+| DeeoSeek-V3.2/V4/V4.1               | GRPO       | MIS, unbiased KL estimation, routing/sampling mask           | 26.04 |
+| GLM-4.5                             | OPMD       | $\beta=0$                                                    |       |
+| GLM-5                               | GRPO       | IcePop                                                       | 26.02 |
+| GLM-5.2/5.3                         | SAO        |                                                              |       |
+| MiniMax-M1                          | CISPO      | -                                                            |       |
+| MAI-Thinking-1                      | GRPO       | DAPO                                                         |       |
+| MiniMax-M2/M4                       | CISPO      | $\epsilon^{\mathrm{IS}}_{\mathrm{low}}=0$, use reward-to-go as advantage estimation |       |
+| ERINE-5.0                           | GSPO       | IcePop                                                       |       |
+
+
 
 ---
 
