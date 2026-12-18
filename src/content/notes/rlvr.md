@@ -5,6 +5,16 @@ updatedDate: 2026-12-14
 topic: "RL"
 ---
 
+
+
+### 2026-12-DD18| [FlashREINFORCE: Critic-Free Single-Rollout Asynchronous RL for Agentic Language Models](https://www.alphaxiv.org/abs/2611.18627)
+
+- **痛点：** critic-free, single-rollout, async RL
+- **核心改动：** 1. global rewards mean as baseline, 2. Sequence trust region, 3. sample mean
+- **启发/判断： `[命中工作]` —— 作为 SAO 和 GRPO 的对比工作
+
+
+
 ### 2026-12-14 | [The Thinking Leakage in Reinforcement Learning for LLMs](https://www.alphaxiv.org/pdf/2610.14270)
 
 - **痛点：** 解释 hybrid reasoning mode 中 non-reasoning mode 是否真的学会了高效思考
