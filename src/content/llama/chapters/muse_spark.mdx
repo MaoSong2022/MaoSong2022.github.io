@@ -21,22 +21,16 @@
 
 预训练结束之后，作者通过 model souping 来获取 pre-training checkpoint. 作者对比几种方案之后，最终选择使用 last checkpoint 以及间隔 600 steps 的 checkpoints 来进行 uniform average.
 
-
-
 Mid-training 包含两个阶段：
 
 1. Domain fusion, 加入合成数据以及 domain-specific 数据来提高模型的能力
 2. agentic capabilities, 将模型的上下文从 32k 扩展到 128k, 使用了 agentic reasoning data.
 
-
-
-Post-training 包含 SFT, OPD 和 RL  三个阶段
+Post-training 包含 SFT, OPD 和 RL 三个阶段
 
 1. SFT, SFT 的数据来源为 Muse Spark
 2. OPD, OPD 的教师模型为 Muse Spark, 作者发现加入 OPD 阶段可以得到相比于 SFT then RL 更好的效果
 3. RL, 提高模型的能力
-
-
 
 ### Inference
 
