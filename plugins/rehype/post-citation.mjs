@@ -345,6 +345,7 @@ export default function rehypeReferencesAndFootnotes() {
     let refsOl = null;
     const refIdSet = new Set();
     const refIdToExternalHref = new Map();
+    const refIdToBibText = new Map();
 
     if (refsRoot) {
       refsOl = toOrderedList(refsRoot);
@@ -357,7 +358,10 @@ export default function rehypeReferencesAndFootnotes() {
           if (nestedWithId) setAttr(li, 'id', getAttr(nestedWithId, 'id'));
         }
         const id = getAttr(li, 'id');
-        if (id) refIdSet.add(String(id));
+        if (id) {
+          refIdSet.add(String(id));
+          refIdToBibText.set(String(id), getTextContent(li));
+        }
         linkifyInElement(li);
         // Record first external link href (e.g., DOI/URL) if present
         if (id) {
@@ -382,6 +386,91 @@ export default function rehypeReferencesAndFootnotes() {
         }
       }
       setAttr(refsRoot, 'data-built-refs', '1');
+    }
+
+    // Repair broken multi-citation spans emitted by rehype-citation when APA disambiguates
+    // or collapses same-author entries (where str.indexOf(item.ambig) === -1 causes
+    // split(str, -1) to wrap only ")" in the first <a> and leave subsequent <a>s empty).
+    if (refIdSet.size > 0) {
+      const extractYear = (text) => {
+        const m = String(text || '').match(/\b(\d{4}[a-z]?)\b/);
+        return m ? m[1] : null;
+      };
+      const extractBibYear = (id) => {
+        const bib = refIdToBibText.get(id) || '';
+        const m = bib.match(/\((\d{4}[a-z]?)\)/);
+        return m ? m[1] : extractYear(bib);
+      };
+
+      walk(tree, null, (node) => {
+        if (!isElement(node) || node.tagName !== 'span') return;
+        const spanId = String(getAttr(node, 'id') || '');
+        if (!spanId.startsWith('citation--')) return;
+
+        const anchors = getChildren(node).filter((c) => {
+          if (!isElement(c) || c.tagName !== 'a') return false;
+          const href = String(getAttr(c, 'href') || '');
+          return href.startsWith('#') && refIdSet.has(href.slice(1));
+        });
+        if (anchors.length < 2) return;
+
+        const isBroken = anchors.some((a) => {
+          const txt = getTextContent(a).trim();
+          return txt === '' || txt === ')' || txt === '(';
+        });
+        if (!isBroken) return;
+
+        const fullText = getTextContent(node);
+        const hasParens = fullText.startsWith('(') && fullText.endsWith(')');
+        const inner = hasParens ? fullText.slice(1, -1) : fullText;
+
+        // Expand semicolon-separated parts and collapsed same-author year lists (e.g. "Team et al., 2025, 2026")
+        const rawParts = inner.split(/;\s*/);
+        const segments = [];
+        for (let pIdx = 0; pIdx < rawParts.length; pIdx++) {
+          const part = rawParts[pIdx];
+          const collapsed = part.match(/^(.*?,\s*\d{4}[a-z]?)((?:,\s*\d{4}[a-z]?)+)$/);
+          if (collapsed) {
+            segments.push({ sep: pIdx === 0 ? '' : '; ', text: collapsed[1] });
+            const extraYears = collapsed[2].split(/,\s*/).filter(Boolean);
+            for (const yr of extraYears) {
+              segments.push({ sep: ', ', text: yr });
+            }
+          } else {
+            segments.push({ sep: pIdx === 0 ? '' : '; ', text: part });
+          }
+        }
+
+        if (segments.length !== anchors.length) return;
+
+        // Match each segment to the best unused anchor (preferring matching year when disambiguating)
+        const remaining = anchors.map((a) => ({
+          anchor: a,
+          id: String(getAttr(a, 'href') || '').slice(1),
+        }));
+        const matchedAnchors = [];
+        for (const seg of segments) {
+          const segYear = extractYear(seg.text);
+          let pickIdx = 0;
+          if (segYear) {
+            const byYear = remaining.findIndex((r) => extractBibYear(r.id) === segYear);
+            if (byYear !== -1) pickIdx = byYear;
+          }
+          const [picked] = remaining.splice(pickIdx, 1);
+          matchedAnchors.push(picked.anchor);
+        }
+
+        const rebuilt = [];
+        if (hasParens) rebuilt.push({ type: 'text', value: '(' });
+        segments.forEach((seg, i) => {
+          if (seg.sep) rebuilt.push({ type: 'text', value: seg.sep });
+          const a = matchedAnchors[i];
+          a.children = [{ type: 'text', value: seg.text }];
+          rebuilt.push(a);
+        });
+        if (hasParens) rebuilt.push({ type: 'text', value: ')' });
+        node.children = rebuilt;
+      });
     }
 
     // Collect in-text anchors that point to references ids
