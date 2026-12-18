@@ -196,7 +196,9 @@ $$
 对应的策略梯度化为最紧凑的标准形式：
 
 $$
-\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\pi_\theta}(s_t, y_t)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
+\htmlId{REINFORCE_gradient}{\begin{equation}
+  \nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\pi_\theta}(s_t, y_t)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
+\end{equation}}
 $$
 
 优势函数彻底解决了二元奖励下的符号偏移问题——因为 $V^{\pi_\theta}(s_t)$ 恰好代表当前模型从前缀 $s_t$ 续写的**平均期望得分**，$A^{\pi_\theta}(s_t, y_t)$ 衡量的正是**词元 $y_t$ 相比当前模型平均水平的超额贡献**（且满足 $\mathbb{E}_{y_t \sim \pi_\theta}[A^{\pi_\theta}(s_t, y_t)] = 0$）：
