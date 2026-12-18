@@ -252,24 +252,26 @@ $$
 
 ### Overview
 
-| Models                              | Algorithm  | Modification                                                 | Time  |
-| ----------------------------------- | ---------- | ------------------------------------------------------------ | ----- |
-| NVIDIA Nemotron 3                   | GRPO       | MIS                                                          |       |
-| NVIDIA Nemotron 3 Super/Ultra       | Async GRPO | PivotRL, MIS                                                 |       |
-| NVIDIA Nemotron 3.5 Super/Lightning | Async GRPO | MIS                                                          |       |
-| Magistral/Ministral 3               | GRPO       | DAPO, batch advantage normalization,                         |       |
-| Mistral Large 4                     | CISPO      |                                                              |       |
-| DeepSeek-V3                         | GRPO       | -                                                            |       |
-| DeeoSeek-V3.2/V4/V4.1               | GRPO       | MIS, unbiased KL estimation, routing/sampling mask           | 26.04 |
-| GLM-4.5                             | OPMD       | $\beta=0$                                                    |       |
-| GLM-5                               | GRPO       | IcePop                                                       | 26.02 |
-| GLM-5.2/5.3                         | SAO        |                                                              |       |
-| MiniMax-M1                          | CISPO      | -                                                            |       |
-| MAI-Thinking-1                      | GRPO       | DAPO                                                         |       |
-| MiniMax-M2/M4                       | CISPO      | $\epsilon^{\mathrm{IS}}_{\mathrm{low}}=0$, use reward-to-go as advantage estimation |       |
-| ERINE-5.0                           | GSPO       | IcePop                                                       |       |
-| LongCat-Flash-Thinking-2601         | GSPO       |                                                              | 26.01 |
-| MiMo-V2.6                           | CISPO      | MIS                                                          | 26.10 |
+| Models                              | Algorithm | Modification                                                 | Time  |
+| ----------------------------------- | --------- | ------------------------------------------------------------ | ----- |
+| NVIDIA Nemotron 3                   | GRPO      | MIS                                                          |       |
+| NVIDIA Nemotron 3 Super/Ultra       | GRPO      | PivotRL, MIS                                                 |       |
+| NVIDIA Nemotron 3.5 Super/Lightning | GRPO      | MIS                                                          |       |
+| Magistral/Ministral 3               | GRPO      | DAPO, batch advantage normalization                          |       |
+| Mistral Large 4                     | CISPO     | -                                                            |       |
+| DeepSeek-V3                         | GRPO      | -                                                            |       |
+| DeeoSeek-V3.2/V4/V4.1               | GRPO      | MIS, unbiased KL estimation, routing/sampling mask           | 26.04 |
+| GLM-4.5                             | OPMD      | DAPO                                                         |       |
+| GLM-5                               | GRPO      | IcePop                                                       | 26.02 |
+| GLM-5.2/5.3                         | SAO       | -                                                            |       |
+| MiniMax-M1                          | CISPO     | -                                                            |       |
+| MAI-Thinking-1                      | GRPO      | DAPO                                                         |       |
+| MiniMax-M2/M4                       | CISPO     | $\epsilon^{\mathrm{IS}}_{\mathrm{low}}=0$,  reward-to-go as baseline |       |
+| ERINE-5.0                           | GSPO      | IcePop                                                       |       |
+| LongCat-Flash-Thinking-2601         | GSPO      |                                                              | 26.01 |
+| MiMo-V2.6                           | CISPO     | MIS                                                          | 26.10 |
+| Olmo 3                              | Dr.GRPO   | DAPO, TIS                                                    | 26.04 |
+| Kimi-K1.5/K2/K3                     | OPMD      | -                                                            |       |
 
 ---
 
