@@ -159,7 +159,7 @@ CISPO 通过实验发现我们可以将 $\epsilon_{\mathrm{low}}^{\mathrm{IS}}$ 
 
 #### RLOO
 
-与 GRPO 类似，**RLOO（REINFORCE Leave-One-Out）** [@RLOO] 给出了一个基于 group samples 的 baseline, 具体做法是给定输入 $x$, 多次采样得到 $y_i\sim\pi_{\theta}(\cdot\mid x)$, 在计算 $\hat{A}_i$ 时，使用 group 内其他 sample reward 的平均作为 baseline, 定义如下：
+与 GRPO 类似，RLOO (REINFORCE Leave-One-Out,  [@RLOO])给出了一个基于 group samples 的 baseline, 具体做法是给定输入 $x$, 多次采样得到 $y_i\sim\pi_{\theta}(\cdot\mid x)$, 在计算 $\hat{A}_i$ 时，使用 group 内其他 sample reward 的平均作为 baseline, 定义如下：
 
 $$
 b_i^{\mathrm{RLOO}} := \frac{1}{G - 1}\sum_{j \neq i} R(x,y_j), \qquad
@@ -188,7 +188,7 @@ $$
 
 #### Dr.GRPO
 
-**Dr.GRPO（GRPO Done Right）** [@DrGRPO] 对原版 GRPO 目标函数中的两处归一化因子做了彻底剖析：
+Dr.GRPO [@DrGRPO] 对原版 GRPO 目标函数中的两处归一化因子做了彻底剖析：
 
 1. **序列级长度偏置（Response-Level Length Bias，源于 $\frac{1}{|y_i|}$）**：
    原版 GRPO 先把第 $i$ 条回答内部的词元损失除以该回答自身的长度 $|y_i|$：
@@ -211,7 +211,7 @@ $$
 
 #### DAPO
 
-DAPO（Decoupled Clip and Dynamic sAmpling Policy Optimization） [@DAPO] 从计算效率与算法上对 GRPO 进行了三点关键改进，来提高 GRPO 在 RLVR 上的表现。
+DAPO (Decoupled Clip and Dynamic sAmpling Policy Optimization,  [@DAPO]) 从计算效率与算法上对 GRPO 进行了三点关键改进，来提高 GRPO 在 RLVR 上的表现。
 
 第一点改进是去掉对 reference model 的依赖，DAPO 认为 KL penalty 主要是防止 policy model 相对 reference model 产生 distribution shift, 但是在 RLVR 场景下，我们应该鼓励模型探索产生新的能力，因此 DAPO 将 GRPO 中的 KL penalty ratio $\beta$ 设置为 $0$.
 
