@@ -5,23 +5,41 @@ updatedDate: 2026-12-14
 topic: "RL"
 ---
 
-
-
-### 2026-12-DD18| [FlashREINFORCE: Critic-Free Single-Rollout Asynchronous RL for Agentic Language Models](https://www.alphaxiv.org/abs/2611.18627)
+### 2026-12-18| [FlashREINFORCE: Critic-Free Single-Rollout Asynchronous RL for Agentic Language Models](https://www.alphaxiv.org/abs/2611.18627)
 
 - **痛点：** critic-free, single-rollout, async RL
 - **核心改动：** 1. global rewards mean as baseline, 2. Sequence trust region, 3. sample mean
-- **启发/判断： `[命中工作]` —— 作为 SAO 和 GRPO 的对比工作
+- \*\*启发/判断： `[命中工作]` —— 作为 SAO 和 GRPO 的对比工作
 
+### 2026-12-17 | [STaR: Bootstrapping Reasoning With Reasoning](https://www.alphaxiv.org/abs/2203.14465)
 
+_Stanford · 2022-05 · CoT_
+
+- **痛点：** 解决 LLM CoT data 不足的问题
+- **核心改动：** bootstrap, 让模型自己生成 CoT, 然后过滤，再基于数据训练得到新的模型
+- **启发/判断：** `[归档]` —— DAgger 的 LLM 版本
+
+### 2026-12-17 | [Large Language Models are Zero-Shot Reasoners](https://www.alphaxiv.org/abs/2205.11916)
+
+_University of Tokyo · 2022-05 · CoT_
+
+- **痛点：** 解决 LLM 依赖 few-shot CoT examples 的问题
+- **核心改动：** 在模型回答的开始加入 "let's think step by step"
+- **启发/判断：** `[命中工作]` —— 作为 RLVR 的一个背景介绍，zero-shot CoT
+
+### 2026-12-17 | [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://www.alphaxiv.org/abs/2201.11903)
+
+_DeepMind · 2022-01 · CoT_
+
+- **痛点：** 解决 LLM 解决多步推理问题能力不足的问题
+- **核心改动：** 给出包含 CoT 的 few-shot examples
+- **启发/判断：** `[命中工作]` —— 作为 RLVR 的一个背景介绍, few-shot CoT
 
 ### 2026-12-14 | [The Thinking Leakage in Reinforcement Learning for LLMs](https://www.alphaxiv.org/pdf/2610.14270)
 
 - **痛点：** 解释 hybrid reasoning mode 中 non-reasoning mode 是否真的学会了高效思考
 - **核心改动：** 发现 reasoning 能力存在于一个 low-dimensional subspace
-- **启发/判断**： `[命中工作]`  —— RL 仅改变少量参数，non-reasoning mode 可能只是 reasoning mode 的一个改写
-
-
+- **启发/判断**： `[命中工作]` —— RL 仅改变少量参数，non-reasoning mode 可能只是 reasoning mode 的一个改写
 
 <!--
 倒序追加模板（新条目放在最顶部）：
