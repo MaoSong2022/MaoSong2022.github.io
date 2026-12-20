@@ -5,6 +5,22 @@ updatedDate: 2026-12-14
 topic: "RL"
 ---
 
+### 2026-12-20 | [Executable Code Actions Elicit Better LLM Agents](https://www.alphaxiv.org/abs/2402.01030)
+
+_UIUC · 2024-06 · CodeAct_
+
+- **痛点**： 解决 tool-call 的 json format 失败率高，轮数多的问题
+- **核心改动**： 将 action 定义为写代码，然后 observation 为代码执行的输出
+- **启发/判断**： `[命中长期项目]` —— 是 coding agents 的早期工作
+
+### 2026-12-20 | [ReAct: Synergizing Reasoning and Acting in Language Models](https://www.alphaxiv.org/abs/2210.03629)
+
+_Princeton · 2023-05 · ReAct_
+
+- **痛点**： tool-use 和 CoT 难以解决真实场景中的复杂问题
+- **核心改动**： 交替进行 thinking 和 tool-use 来完成复杂任务
+- **启发/判断**： `[命中长期项目]` —— agentic RL 的开山之作，为 multi-turn RL 建立了范式
+
 ### 2026-12-18 | [FlashREINFORCE: Critic-Free Single-Rollout Asynchronous RL for Agentic Language Models](https://www.alphaxiv.org/abs/2611.18627)
 
 - **痛点**： critic-free, single-rollout, async RL
@@ -37,17 +53,18 @@ _DeepMind · 2022-01 · CoT_
 
 ### 2026-12-14 | [The Thinking Leakage in Reinforcement Learning for LLMs](https://www.alphaxiv.org/pdf/2610.14270)
 
-- **痛点：** 解释 hybrid reasoning mode 中 non-reasoning mode 是否真的学会了高效思考
-- **核心改动：** 发现 reasoning 能力存在于一个 low-dimensional subspace
+- **痛点**： 解释 hybrid reasoning mode 中 non-reasoning mode 是否真的学会了高效思考
+- **核心改动**： 发现 reasoning 能力存在于一个 low-dimensional subspace
 - **启发/判断**： `[命中工作]` —— RL 仅改变少量参数，non-reasoning mode 可能只是 reasoning mode 的一个改写
 
 <!--
 倒序追加模板（新条目放在最顶部）：
 
 ### YYYY-MM-DD | [论文/模型名](https://arxiv.org/abs/xxxx.xxxxx)
-- **痛点：** 它想解决什么具体问题？
-- **核心改动：** 最关键的一招是什么？
-- **启发/判断：** `[归档]` / `[命中工作]` / `[命中长期项目]` —— 一句话记录怎么用。
+_Affil · year-month · tag_
+- **痛点**： 它想解决什么具体问题？
+- **核心改动**： 最关键的一招是什么？
+- **启发/判断**： `[归档]` / `[命中工作]` / `[命中长期项目]` —— 一句话记录怎么用。
 -->
 
 > 持续按时间倒序追加可验证奖励强化学习（RLVR）相关的算法改进、Verifier 构造与训练动态速记。
