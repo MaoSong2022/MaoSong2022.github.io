@@ -186,6 +186,11 @@ $$
 
 {/* Outline: Likelihood Displacement（似然坍缩与 +SFT/NLL 锚定）、Length Bias、离线分布偏移与确定性偏好过拟合 */}
 
+[Nathan Lambert](https://open.substack.com/pub/robotic/p/why-reward-models-matter?utm_campaign=post-expanded-share&utm_medium=web) 认为 DPO 存在两个问题：
+
+1. 只存在 chosen 和 rejected 两个类别，缺乏 reward model 给出的细粒度 reward signal
+2. 依赖 reference model, 需要保留和追踪 reference model 来探究内部机制
+
 ### Implementation
 
 ```python
