@@ -5,6 +5,24 @@ updatedDate: 2026-12-14
 topic: "RL"
 ---
 
+
+
+### 2026-12-21 | [Demystifying Long Chain-of-Thought Reasoning in LLMs](https://www.alphaxiv.org/abs/2502.03373)
+
+_CMU_· 2025-01 · Long CoT_
+
+- **痛点**： 探究让模型产生 long cot 的原因
+- **核心改动**： 通过大量实验来进行对比和消融
+- **启发/判断**： `[命中长期项目]` —— SFT 可以降低整体训练开销，提高训练效率；
+
+### 2026-12-21 | [Does Math Reasoning Improve General LLM Capabilities? Understanding Transferability of LLM Reasoning](https://www.alphaxiv.org/abs/2507.00432)
+
+_CMU · 2025-10 · math reasoning_
+
+- **痛点**： 探究数学推理能力的提升是真实的还是 overfitting
+- **核心改动**：提出 transferability index 来评估不同模型在数学推理以外任务上的表现
+- **启发/判断**： `[命中长期项目]` —— RL 的可泛化性与抗遗忘性比 SFT 更好；On-policy 效果更好；RL 对 模型的参数分布影响更小
+
 ### 2026-12-20 | [Executable Code Actions Elicit Better LLM Agents](https://www.alphaxiv.org/abs/2402.01030)
 
 _UIUC · 2024-06 · CodeAct_
