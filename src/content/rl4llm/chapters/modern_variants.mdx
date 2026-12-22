@@ -264,6 +264,21 @@ $$
 
 #### DPPO
 
+在介绍 PPO 时，我们提到，PPO 通过在 sampled token 上要求 importance sampling ratio 接近与 1 来控制 off-policy 程度，即 $r_t(\thea)\approx 1$, DPPO (Divergence Proximal Policy Optimization, [@DPPO]) 认为这种 Monte Carlo 估计会带来较大的 variance, DPPO 通过直接估计 policy divergence 来解决这个问题。
+
+DPPO 举了一个具体的例子，如下表所示
+
+| Case | $\pi_{\theta}(y_t\mid x, y_{<t})$ | $\pi_{\theta_{\mathrm{old}}}(y_t\mid x, y_{<t})$ | $r_t(\theta)$ | difference     |
+| ---- | --------------------------------- | ------------------------------------------------ | ------------- | -------------- |
+| 1    | $1e-5$                            | $1e-3$                                           | $100$         | $\approx 1e-3$ |
+| 2    | $0.99$                            | $0.8$                                            | $0.81$        | $0.19$         |
+
+可以看到，对于 Case1, 两者的概率都很小，绝对变化很小，但是相对变化 importance sampling ratio 却很大，很容易触发 clip 机制，而 Case 2, 两者概率都很大，绝对变化也很大，但是相对变化 importance sampling ratio 却很小，仍然在 clip 的区间内。
+
+DPPO 认为 PPO 的这种使用相对变化来控制 off-policy 程度会让模型对于低概率的 token 的控制变得非常不稳定，具体来说，对于低概率的 token, PPO 会过度惩罚，而对于该概率的 token, PPO 惩罚不够。
+
+为了解决这个问题， DPPO 选择用 TV divergence 来控制 off-policy 程度。
+
 无论是 PPO、DAPO 还是 CISPO，都在用单点概率比 $r_{i,t}(\theta)$ 近似衡量策略距离。**DPPO** [@DPPO] 则直接回到第 5 章 TRPO 单调改进下界的源头指出：**相同的概率比在不同基础概率下对应的真实分布散度（TV / KL）天差地别**——基础概率从 $10^{-4}$ 翻倍至 $2 \times 10^{-4}$（$r = 2.0$，早已被 ratio clip 封杀）对整个词表分布的全变差扰动不足 $10^{-4}$；而头部词从 $0.50$ 涨至 $0.60$（$r = 1.2$，恰在阈值内）却已引发 $0.10$ 的巨大分布偏移！DPPO 直接用二元或 Top-$K$ 截断的真实 TV / KL 散度条件 $\mathbb{D}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t),\, \pi_\theta(\cdot \mid s_t)) \le \delta$ 取代概率比裁剪，在高离策略复用比下展现出更严密的理论自洽性与抗崩塌能力。
 
 #### SAO
