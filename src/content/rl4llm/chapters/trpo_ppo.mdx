@@ -362,16 +362,17 @@ $$
    - Sample a batch of prompts $\mathcal{D}_b \subset \mathcal{D}$
    - Sample responses for each $x \in \mathcal{D}_b$,
 
-     $$
-     y = (y_1, \dots, y_{|y|}) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)
-     $$
+$$
 
-   - Caching $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$, $\log \pi_{\mathrm{ref}}(y_t \mid s_t)$, $V_{\phi_{\mathrm{old}}}(s_t)$
-   - Compute token rewards $\tilde{r}_t$ with [token level reward](#ppo_llm_reward)
-   - Compute $\hat{A}_t^{\mathrm{GAE}}$ and $\hat{R}_t$ with [GAE](#alg_GAE)
-   - **for** each mini-batch $\mathcal{B} \subset \mathcal{D}_b$ **do**
-     - Update $\pi_\theta$ by maximizing $\mathcal{J}_{\mathrm{PPO}}^{\mathrm{LLM}}(\theta)$ defined in [LLM PPO objective](#llm_ppo_objective)
-     - Update critic $V_\phi$ by minimizing $\mathcal{L}_{\mathrm{val}}(\phi)$ defined in [value objective](#value_estimation_objective)
+     y = (y_1, \dots, y_{|y|}) \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)
+$$
+
+- Caching $\log \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$, $\log \pi_{\mathrm{ref}}(y_t \mid s_t)$, $V_{\phi_{\mathrm{old}}}(s_t)$
+- Compute token rewards $\tilde{r}_t$ with [token level reward](#ppo_llm_reward)
+- Compute $\hat{A}_t^{\mathrm{GAE}}$ and $\hat{R}_t$ with [GAE](#alg_GAE)
+- **for** each mini-batch $\mathcal{B} \subset \mathcal{D}_b$ **do**
+  - Update $\pi_\theta$ by maximizing $\mathcal{J}_{\mathrm{PPO}}^{\mathrm{LLM}}(\theta)$ defined in [LLM PPO objective](#llm_ppo_objective)
+  - Update critic $V_\phi$ by minimizing $\mathcal{L}_{\mathrm{val}}(\phi)$ defined in [value objective](#value_estimation_objective)
 
 </Algorithm>
 
