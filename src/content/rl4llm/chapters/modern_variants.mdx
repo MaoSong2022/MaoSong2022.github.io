@@ -196,24 +196,36 @@ $$
 
 Dr.GRPO [@DrGRPO] 对原版 GRPO 目标函数中的两处归一化因子做了彻底剖析：
 
-1. **序列级长度偏置（Response-Level Length Bias，源于 $\frac{1}{|y_i|}$）**：
-   原版 GRPO 先把第 $i$ 条回答内部的词元损失除以该回答自身的长度 $|y_i|$：
-   - 当回答正确（$\tilde{A}_i > 0$）时，每个词元获得正激励 $\frac{\tilde{A}_i}{|y_i|}$，模型倾向于压缩正确回答长度；
-   - 当回答错误（$\tilde{A}_i < 0$）时，**回答写得越冗长（$|y_i|$ 越大），分摊到每个错误词元头上的惩罚力度 $\frac{|\tilde{A}_i|}{|y_i|}$ 反而越小**！在最小化总损失的压力下，模型在难题上迅速习得了“堆砌冗长无效思考以摊薄惩罚”的病态策略。
-2. **题目级难度偏置（Question-Level Difficulty Bias，源于 $\frac{1}{\sigma_G}$）**：
-   对于二元奖励，若某题组内答对率为 $p \in (0, 1)$，则标准差 $\sigma_G \approx \sqrt{p(1-p)}$。在接近全对（$p \to 1$）或接近全错（$p \to 0$）的极端难度题目上，$\sigma_G \to 0$，除以 $\sigma_G$ 会给这些边缘题目赋予畸高的梯度权重。
+1. Response level length bias, 原始 GRPO 在 sequence level 做 loss aggregation, 每条回答的 token loss 都会除以回答自身长度 $|y_i|$, 这导致模型回答正确时，算法倾向于压缩回答长度；模型回答错误时，回答越长，token loss 越小, 因此模型会堆砌冗长无效思考。
+2. Question level difficulty bias, 对于 binary reward, 若某个 sample 的 group 内答对率为 $p \in (0, 1)$，则标准差 $\sigma_G \approx \sqrt{p(1-p)}$. 在接近全对（$p \to 1$）或接近全错（$p \to 0$）的极端场景下，$\sigma_G \to 0$，除以 $\sigma_G$ 会给这这个 sample 更高的权重。
 
-**Dr.GRPO 的极简修复**：同时删去可变的 $\frac{1}{|y_i|}$ 与分母 $\sigma_G$，仅用一个与具体生成长度无关的全局固定常数（如最大生成长度预算 $L_{\max}$）控制数值尺度：
-
-<Wide>
+为了解决这个问题，Dr.GRPO 从 policy gradient 的[标准定义](#REINFORCE_gradient)开始，这里作者使用的是 group mean reward 作为 baseline, 最终的梯度近似就是
 
 $$
-\mathcal{J}_{\mathrm{Dr.GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{G \cdot L_{\max}}\sum_{i=1}^{G}\sum_{t=1}^{T_i} \min\!\Big(r_{i,t}(\theta)\tilde{A}_i,\; \mathrm{clip}\big(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\big)\tilde{A}_i\Big)\right],
+\nabla_\theta \mathcal{J}(\theta)\approx \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}}\left[\frac1G\sum_{i=1}^G\sum_{t=1}^{|y_i|} \tilde{A}_i\nabla_\theta \log \pi_\theta(y_{i,t} \mid x, y_{i,<t})\right]
 $$
 
-</Wide>
+其中
 
-其中 $\tilde{A}_i = R_i - \mu_G$。结合上一节 RLOO 的比例恒等式可知，在 $\theta = \theta_{\mathrm{old}}$ 起点处，Dr.GRPO 的期望梯度严格正比于真实无偏策略梯度，一举消除了错误回答的病态长度膨胀！
+$$
+\tilde{A}_i = R_i - \mathrm{mean}(\{R_1,\dots,R_G\})
+$$
+
+这样 Dr.GRPO 对应的目标函数为
+
+$$
+\mathcal{J}_{\mathrm{Dr.GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{G \cdot L_{\max}}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|} \min\left(r_{i,t}(\theta)\tilde{A}_i,\mathrm{clip}\left(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\right)\tilde{A}_i\right)\right]
+$$
+
+这里 $L_{\max}$ 是一个常数用于控制 token loss.
+
+通过上一节 RLOO 的分析我们知道，Dr.GRPO 的 advanatge $\hat{A}_{i,t}^{\mathrm{Dr.GRPO}}$ 与 RLOO, GRPO 的 advanatge 之间存在如下关系
+
+$$
+\hat{A}_{i,t}^{\mathrm{Dr.GRPO}} = \frac{G-1}{G}\hat{A}_{i,t}^{\mathrm{RLOO}}=(\sigma+\epsilon)\hat{A}_{i}^{\mathrm{GRPO}}
+$$
+
+可以看到，通过去掉 $\sigma+\epsilon$, 不考虑 group size 时，Dr.GRPO 保证了 advantage 对于 reward 的无偏估计性质。
 
 #### DAPO
 
