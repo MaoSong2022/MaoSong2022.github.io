@@ -115,6 +115,7 @@ $$
 令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
 
 $$
+\begin{aligned}
 \mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
 &\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - \frac{2\xi\gamma}{(1-\gamma)^2}\big(D_{\mathrm{TV}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)\big)^2 \\
 &\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
