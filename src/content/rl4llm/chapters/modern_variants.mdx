@@ -264,22 +264,63 @@ $$
 
 #### DPPO
 
-在介绍 PPO 时，我们提到，PPO 通过在 sampled token 上要求 importance sampling ratio 接近与 1 来控制 off-policy 程度，即 $r_t(\thea)\approx 1$, DPPO (Divergence Proximal Policy Optimization, [@DPPO]) 认为这种 Monte Carlo 估计会带来较大的 variance, DPPO 通过直接估计 policy divergence 来解决这个问题。
+TRPO 和 PPO 算法均依赖于 [Monotonic Policy Improvement Bound](#trpo_bound), 原始的误差正比于 $(D_{\mathrm{TV}}^{\max})^2$, 由于 $D_{\mathrm{TV}} \geq 0$, 因此这等价于直接约束 TV 散度 $D_{\mathrm{TV}} \leq \delta$, [TRPO](#trust-region-policy-optimization-trpo) 将 TV 散度转化为 KL 散度以便于二阶近似求解。
 
-DPPO 举了一个具体的例子，如下表所示
+我们现在基于 TV 散度来进行考虑，我们将状态 $s_t$ 处的 TV 散度改写为期望形式：
 
-| Case | $\pi_{\theta}(y_t\mid x, y_{<t})$ | $\pi_{\theta_{\mathrm{old}}}(y_t\mid x, y_{<t})$ | $r_t(\theta)$ | difference     |
-| ---- | --------------------------------- | ------------------------------------------------ | ------------- | -------------- |
-| 1    | $1e-5$                            | $1e-3$                                           | $100$         | $\approx 1e-3$ |
-| 2    | $0.99$                            | $0.8$                                            | $0.81$        | $0.19$         |
+$$
+D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big) = \frac{1}{2}\mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\big[\,|r_t(\theta) - 1|\,\big]
+$$
 
-可以看到，对于 Case1, 两者的概率都很小，绝对变化很小，但是相对变化 importance sampling ratio 却很大，很容易触发 clip 机制，而 Case 2, 两者概率都很大，绝对变化也很大，但是相对变化 importance sampling ratio 却很小，仍然在 clip 的区间内。
+可以看到，[PPO](#proximal-policy-optimization-ppo) 的 ratio clipping（$|r_t(\theta) - 1| \leq \epsilon$）本质上是在用单个采样 token 对真实 TV 散度做**单样本 Monte Carlo 估计**。
 
-DPPO 认为 PPO 的这种使用相对变化来控制 off-policy 程度会让模型对于低概率的 token 的控制变得非常不稳定，具体来说，对于低概率的 token, PPO 会过度惩罚，而对于该概率的 token, PPO 惩罚不够。
+**DPPO** (Divergence Proximal Policy Optimization, [@DPPO]) 认为，由于 LLM 场景下 action space 非常大，这种单样本估计存在较大 variance, 下面是一个具体的例子：
 
-为了解决这个问题， DPPO 选择用 TV divergence 来控制 off-policy 程度。
+| Case | $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$ | $\pi_{\theta}(y_t \mid s_t)$ | $r_t(\theta)$ | $\mid\Delta p\mid$ |
+| :--: | :-----------------------------------------: | :--------------------------: | :-----------: | :----------------: |
+|  1   |                  $10^{-4}$                  |          $10^{-2}$           |     $100$     | $\approx 10^{-2}$  |
+|  2   |                   $0.99$                    |            $0.80$            |    $0.808$    |       $0.19$       |
 
-无论是 PPO、DAPO 还是 CISPO，都在用单点概率比 $r_{i,t}(\theta)$ 近似衡量策略距离。**DPPO** [@DPPO] 则直接回到第 5 章 TRPO 单调改进下界的源头指出：**相同的概率比在不同基础概率下对应的真实分布散度（TV / KL）天差地别**——基础概率从 $10^{-4}$ 翻倍至 $2 \times 10^{-4}$（$r = 2.0$，早已被 ratio clip 封杀）对整个词表分布的全变差扰动不足 $10^{-4}$；而头部词从 $0.50$ 涨至 $0.60$（$r = 1.2$，恰在阈值内）却已引发 $0.10$ 的巨大分布偏移！DPPO 直接用二元或 Top-$K$ 截断的真实 TV / KL 散度条件 $\mathbb{D}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t),\, \pi_\theta(\cdot \mid s_t)) \le \delta$ 取代概率比裁剪，在高离策略复用比下展现出更严密的理论自洽性与抗崩塌能力。
+可以看到，在 Case 1 中，低概率 token 的概率仅变化了约 $10^{-2}$, 但 $r_t(\theta) = 100$ 会立即触发截断，从而过度惩罚了低概率 token 的学习；而在 Case 2 中，高概率 token 变化了 $0.19$, 但 $r_t(\theta) \approx 0.808$ 仍在 clip range 内（$\epsilon = 0.2$），这导致算法对于高概率 token 惩罚不足。
+
+为了解决 PPO 在 LLM 场景下的 clipping 机制对高概率/低概率 token 行为不一致的问题， DPPO 从绝对变化的角度来构建 clip 机制。
+
+DPPO 首先补齐了第 5 章 [Monotonic Policy Improvement Bound](#trpo_bound) 在有限长度 $T$、无折扣（$\gamma = 1$）与序列级奖励 $R(y)$ 下的理论缺口（此时经典下界中的 $\frac{1}{(1-\gamma)^2}$ 发散）。利用序列概率差的对消展开 $\pi_\theta(y\mid x) - \pi_{\theta_{\mathrm{old}}}(y\mid x) = \sum_{t=1}^{T}\big(\prod_{k<t}\pi_{\theta_{\mathrm{old}}}(y_k\mid s_k)\big)\big(\pi_\theta(y_t\mid s_t)-\pi_{\theta_{\mathrm{old}}}(y_t\mid s_t)\big)\big(\prod_{j>t}\pi_\theta(y_j\mid s_j)\big)$，可将性能差精确分解为一阶代理目标 $L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) = \mathbb{E}_{y\sim\pi_{\theta_{\mathrm{old}}}}[R(y)\sum_{t=1}^{|y|}(r_t(\theta)-1)]$ 减去高阶误差项 $\Delta$，进而令 $\xi = \max_y |R(y)|$ 得到两条互补下界：
+
+$$
+\begin{aligned}
+\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) &\geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 2\xi T(T-1)\big(D_{\mathrm{TV}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)\big)^2 \\
+\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) &\geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 4\xi\,\mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\right]
+\end{aligned}
+$$
+
+第一条与经典 TRPO 同构（视野 $T$ 替代有效视野 $\frac{1}{1-\gamma}$）；第二条利用 $D_{\mathrm{TV}} \leq 1$ 消除了长思维链下致命的 $T^2$ 依赖，直接为**逐 token 控制真实分布散度**提供了理论依据。
+
+基于此，DPPO 保留了 PPO 梯度中的非对称掩码结构，但将截断条件从单点 $|r_t(\theta) - 1| > \epsilon$ 替换为分布散度 $D_t = D\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big) > \delta$：
+
+$$
+\mathcal{J}_{\mathrm{DPPO}}(\theta) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} M_t^{\mathrm{DPPO}} \cdot r_t(\theta) \cdot \hat{A}_t\right]
+$$
+
+其中掩码 $M_t^{\mathrm{DPPO}}$（不反向传播梯度）定义为：
+
+$$
+M_t^{\mathrm{DPPO}} = \begin{cases}
+0, & \text{if } \big(\hat{A}_t > 0 \text{ and } r_t(\theta) > 1 \text{ and } D_t > \delta\big) \text{ or } \big(\hat{A}_t < 0 \text{ and } r_t(\theta) < 1 \text{ and } D_t > \delta\big) \\
+1, & \text{otherwise}
+\end{cases}
+$$
+
+可以看到，当用 $|r_t(\theta) - 1|$ 替代 $D_t$ 时，DPPO 严格退化为标准 PPO；此外，作者通过消融实验强调，计算 $D_t$ 时的旧策略必须直接锚定在真实采样的 **rollout behavior policy**，而不能使用训练端重算的分布，否则无法抑制训推不一致的累积。
+
+由于直接保存并计算十万词表上的完整散度显存开销过大，DPPO 提出两种对词表做粗粒化划分的轻量近似：
+
+1. **Binary 近似**：将词表二分为 $\{y_t\}$ 与 $\mathcal{V}\setminus\{y_t\}$（零额外缓存，记 $p_{\mathrm{old}} = \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t),\, p_\theta = \pi_\theta(y_t \mid s_t)$）：
+   $$
+   D_{\mathrm{TV}}^{\mathrm{Bin}}(t) = |p_{\mathrm{old}} - p_\theta|, \qquad
+   D_{\mathrm{KL}}^{\mathrm{Bin}}(t) = p_{\mathrm{old}}\log\frac{p_{\mathrm{old}}}{p_\theta} + (1 - p_{\mathrm{old}})\log\frac{1 - p_{\mathrm{old}}}{1 - p_\theta}
+   $$
+2. **Top-$K$ 近似**：保留旧策略概率最高的 $K$ 个词与当前采样词构成集合 $\mathcal{A}'_t = \mathrm{TopK}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t), K) \cup \{y_t\}$，其余长尾词合并为单个 `other` 类别再计算 TV 或 KL 散度（实测 $K=20$ 即可覆盖 $>99\%$ 的概率质量）。
 
 #### SAO
 
