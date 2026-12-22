@@ -242,7 +242,7 @@ $$
 \end{cases}
 $$
 
-可以看到， truncation CPI 将 $r_t(\theta)$ 限制在 $[1-\epsilon, 1+\epsilon]$ 区间内。相比于 TRPO 的 trust region 严格要求在所有 状态上都满足约束 ($\mathbb{E}_{s_t}[\cdot]\leq \delta$)，truncation CPI 仅要求当前采样的 token 对应的状态上满足约束 ($r_t(\theta)\approx 1$)，这样就大大简化了计算开销。
+可以看到，truncation CPI 直接将采样 token 的概率比 $r_t(\theta)$ 限制在 $[1-\epsilon, 1+\epsilon]$ 区间内。相比于 TRPO 需要对整个动作/词表分布计算 KL 散度约束（$\overline{D}_{\mathrm{KL}} \leq \delta_{\mathrm{KL}}$），truncation CPI 仅在当前采样到的 token 上做标量裁剪（$r_t(\theta) \approx 1$），从而大幅简化了计算开销。
 
 但是，如果直接使用 $\mathcal{J}^{trunc\_CPI}$ 做为最终优化目标会出现问题，我们来分析一下 (我们记 $A_t=A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)$)：
 
