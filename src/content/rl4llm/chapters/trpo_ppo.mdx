@@ -116,19 +116,35 @@ $$
 
 $$
 \mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
-\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
+&\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - \frac{2\xi\gamma}{(1-\gamma)^2}\big(D_{\mathrm{TV}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)\big)^2 \\
+&\geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
+\end{aligned}
 $$
 
-其中 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) = \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)$，$C > 0$ 为一个常数。
+其中
+
+$$
+\begin{aligned}
+  D_{\mathrm{TV}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) &= \max_{s} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)\\
+  D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta) &= \max_{s} D_{\mathrm{KL}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s) \parallel \pi_\theta(\cdot \mid s)\big)\\
+  C &= \frac{\xi\gamma}{(1-\gamma)^2}
+\end{aligned}
+$$
+
+第二步利用了 **Pinsker 不等式**
+
+$$
+D_{\mathrm{TV}}(P \parallel Q)^2 \leq \frac{1}{2}D_{\mathrm{KL}}(P \parallel Q)
+$$
 
 </Theorem>
 
-定理的证明请参考 [@TRPO].
+定理的证明请参考 [@TRPO]. 注意在 infinite horizon discounted MDP 中，误差系数额外包含 $\frac{1}{(1-\gamma)^2}$; 在 LLM 场景下，我们考虑 finite-horizon non-discounted MDP, 此时的推导参见[DPPO](#dppo).
 
-从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ (一阶近似), 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}})$ 会成为一个不可忽视的误差项，影响训练的稳定性。为了解决这个问题，我们可以直接对全局下界进行优化，即
+从定理中我们可以看出，直接使用 $\mathcal{L}_{\mathrm{surr}}$ 作为目标函数来进行优化，在 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)$ 比较小的时候，确实可以等同于优化 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ (一阶近似), 但是一旦两个策略相差太大，则 $D_{\mathrm{KL}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)$ 会成为一个不可忽视的误差项，影响训练的稳定性。为了解决这个问题，我们可以直接对全局下界进行优化，即
 
 $$
-\theta^* = \arg\max_{\theta}\  \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\big(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\big)
+\theta^* = \arg\max_{\theta}\ \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - C \cdot D_{\mathrm{KL}}^{\max}\left(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta\right)
 $$
 
 基于上面的定理，我们可以保证
@@ -144,7 +160,7 @@ $$
 $$
 \htmlId{trpo_objective}{\begin{equation}
 \begin{aligned}
-    \max_{\theta}\ &\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]\\
+\max_{\theta}\ &\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]\\
 \mathrm{s.t.}\ &
 \overline{D}_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)=\mathbb{E}_{s_t}\left[D_{\mathrm{KL}}\left(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\right)\right] \leq \delta_{\mathrm{KL}}
 \end{aligned}
