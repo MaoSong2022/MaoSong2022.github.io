@@ -194,7 +194,7 @@ $$
 
 #### Dr.GRPO
 
-Dr.GRPO [@DrGRPO] 对原版 GRPO 目标函数中的两处归一化因子做了彻底剖析：
+Dr.GRPO [@DrGRPO] 认为 GRPO 的目标函数是有偏的 (biased), 具体体现在两个方面：
 
 1. Response level length bias, 原始 GRPO 在 sequence level 做 loss aggregation, 每条回答的 token loss 都会除以回答自身长度 $|y_i|$, 这导致模型回答正确时，算法倾向于压缩回答长度；模型回答错误时，回答越长，token loss 越小, 因此模型会堆砌冗长无效思考。
 2. Question level difficulty bias, 对于 binary reward, 若某个 sample 的 group 内答对率为 $p \in (0, 1)$，则标准差 $\sigma_G \approx \sqrt{p(1-p)}$. 在接近全对（$p \to 1$）或接近全错（$p \to 0$）的极端场景下，$\sigma_G \to 0$，除以 $\sigma_G$ 会给这这个 sample 更高的权重。
