@@ -75,31 +75,37 @@ $$
 接下来，OPMD 直接优化上面这个恒等式，具体做法就是使用 $\pi_{\theta}$ 来通过最小化 MSE 来近似 $\pi^*$, 目标函数为
 
 $$
-\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[\left(R(x,y) - \beta\log Z - \beta\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}\right)^2\right]
+\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[\left(R(x,y) - \beta\log Z - \beta r(\theta)\right)^2\right]
+$$
+
+其中 $r(\theta)$ 为 sequence-level importance sampling ratio
+
+$$
+r(\theta) =\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}
 $$
 
 我们将目标函数展开为 $(a-b-c)^2=(a-b)^2-2(a-b)c+c^2$ 的形式，注意第一项相对于 $\theta$ 来说是一个常数，因此梯度为 $0$, 这样，目标函数的梯度就是 (我们对常数进行了 scaling)
 
 $$
-\nabla_\theta \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[\nabla_{\theta} \log\pi_{\theta}(y\mid x)\left(R(x,y) - \beta\log Z\right) - \frac{\beta}{2}\nabla_{\theta}\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}\right)^2\right]
+\nabla_\theta \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[\nabla_{\theta} \log\pi_{\theta}(y\mid x)\left(R(x,y) - \beta\log Z\right) - \frac{\beta}{2}\nabla_{\theta}(r(\theta))^2\right]
 $$
 
 注意这里 $Z$ 计算起来很麻烦，因此 OPMD 通过 Monte Carlo 进行估计，即先进行多次采样 $y_i\sim\pi_{\theta_\mathrm{old}}(\cdot\mid x)$, $i=1,\dots,k$, 然后通过 $\bar{r}=\mathrm{mean}(r(x,y_1),\dots, y_k)$ 来近似 $\beta\log Z$, 作者发现这样效果很好。最终与 REINFORCE 算法一样，OPMD 给出的 gradient estimation 为
 
 $$
-\hat{g} = \frac1k\sum_{j=1}^k\left(\nabla_{\theta} \log\pi_{\theta}(y_i\mid x)\left(R(x,y_i) - \bar{r}\right) - \frac{\beta}{2}\nabla_{\theta}\left(\frac{\pi_{\theta}(y_i\mid x)}{\pi_{\theta_\mathrm{old}}(y_i\mid x)}\right)^2\right)
+\hat{g} = \frac1k\sum_{j=1}^k\left(\nabla_{\theta} \log\pi_{\theta}(y_i\mid x)\left(R(x,y_i) - \bar{r}\right) - \frac{\beta}{2}\nabla_{\theta}\left(r_i(\theta)\right)^2\right)
 $$
 
 Kimi K2.5 [@Kimi_K_2_5] 随后加入了 clipping 来解决 training-inferene mismatch 的问题，在 Kimi K1.5 的目标函数的基础上，我们已经知道目标函数等价于
 
 $$
-\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[- \frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}\left(R(x,y) - \beta\log Z\right) + \beta\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}\right)^2\right]
+\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[- r(\theta)\left(R(x,y) - \beta\log Z\right) + \beta\left(r(\theta)\right)^2\right]
 $$
 
 基于 IcePop [@IcePop] 的思想，作者对 importance sampling ratio 进行 clip, 得到新的目标函数如下所示
 
 $$
-\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[- \mathrm{clip}\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)},\alpha,\beta\right)\left(R(x,y) - \beta\log Z\right) + \beta\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_\mathrm{old}}(y\mid x)}\right)^2\right]
+\min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[- \mathrm{clip}\left(r(\theta),\alpha,\beta\right)\left(R(x,y) - \beta\log Z\right) + \beta\left(r(\theta)\right)^2\right]
 $$
 
 #### CISPO
