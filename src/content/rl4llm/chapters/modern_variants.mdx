@@ -165,7 +165,7 @@ CISPO 通过实验发现我们可以将 $\epsilon_{\mathrm{low}}^{\mathrm{IS}}$ 
 
 #### RLOO
 
-与 GRPO 类似，RLOO (REINFORCE Leave-One-Out,  [@RLOO])给出了一个基于 group samples 的 baseline, 具体做法是给定输入 $x$, 多次采样得到 $y_i\sim\pi_{\theta}(\cdot\mid x)$, 在计算 $\hat{A}_i$ 时，使用 group 内其他 sample reward 的平均作为 baseline, 定义如下：
+与 GRPO 类似，RLOO (REINFORCE Leave-One-Out, [@RLOO])给出了一个基于 group samples 的 baseline, 具体做法是给定输入 $x$, 多次采样得到 $y_i\sim\pi_{\theta}(\cdot\mid x)$, 在计算 $\hat{A}_i$ 时，使用 group 内其他 sample reward 的平均作为 baseline, 定义如下：
 
 $$
 b_i^{\mathrm{RLOO}} := \frac{1}{G - 1}\sum_{j \neq i} R(x,y_j), \qquad
