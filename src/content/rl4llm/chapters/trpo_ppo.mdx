@@ -69,7 +69,7 @@ $$
 
 </Theorem>
 
-这个恒等式说明只要 target policy $\pi_{\theta}$ 在状态 $s_t$ 的分布上，倾向于挑选那些相对于 behavior policy 平均水平而言具有正优势, 即 $A^\pi_{\theta_{\mathrm{old}}}(s_t, y_t) > 0$ 的 action/token, 就一定能带来性能上的提升。
+这个恒等式说明只要 target policy $\pi_{\theta}$ 在状态 $s_t$ 的分布上，倾向于挑选那些相对于 behavior policy 平均水平而言具有正优势, 即 $A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t) > 0$ 的 action/token, 就一定能带来性能上的提升。
 
 虽然我们给出了 performance difference 的定义，但是我们无法直接基于 performance difference 来优化 $\pi_\theta$, 这是因为 $\tau$ 基于当前策略 $\pi_\theta$ , 而我们采样的时候只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ . 为了解决这个问题，TRPO 使用了 importance sampling 和 trust region 两个技巧。
 
@@ -204,7 +204,7 @@ $$
 r_t(\theta) := \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}
 $$
 
-on-policy 场景下， $\theta = \theta_{\mathrm{old}}$ ，我们有 $r_t(\theta_{\mathrm{old}}) = 1$, off-policy 场景下，$r_t(\theta_{\mathrm{old}})$ 一般不为 $1$. 基于 importance sampling ration, 我们将 TRPO 的目标函数改写为
+on-policy 场景下， $\theta = \theta_{\mathrm{old}}$ ，我们有 $r_t(\theta_{\mathrm{old}}) = 1$, off-policy 场景下，$r_t(\theta)$ 一般不为 $1$. 基于 importance sampling ratio, 我们将 TRPO 的目标函数改写为
 
 $$
 \mathcal{J}^{CPI}(\theta) =\mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=1}^{T}r_t(\theta) A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
@@ -240,8 +240,8 @@ $$
 
 可以看到，最终结果与 $A_t$ 完全无关，这就导致两个问题：
 
-1. 当 $A_t >0$ 并且 $r_t(\theta) < 1 - \epsilon$ 时，此时当前 target policy 比旧 behavior policy 更好，但是我们却将更新幅度限制在了 $1 - \epsilon$, 结果导致梯度为 0, 也就是说我们没有鼓励当前 target policy 生成更优 action
-2. 当 $A_t <0$ 并且 $r_t(\theta) > 1 + \epsilon$ 时，此时当前 target policy 比旧 behavior policy 更差，但是我们却将更新幅度限制在了 $1+\epsilon$, 梯度也是 0, 也就是说我们没有惩罚当前 target policy 生成更差 action
+1. 当 $A_t > 0$ 且 $r_t(\theta) < 1 - \epsilon$ 时，该动作具有正优势，但当前 target policy 反而大幅降低了它的生成概率（比旧策略更差），此时若直接截断在 $1 - \epsilon$ 导致梯度为 0，就无法将好动作的概率拉回来；
+2. 当 $A_t < 0$ 且 $r_t(\theta) > 1 + \epsilon$ 时，该动作具有负优势，但当前 target policy 反而大幅提高了它的生成概率（比旧策略更差），此时若直接截断在 $1 + \epsilon$ 导致梯度为 0，就无法施加惩罚来压低坏动作的概率。
 
 总的来说，我们只考虑了如何限制当前 policy 的更新幅度，但是没有考虑 policy 的更新方向，为了解决上面这两个问题， PPO 进一步使用了 $\min$ 函数来控制，即
 
