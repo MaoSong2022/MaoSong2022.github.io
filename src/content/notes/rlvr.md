@@ -7,13 +7,23 @@ topic: "RL"
 
 
 
+### 2026-12-22 | [Understanding R1-Zero-Like Training: A Critical Perspective](https://www.alphaxiv.org/abs/2503.20783)
+
+_NUS · 2025-10 · GRPO_
+
+- **痛点**： 探究 RL 是让模型拥有新的 reasoning 能力还是激发已有的 reasoning 能力；解决 GRPO 的 advantage estimation bias 问题
+- **核心改动**： 移除了 token number normalization 来减少 length bias, 移除 std denominator 来减少 difficulty bias.
+- **启发/判断**：  `[命中长期项目]` —— base model 已经有 reasoning 能力，通过合适的 chat template 即可激发，
+
+
+
 ### 2026-12-21 | [Demystifying Long Chain-of-Thought Reasoning in LLMs](https://www.alphaxiv.org/abs/2502.03373)
 
 _CMU_· 2025-01 · Long CoT_
 
 - **痛点**： 探究让模型产生 long cot 的原因
 - **核心改动**： 通过大量实验来进行对比和消融
-- **启发/判断**： `[命中长期项目]` —— SFT 可以降低整体训练开销，提高训练效率；
+- **启发/判断**： `[命中长期项目]` —— SFT 并非必须，但是可以降低整体训练开销，提高训练效率；Long CoT 比 short CoT 效果更好
 
 ### 2026-12-21 | [Does Math Reasoning Improve General LLM Capabilities? Understanding Transferability of LLM Reasoning](https://www.alphaxiv.org/abs/2507.00432)
 
