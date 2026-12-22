@@ -85,21 +85,28 @@
   /* Target up to ~1100px while staying within viewport minus page gutters */
   width: min(1100px, 100vw - var(--content-padding-x) * 4);
   margin-left: 50%;
+  margin-bottom: var(--spacing-2);
   transform: translateX(-50%);
-  padding: calc(var(--content-padding-x)*4);
+  padding: var(--spacing-2) calc(var(--content-padding-x) * 4);
   border-radius: calc(var(--button-radius)*4);
   background-color: var(--page-bg);
   -webkit-mask:
     linear-gradient(to right, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%),
-    linear-gradient(to bottom, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%);
+    linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 12px), transparent 100%);
   -webkit-mask-composite: intersect;
   mask:
     linear-gradient(to right, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%),
-    linear-gradient(to bottom, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%);
+    linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 12px), transparent 100%);
   mask-composite: intersect;
 }
 
-.wide>* {
+.wide > *:first-child,
+.full-width > *:first-child {
+  margin-top: 0 !important;
+}
+
+.wide > *:last-child,
+.full-width > *:last-child {
   margin-bottom: 0 !important;
 }
 
@@ -108,13 +115,14 @@
   width: 100vw;
   margin-left: calc(50% - 50vw);
   margin-right: calc(50% - 50vw);
-  padding: calc(var(--content-padding-x)*4);
+  margin-bottom: var(--spacing-2);
+  padding: var(--spacing-2) calc(var(--content-padding-x) * 4);
   border-radius: calc(var(--button-radius)*4);
   background-color: var(--page-bg);
   -webkit-mask:
-    linear-gradient(to bottom, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%);
+    linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 12px), transparent 100%);
   mask:
-    linear-gradient(to bottom, transparent 0px, black 20px, black calc(100% - 20px), transparent 100%);
+    linear-gradient(to bottom, transparent 0px, black 12px, black calc(100% - 12px), transparent 100%);
 }
 
 .full-width figure:not(.article-algorithm) figcaption {
@@ -128,8 +136,11 @@
     width: 100%;
     margin-left: 0;
     margin-right: 0;
+    margin-bottom: var(--block-spacing-y);
     padding: 0;
     transform: none;
+    -webkit-mask: none;
+    mask: none;
   }
 }
 

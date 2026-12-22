@@ -606,8 +606,9 @@ const htmlWithId =
     /* Target up to ~1100px while staying within viewport minus page gutters */
     width: min(1100px, 100vw - var(--content-padding-x) * 4);
     margin-left: 50%;
+    margin-bottom: var(--spacing-2);
     transform: translateX(-50%);
-    padding: calc(var(--content-padding-x) * 4);
+    padding: var(--spacing-2) calc(var(--content-padding-x) * 4);
     border-radius: calc(var(--button-radius) * 4);
     background-color: var(--page-bg);
     -webkit-mask: linear-gradient(
@@ -620,8 +621,8 @@ const htmlWithId =
       linear-gradient(
         to bottom,
         transparent 0px,
-        black 20px,
-        black calc(100% - 20px),
+        black 12px,
+        black calc(100% - 12px),
         transparent 100%
       );
     -webkit-mask-composite: intersect;
@@ -635,14 +636,18 @@ const htmlWithId =
       linear-gradient(
         to bottom,
         transparent 0px,
-        black 20px,
-        black calc(100% - 20px),
+        black 12px,
+        black calc(100% - 12px),
         transparent 100%
       );
     mask-composite: intersect;
   }
 
-  .html-embed--wide > * {
+  .html-embed--wide > *:first-child {
+    margin-top: 0 !important;
+  }
+
+  .html-embed--wide > *:last-child {
     margin-bottom: 0 !important;
   }
 
@@ -652,8 +657,11 @@ const htmlWithId =
       width: 100%;
       margin-left: 0;
       margin-right: 0;
+      margin-bottom: var(--block-spacing-y);
       padding: 0;
       transform: none;
+      -webkit-mask: none;
+      mask: none;
     }
   }
 
