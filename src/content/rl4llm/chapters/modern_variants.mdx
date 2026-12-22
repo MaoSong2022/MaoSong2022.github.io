@@ -285,16 +285,25 @@ $$
 
 为了解决 PPO 在 LLM 场景下的 clipping 机制对高概率/低概率 token 行为不一致的问题， DPPO 从绝对变化的角度来构建 clip 机制。
 
-DPPO 首先补齐了第 5 章 [Monotonic Policy Improvement Bound](#trpo_bound) 在有限长度 $T$、无折扣（$\gamma = 1$）与序列级奖励 $R(y)$ 下的理论缺口（此时经典下界中的 $\frac{1}{(1-\gamma)^2}$ 发散）。利用序列概率差的对消展开 $\pi_\theta(y\mid x) - \pi_{\theta_{\mathrm{old}}}(y\mid x) = \sum_{t=1}^{T}\big(\prod_{k<t}\pi_{\theta_{\mathrm{old}}}(y_k\mid s_k)\big)\big(\pi_\theta(y_t\mid s_t)-\pi_{\theta_{\mathrm{old}}}(y_t\mid s_t)\big)\big(\prod_{j>t}\pi_\theta(y_j\mid s_j)\big)$，可将性能差精确分解为一阶代理目标 $L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) = \mathbb{E}_{y\sim\pi_{\theta_{\mathrm{old}}}}[R(y)\sum_{t=1}^{|y|}(r_t(\theta)-1)]$ 减去高阶误差项 $\Delta$，进而令 $\xi = \max_y |R(y)|$ 得到两条互补下界：
+为了给这一设计提供理论依据，DPPO 首先补齐了第 5 章 [Monotonic Policy Improvement Bound](#trpo_bound) 在有限长度、无折扣（$\gamma = 1$）与序列级奖励 $R(y)$ 下的理论缺口（此时经典下界中的 $\frac{1}{(1-\gamma)^2}$ 发散）：
+
+<Theorem title="Policy Improvement Bound for LLMs" id="dppo_bound">
+
+在 finite horizon ($T<\infty$), 无折扣（$\gamma = 1$）的序列生成场景下，令 $\xi = \max_y |R(y)|$, 定义一阶代理目标为
 
 $$
-\begin{aligned}
-\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) &\geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 2\xi T(T-1)\big(D_{\mathrm{TV}}^{\max}(\pi_{\theta_{\mathrm{old}}} \parallel \pi_\theta)\big)^2 \\
-\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) &\geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 4\xi\,\mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\right]
-\end{aligned}
+L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[R(y)\sum_{t=1}^{|y|}(r_t(\theta) - 1)\right]
 $$
 
-第一条与经典 TRPO 同构（视野 $T$ 替代有效视野 $\frac{1}{1-\gamma}$）；第二条利用 $D_{\mathrm{TV}} \leq 1$ 消除了长思维链下致命的 $T^2$ 依赖，直接为**逐 token 控制真实分布散度**提供了理论依据。
+则新旧策略的 performance difference 满足如下下界 [@DPPO]：
+
+$$
+\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) \geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 4\xi\,\mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\right]
+$$
+
+</Theorem>
+
+定理的证明思路是对序列概率差 $\pi_\theta(y \mid x) - \pi_{\theta_{\mathrm{old}}}(y \mid x)$ 做逐 token 对消展开，并利用 $D_{\mathrm{TV}} \leq 1$ 放缩未来轨迹误差（详证见 [@DPPO]）。该下界将误差直接归结为逐 token 的期望 TV 散度之和，为**在每个 token 上直接控制真实分布散度**提供了理论保证。
 
 基于此，DPPO 保留了 PPO 梯度中的非对称掩码结构，但将截断条件从单点 $|r_t(\theta) - 1| > \epsilon$ 替换为分布散度 $D_t = D\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big) > \delta$：
 
