@@ -229,14 +229,14 @@ $$
 
 #### DAPO
 
-DAPO (Decoupled Clip and Dynamic sAmpling Policy Optimization,  [@DAPO]) 从计算效率与算法上对 GRPO 进行了三点关键改进，来提高 GRPO 在 RLVR 上的表现。
+DAPO (Decoupled Clip and Dynamic sAmpling Policy Optimization, [@DAPO]) 从计算效率与算法上对 GRPO 进行了三点关键改进，来提高 GRPO 在 RLVR 上的表现。
 
 第一点改进是去掉对 reference model 的依赖，DAPO 认为 KL penalty 主要是防止 policy model 相对 reference model 产生 distribution shift, 但是在 RLVR 场景下，我们应该鼓励模型探索产生新的能力，因此 DAPO 将 GRPO 中的 KL penalty ratio $\beta$ 设置为 $0$.
 
 第二点改进是改变 loss aggregation 计算方式，原始 GRPO 在 sample level 来计算 loss, 这就到只不同长度的 sequence 的贡献程度不一样，long sequence 对整体的贡献更低, 为了解决这个问题， DAPO 提出在 prompt 层面进行归一化，保证同一个 group 内，不同 rollout 中的每个 token 对最终 loss 的贡献程度一致，这样，DAPO 的目标函数就变成了
 
 $$
-\mathcal{J}(\theta) =\mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{\sum_{i=1}^G|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\left(\min\left(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\left(r_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\right)\hat{A}_{i,t}\right)\right]\right]
+\mathcal{J}_{\mathrm{DAPO}}(\theta) =\mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{\sum_{i=1}^G|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\left(\min\left(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\left(r_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\right)\hat{A}_{i,t}\right)\right]\right]
 $$
 
 第三点改进是 clip higher, DAPO 发现 GRPO 随着训练进行，entropy 下降很快，这限制了模型的探索能力，为了解决这个问题，DAPO 提出使用更大的 uppper clip bound, 作者认为更大的 upper clip bound 可以有效提高模型的探索能力。因此，DAPO 使用 $\epsilon_{\mathrm{low}}$ 和 $\epsilon_{\mathrm{high}}$ 来分别控制 clip lower/upper bound.
@@ -252,7 +252,7 @@ $$
 $$
 \htmlId{DAPO_objective}{\begin{equation}
 \begin{aligned}
-\max_{\theta}&\quad\mathcal{J}(\theta) =\mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{\sum_{i=1}^G|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\left(\min\left(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\left(r_{i,t}(\theta),\, 1-\epsilon_{\mathrm{low}},\, 1+\epsilon_{\mathrm{high}}\right)\hat{A}_{i,t}\right)\right]\right]\\
+\max_{\theta}&\quad\mathcal{J}_{\mathrm{DAPO}}(\theta) =\mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{\sum_{i=1}^G|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\left(\min\left(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\left(r_{i,t}(\theta),\, 1-\epsilon_{\mathrm{low}},\, 1+\epsilon_{\mathrm{high}}\right)\hat{A}_{i,t}\right)\right]\right]\\
 \mathrm{s.t.}&\quad 0 < \sum_{i=1}^{G} \mathbf{1}\big\{\mathrm{is\_correct}(x, y_i)\big\} < G
 \end{aligned}
 \end{equation}}
