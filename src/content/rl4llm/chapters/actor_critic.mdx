@@ -38,30 +38,30 @@ MC 回归的优点是监督目标**无自举偏差**（不依赖 $V_\phi$ 自身
 
 #### Temporal-Difference Learning
 
-由回报递推 $G_t = r_t + \gamma G_{t+1}$ 与 [马尔可夫性](#markov_property)，对状态价值定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]$ 做单步条件期望展开，立刻得到相邻时间步之间的自洽递推关系（Bellman 期望递推）：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + \gamma V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
+由回报递推 $G_t = r_t + G_{t+1}$ 与 [马尔可夫性](#markov_property)，对状态价值定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]$ 做单步条件期望展开，立刻得到相邻时间步之间的自洽递推关系（Bellman 期望递推）：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
 
 $$
 \overline{V}_t := \begin{cases}
-r_t + \gamma V_\phi(s_{t+1}), & t < T, \\
+r_t + V_\phi(s_{t+1}), & t < T, \\
 r_T, & t = T \text{ (terminal)},
 \end{cases}
 \qquad
-\delta_t := \overline{V}_t - V_\phi(s_t) = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t),
+\delta_t := \overline{V}_t - V_\phi(s_t) = r_t + V_\phi(s_{t+1}) - V_\phi(s_t),
 $$
 
 其中约定终止边界 $V_\phi(s_{T+1}) \equiv 0$。
 
-在用深度学习框架实现 TD 回归时，有一个极其经典且致命的自动求导陷阱：如果我们把 $\frac{1}{2}(V_\phi(s_t) - (r_t + \gamma V_\phi(s_{t+1})))^2$ 直接交给 `loss.backward()`，反向传播会同时沿着 $V_\phi(s_t)$ **和**目标项 $V_\phi(s_{t+1})$ 求导：
+在用深度学习框架实现 TD 回归时，有一个极其经典且致命的自动求导陷阱：如果我们把 $\frac{1}{2}(V_\phi(s_t) - (r_t + V_\phi(s_{t+1})))^2$ 直接交给 `loss.backward()`，反向传播会同时沿着 $V_\phi(s_t)$ **和**目标项 $V_\phi(s_{t+1})$ 求导：
 
 $$
-\nabla_\phi \left[\frac{1}{2}\big(V_\phi(s_t) - (r_t + \gamma V_\phi(s_{t+1}))\big)^2\right]
-= -\delta_t \big(\nabla_\phi V_\phi(s_t) - \textcolor{red}{\gamma \nabla_\phi V_\phi(s_{t+1})}\big).
+\nabla_\phi \left[\frac{1}{2}\big(V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))\big)^2\right]
+= -\delta_t \big(\nabla_\phi V_\phi(s_t) - \textcolor{red}{\nabla_\phi V_\phi(s_{t+1})}\big).
 $$
 
 多出来的红色梯度项意味着“为了缩小预测差距，模型不仅在把当前预测 $V_\phi(s_t)$ 往目标拉，还在反过来把下一步的价值预测 $V_\phi(s_{t+1})$ 往错误的当前预测拽”！正确的 **Semi-gradient TD(0)** 更新必须将自举目标视为冻结常数，用 **stop-gradient 算子** $\mathrm{sg}[\cdot]$（PyTorch 中的 `.detach()` 或 `torch.no_grad()`）显式截断目标分支的梯度：
 
 $$
-\mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\Big(V_\phi(s_t) - \mathrm{sg}\big[r_t + \gamma V_\phi(s_{t+1})\big]\Big)^2, \qquad
+\mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\Big(V_\phi(s_t) - \mathrm{sg}\big[r_t + V_\phi(s_{t+1})\big]\Big)^2, \qquad
 \nabla_\phi \mathcal{L}_{\mathrm{TD}}(\phi) = -\delta_t\,\nabla_\phi V_\phi(s_t).
 $$
 
@@ -69,12 +69,12 @@ $$
 # Correct semi-gradient 1-step TD regression in PyTorch
 pred = V_phi(s_t)
 with torch.no_grad():
-    target = r_t if is_terminal else r_t + gamma * V_phi(s_next)
+    target = r_t if is_terminal else r_t + V_phi(s_next)
 vf_loss = 0.5 * (pred - target).square()
 vf_loss.backward()
 ```
 
-更一般地，向前展开 $k$ 步真实奖励后再用 $V_\phi(s_{t+k})$ 自举，即可在低方差的 1-step TD（$k=1$）与无自举偏差的 MC（$k \ge T - t + 1$）之间平滑插值，得到 **$k$-step TD Target**：$\overline{V}_t^{(k)} = \sum_{\ell=0}^{k-1}\gamma^\ell r_{t+\ell} + \gamma^k \mathrm{sg}[V_\phi(s_{t+k})]$。
+更一般地，向前展开 $k$ 步真实奖励后再用 $V_\phi(s_{t+k})$ 自举，即可在低方差的 1-step TD（$k=1$）与无自举偏差的 MC（$k \ge T - t + 1$）之间平滑插值，得到 **$k$-step TD Target**：$\overline{V}_t^{(k)} = \sum_{\ell=0}^{k-1} r_{t+\ell} + \mathrm{sg}[V_\phi(s_{t+k})]$。
 
 ---
 
@@ -87,62 +87,62 @@ vf_loss.backward()
 
 #### From 1-Step TD Residual to Multi-Step Advantage
 
-为什么只需要训练一个**状态价值网络 $V_\phi(s_t)$**（输出标量），而不需要训练参数量更大、更难拟合的动作价值网络 $Q_\phi(s_t, y_t)$？由 $G_t = r_t + \gamma G_{t+1}$ 与马尔可夫性展开 $Q^{\pi_\theta}(s_t, y_t)$：
+为什么只需要训练一个**状态价值网络 $V_\phi(s_t)$**（输出标量），而不需要训练参数量更大、更难拟合的动作价值网络 $Q_\phi(s_t, y_t)$？由 $G_t = r_t + G_{t+1}$ 与马尔可夫性展开 $Q^{\pi_\theta}(s_t, y_t)$：
 
 $$
 A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)
-= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\big[r_t + \gamma V^{\pi_\theta}(s_{t+1}) - V^{\pi_\theta}(s_t)\big].
+= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\big[r_t + V^{\pi_\theta}(s_{t+1}) - V^{\pi_\theta}(s_t)\big].
 $$
 
-这说明：**当 $V_\phi = V^{\pi_\theta}$ 完全准确时，一步 TD 残差 $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$ 本身就是真实优势函数 $A^{\pi_\theta}(s_t, y_t)$ 的无偏单样本估计！** 直接令 $\hat{A}_t = \delta_t$ 更新策略，即为经典的 **Advantage Actor-Critic (A2C)**。
+这说明：**当 $V_\phi = V^{\pi_\theta}$ 完全准确时，一步 TD 残差 $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$ 本身就是真实优势函数 $A^{\pi_\theta}(s_t, y_t)$ 的无偏单样本估计！** 直接令 $\hat{A}_t = \delta_t$ 更新策略，即为经典的 **Advantage Actor-Critic (A2C)**。
 
 然而在真实 LLM 训练中，Critic 网络 $V_\phi$ 永远不可能绝对准确（尤其在训练初期）。此时不同步数的优势估计器落在偏差-方差谱系的不同位置：
 
 <Wide>
 
-| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                                       |                自举偏差（Bias）                |      采样方差（Variance）      |
-| :-------------------------------------------- | :----------------------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
-| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$                              |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
-| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1}\gamma^\ell r_{t+\ell} + \gamma^k V_\phi(s_{t+k}) - V_\phi(s_t)$ |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
-| **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t}\gamma^\ell r_{t+\ell} - V_\phi(s_t)$  | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
+| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                          |                自举偏差（Bias）                |      采样方差（Variance）      |
+| :-------------------------------------------- | :---------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
+| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$                        |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
+| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t)$        |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
+| **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t} r_{t+\ell} - V_\phi(s_t)$ | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
 
 </Wide>
 
-注意到一个极其优美的代数结构——利用相邻项 $\pm \gamma^\ell V_\phi(s_{t+\ell})$ 伸缩相消（Telescoping Sum），任意 $k$ 步优势估计恰好等于未来连续 $k$ 个一步 TD 残差的折扣和：
+注意到一个极其优美的代数结构——利用相邻项 $\pm V_\phi(s_{t+\ell})$ 伸缩相消（Telescoping Sum），任意 $k$ 步优势估计恰好等于未来连续 $k$ 个一步 TD 残差之和：
 
 $$
-\hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1}\gamma^\ell \delta_{t+\ell}.
+\hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1} \delta_{t+\ell}.
 $$
 
 #### Generalized Advantage Estimation (GAE)
 
-为了无需手工挑选离散步数 $k$ 即可平滑调节偏差与方差，Schulman 等人提出的 **GAE（广义优势估计）** [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长序列 $t \in \{1, \dots, T\}$ 上的标准公式：
+为了无需手工挑选离散步数 $k$ 即可平滑调节偏差与方差，Schulman 等人提出的 **GAE（广义优势估计）** [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的标准公式：
 
 $$
 \boxed{
-\hat{A}_t^{\mathrm{GAE}(\gamma, \lambda)} = \sum_{\ell=0}^{T - t}(\gamma\lambda)^{\ell}\,\delta_{t+\ell}, \qquad \delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t).
+\hat{A}_t^{\mathrm{GAE}(\lambda)} = \sum_{\ell=0}^{T - t}\lambda^{\ell}\,\delta_{t+\ell}, \qquad \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t).
 }
 $$
 
 检验两个极端边界即可透彻理解参数 $\lambda$ 的物理作用：
 
-- **当 $\lambda = 0$ 时**：$\hat{A}_t^{\mathrm{GAE}(\gamma, 0)} = \delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$，退化为 **一步 TD 优势（A2C）**。即使整条推理链在最后一步算错（$R = 0$），只要前面第 $t$ 步写出了让预测胜率上升的好算式（$V_\phi(s_{t+1}) > V_\phi(s_t)$），该步依然能拿到正优势 $\delta_t > 0$！代价是当 Critic 尚未训准时梯度存在明显偏差。
+- **当 $\lambda = 0$ 时**：$\hat{A}_t^{\mathrm{GAE}(0)} = \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$，退化为 **一步 TD 优势（A2C）**。即使整条推理链在最后一步算错（$R = 0$），只要前面第 $t$ 步写出了让预测胜率上升的好算式（$V_\phi(s_{t+1}) > V_\phi(s_t)$），该步依然能拿到正优势 $\delta_t > 0$！代价是当 Critic 尚未训准时梯度存在明显偏差。
 - **当 $\lambda = 1$ 时**：利用伸缩求和与终止边界 $V_\phi(s_{T+1}) = 0$，中间所有的价值自举项 $V_\phi(s_{t+1}), \dots, V_\phi(s_T)$ 严格两两抵消：
   $$
-  \hat{A}_t^{\mathrm{GAE}(\gamma, 1)} = \sum_{\ell=0}^{T-t}\gamma^\ell\big(r_{t+\ell} + \gamma V_\phi(s_{t+\ell+1}) - V_\phi(s_{t+\ell})\big) = G_t(\tau) - V_\phi(s_t).
+  \hat{A}_t^{\mathrm{GAE}(1)} = \sum_{\ell=0}^{T-t}\big(r_{t+\ell} + V_\phi(s_{t+\ell+1}) - V_\phi(s_{t+\ell})\big) = G_t(\tau) - V_\phi(s_t).
   $$
   此时 GAE 严格退化为**零自举偏差的蒙特卡洛基线估计**！
-- **当 $0 < \lambda < 1$ 时**（现代 LLM PPO 通常取 $\gamma = 1.0,\ \lambda = 0.95$）：终端验证奖励以 $(\gamma\lambda)^{T-t}$ 的软衰减传回前序 token，同时由 Critic 价值差提供局部细粒度修正；且在计算上只需沿序列**从末尾 $t=T$ 向起点 $t=1$ 反向线性扫描一遍（$\mathcal{O}(T)$ 复杂度）**即可算出全部位置：
+- **当 $0 < \lambda < 1$ 时**（传统 PPO 默认常取 $\lambda = 0.95$）：终端验证奖励以 $\lambda^{T-t}$ 的软衰减传回前序 token，同时由 Critic 价值差提供局部细粒度修正；且在计算上只需沿序列**从末尾 $t=T$ 向起点 $t=1$ 反向线性扫描一遍（$\mathcal{O}(T)$ 复杂度）**即可算出全部位置：
 
 <Algorithm title="Generalized Advantage Estimation (Backward Recursion)" id="alg_GAE">
   <Fragment slot="input">
-    response length $T$, step rewards $(r_1, \dots, r_T)$, critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$, discount factor $\gamma$, GAE weight $\lambda$
+    response length $T$, step rewards $(r_1, \dots, r_T)$, critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$, GAE weight $\lambda$
   </Fragment>
 
 1. Initialize $\hat{A}_{T+1}^{\mathrm{GAE}} = 0$.
 2. **for** $t = T, T-1, \dots, 1$ **do**
-   - $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$
-   - $\hat{A}_t^{\mathrm{GAE}} = \delta_t + \gamma\lambda\,\hat{A}_{t+1}^{\mathrm{GAE}}$
+   - $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$
+   - $\hat{A}_t^{\mathrm{GAE}} = \delta_t + \lambda\,\hat{A}_{t+1}^{\mathrm{GAE}}$
 3. Set Critic regression targets ($\lambda$-return): $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$.
 
 <Fragment slot="output">
@@ -154,7 +154,7 @@ $$
 
 <Algorithm title="Advantage Actor-Critic (A2C with GAE)" id="alg_a2c_with_gae">
   <Fragment slot="input">
-    policy model $\pi_{\theta}$, critic model $V_{\phi}$, discount factor $\gamma$, GAE weight $\lambda$, policy lr $\eta_\theta$, critic lr $\eta_\phi$
+    policy model $\pi_{\theta}$, critic model $V_{\phi}$, GAE weight $\lambda$, policy lr $\eta_\theta$, critic lr $\eta_\phi$
   </Fragment>
 
 1.  **for** $\text{step} = 1, \dots, M$ **do**
@@ -190,7 +190,6 @@ def compute_masked_gae(
     rewards: torch.Tensor,        # [B, L], per-token reward (terminal R(x,y) added at last valid token)
     values: torch.Tensor,         # [B, L], critic predictions V_phi(s_t)
     response_mask: torch.Tensor,  # [B, L], 1.0 on generated tokens t=1..T, 0.0 on prompt & right-padding
-    gamma: float = 1.0,
     lam: float = 0.95,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Compute token-level GAE advantages and detached lambda-return targets."""
@@ -206,8 +205,8 @@ def compute_masked_gae(
         next_mask = response_mask[:, t + 1] if t + 1 < seq_len else 0.0
 
         # At the final valid token (next_mask == 0), bootstrap value automatically becomes 0
-        delta = rewards[:, t] + gamma * next_val * next_mask - masked_values[:, t]
-        last_gae = (delta + gamma * lam * next_mask * last_gae) * response_mask[:, t]
+        delta = rewards[:, t] + next_val * next_mask - masked_values[:, t]
+        last_gae = (delta + lam * next_mask * last_gae) * response_mask[:, t]
         advantages[:, t] = last_gae
 
     # Lambda-returns serve as semi-gradient regression targets for updating V_phi

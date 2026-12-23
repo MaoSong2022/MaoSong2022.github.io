@@ -9,10 +9,10 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 在上一章末尾我们看到，预训练大语言模型本身已经给出了校准良好的参数化自回归分布 $\pi_\theta(y_t \mid x, y_{<t})$。相比推倒重来学习动作价值表并做贪心截断，更契合 LLM 的方式是保留分布形态，直接调整参数 $\theta$：拉高高回报回答的生成概率，压低低回报回答的生成概率——这就是 **Policy Gradient（策略梯度）** 方法的核心思想 [@Williams1992; @SuttonPG1999]。
 
-沿用 [RL Foundations](#rl_objective) 确立的统一记号（时间步 $t = 1, \dots, T$，$s_1 = x \sim \mathcal{D}$，$s_t = (x, y_{<t})$，动作 $y_t \in \mathcal{V}$），我们的目标是最大化参数化策略诱导的期望折扣回报：
+沿用 [RL Foundations](#rl_objective) 确立的统一记号（时间步 $t = 1, \dots, T$，$s_1 = x \sim \mathcal{D}$，$s_t = (x, y_{<t})$，动作 $y_t \in \mathcal{V}$），我们的目标是最大化参数化策略诱导的期望总回报：
 
 $$
-\max_{\theta}\ \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[G_1(\tau)\big], \qquad G_1(\tau) = \sum_{t=1}^{T}\gamma^{t-1} r_t.
+\max_{\theta}\ \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[G_1(\tau)\big], \qquad G_1(\tau) = \sum_{t=1}^{T} r_t.
 $$
 
 这里的首要数学障碍在于：**期望下标中的轨迹采样分布 $p_\theta(\tau)$ 本身依赖待求导参数 $\theta$**，且外部评分函数 $R(x, y)$（如 Python 代码沙盒、规则验证器）根本不可微。下面的策略梯度定理通过 **Log-derivative trick（对数求导恒等式）** 优雅地绕开了对采样过程和环境模型的求导。
@@ -70,7 +70,7 @@ $$
 
 <Algorithm title="Vanilla Policy Gradient (REINFORCE)">
   <Fragment slot="input">
-    initial policy parameters $\theta_{\mathrm{ref}}$, prompt dataset $\mathcal{D}$, batch size $M$, discount factor $\gamma$, learning rate $\eta$
+    initial policy parameters $\theta_{\mathrm{ref}}$, prompt dataset $\mathcal{D}$, batch size $M$, learning rate $\eta$
   </Fragment>
   <Fragment slot="output">
     trained policy $\pi_\theta$
@@ -79,7 +79,7 @@ $$
 1. **Initialize** policy parameters $\theta_0 \gets \theta_{\mathrm{ref}}$ from pretrained / SFT checkpoint.
 2. **For** iteration $k = 0, 1, \dots$:
    - Sample $M$ prompts $\{x^{(i)}\}_{i=1}^M \sim \mathcal{D}$ and generate responses $y^{(i)} \sim \pi_{\theta_k}(\cdot \mid x^{(i)})$ of length $T^{(i)}$.
-   - Compute total trajectory return $G_1(\tau^{(i)}) = \sum_{t=1}^{T^{(i)}}\gamma^{t-1} r_t^{(i)}$ and form the unbiased gradient estimator:
+   - Compute total trajectory return $G_1(\tau^{(i)}) = \sum_{t=1}^{T^{(i)}} r_t^{(i)}$ and form the unbiased gradient estimator:
      $$
      \hat{g}_k = \frac{1}{M}\sum_{i=1}^{M}\sum_{t=1}^{T^{(i)}} G_1\!\left(\tau^{(i)}\right) \nabla_\theta \log \pi_{\theta_k}\!\left(y_t^{(i)} \mid s_t^{(i)}\right).
      $$
@@ -109,25 +109,25 @@ $$
 将整条轨迹的总回报按当前步 $t$ 拆分为“已发生的历史部分”与“从 $t$ 起算的未来部分”：
 
 $$
-G_1(\tau) = \sum_{k=1}^{t-1}\gamma^{k-1} r_k + \gamma^{t-1} G_t(\tau), \qquad G_t(\tau) = \sum_{k=t}^{T}\gamma^{k-t} r_k.
+G_1(\tau) = \sum_{k=1}^{t-1} r_k + G_t(\tau), \qquad G_t(\tau) = \sum_{k=t}^{T} r_k.
 $$
 
 对任意历史时刻 $k < t$，$r_k$ 在采样当前动作 $y_t$ 之前就已完全确定（包含在历史信息集 $\mathcal{H}_t = (s_1, y_1, r_1, \dots, s_t)$ 中）。先固定 $\mathcal{H}_t$ 对 $y_t \sim \pi_\theta(\cdot \mid s_t)$ 求条件期望，历史奖励项精准消失：
 
 $$
-\mathbb{E}_{\tau \sim \pi_\theta}\!\big[\gamma^{k-1} r_k\, \nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]
-= \mathbb{E}_{\mathcal{H}_t}\!\Big[\gamma^{k-1} r_k \underbrace{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\big]}_{= \mathbf{0}}\Big] = \mathbf{0}.
+\mathbb{E}_{\tau \sim \pi_\theta}\!\big[r_k\, \nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]
+= \mathbb{E}_{\mathcal{H}_t}\!\Big[r_k \underbrace{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\big]}_{= \mathbf{0}}\Big] = \mathbf{0}.
 $$
 
 剔除全部 $k < t$ 的无关历史项后，策略梯度等价化简为 **Reward-to-Go** 形式：
 
 $$
-\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\gamma^{t-1} G_t(\tau)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
+\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T} G_t(\tau)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
 $$
 
 <Note variant="neutral" emoji="🔍" title="LLM 结果稀疏奖励下的特殊退化现象">
 
-当存在逐步即时奖励（例如每步扣减 token 级 KL 惩罚 $r_t = -\beta \log\frac{\pi_\theta(y_t\mid s_t)}{\pi_{\mathrm{ref}}(y_t\mid s_t)}$）时，Reward-to-Go 能有效隔离前序 token 的惩罚噪声。但在**纯终端结果奖励**（$r_1 = \dots = r_{T-1} = 0,\ r_T = R(x,y)$）且取 $\gamma = 1$ 的推理任务中，对序列内的**每一个位置 $t \in \{1, \dots, T\}$ 都有 $G_t(\tau) \equiv R(x, y) \equiv G_1(\tau)$**！这意味着仅靠因果裁剪，整条回答里的所有词元仍然共享完全相同的标量回报，必须进一步引入随状态变化的**基线函数（Baseline）**。
+当存在逐步即时奖励（例如每步扣减 token 级 KL 惩罚 $r_t = -\beta \log\frac{\pi_\theta(y_t\mid s_t)}{\pi_{\mathrm{ref}}(y_t\mid s_t)}$）时，Reward-to-Go 能有效隔离前序 token 的惩罚噪声。但在**纯终端结果奖励**（$r_1 = \dots = r_{T-1} = 0,\ r_T = R(x,y)$）的推理任务中，对序列内的**每一个位置 $t \in \{1, \dots, T\}$ 都有 $G_t(\tau) \equiv R(x, y) \equiv G_1(\tau)$**！这意味着仅靠因果裁剪，整条回答里的所有词元仍然共享完全相同的标量回报，必须进一步引入随状态变化的**基线函数（Baseline）**。
 
 </Note>
 
@@ -140,7 +140,7 @@ $$
 对任意仅依赖状态 $s_t$ 的函数 $b: \mathcal{S} \to \mathbb{R}$，恒有：
 
 $$
-\mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\big(G_t(\tau) - b(s_t)\big)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right]
+\mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\big(G_t(\tau) - b(s_t)\big)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right]
 = \nabla_\theta \mathcal{J}(\theta).
 $$
 
@@ -198,7 +198,7 @@ $$
 
 $$
 \htmlId{REINFORCE_gradient}{\begin{equation}
-  \nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\pi_\theta}(s_t, y_t)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
+  \nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T} A^{\pi_\theta}(s_t, y_t)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
 \end{equation}}
 $$
 
@@ -207,14 +207,14 @@ $$
 - 若 $A^{\pi_\theta}(s_t, y_t) > 0$：写出该词元后的期望正确率高于当前平均水平，梯度明确**上调** $\pi_\theta(y_t \mid s_t)$；
 - 若 $A^{\pi_\theta}(s_t, y_t) < 0$：写出该词元拉低了期望正确率，梯度明确**压低** $\pi_\theta(y_t \mid s_t)$。
 
-至此，所有策略梯度变体都可以统一表示为通式 $\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[\sum_{t=1}^{T}\gamma^{t-1}\Psi_t(\tau)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]$ [@GAE]，不同权重项 $\Psi_t(\tau)$ 构成的降方差阶梯汇总如下：
+至此，所有策略梯度变体都可以统一表示为通式 $\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[\sum_{t=1}^{T}\Psi_t(\tau)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]$ [@GAE]，不同权重项 $\Psi_t(\tau)$ 构成的降方差阶梯汇总如下：
 
 <Wide>
 
 | 梯度权重形式          | $\Psi_t(\tau)$ 表达式                                                       | 期望无偏性（理想精确价值下） | 方差与归因特征                                              |
 | :-------------------- | :-------------------------------------------------------------------------- | :--------------------------: | :---------------------------------------------------------- |
-| **Trajectory Return** | $G_1(\tau) = \sum_{k=1}^{T}\gamma^{k-1} r_k$                                |             无偏             | **极高**（混入 $k < t$ 的历史无关噪声与奖励偏移）           |
-| **Reward-to-Go**      | $G_t(\tau) = \sum_{k=t}^{T}\gamma^{k-t} r_k$                                |             无偏             | **高**（消除历史噪声；但结果奖励下退化为全序列常数）        |
+| **Trajectory Return** | $G_1(\tau) = \sum_{k=1}^{T} r_k$                                            |             无偏             | **极高**（混入 $k < t$ 的历史无关噪声与奖励偏移）           |
+| **Reward-to-Go**      | $G_t(\tau) = \sum_{k=t}^{T} r_k$                                            |             无偏             | **高**（消除历史噪声；但结果奖励下退化为全序列常数）        |
 | **Prompt Baseline**   | $G_t(\tau) - b(x)$                                                          |             无偏             | **中高**（中心化整题正负符号，但单条序列内各 token 同权）   |
 | **Prefix Baseline**   | $G_t(\tau) - V^{\pi_\theta}(s_t)$                                           |             无偏             | **中**（随前缀动态中心化，仍含 $t$ 之后续写采样的随机方差） |
 | **Exact Advantage**   | $A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)$ |             无偏             | **低**（Rao–Blackwell 理想下界，衡量单步精确超额收益）      |

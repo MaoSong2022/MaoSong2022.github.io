@@ -37,10 +37,10 @@ Actor-critic methods 的第一个问题是对学习率敏感，由于 actor-crit
 
 <Theorem variant="lemma" title="Performance Difference Lemma" id="performance_difference_lemma">
 
-对策略 $\pi_{\theta}$ 和 $\pi_{\theta_{\mathrm{old}}}$，它们在初始提示词分布 $p_1$ 下的期望回报之差，等于**旧策略 $\pi_{\theta_{\mathrm{old}}}$ 的优势函数在新策略 $\pi_{\theta}$ 轨迹分布下的折扣累加期望**：
+对策略 $\pi_{\theta}$ 和 $\pi_{\theta_{\mathrm{old}}}$，它们在初始提示词分布 $p_1$ 下的期望回报之差，等于**旧策略 $\pi_{\theta_{\mathrm{old}}}$ 的优势函数在新策略 $\pi_{\theta}$ 轨迹分布下的累加期望**：
 
 $$
-\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{\tau \sim (p_1, \pi_{\theta}, p)}\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{\tau \sim (p_1, \pi_{\theta}, p)}\left[\sum_{t=1}^{T} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
 $$
 
 </Theorem>
@@ -50,7 +50,7 @@ $$
 对任意一条长度为 $T$、终止状态满足 $V^{\pi_{\theta_{\mathrm{old}}}}(s_{T+1}) = 0$ 的轨迹 $\tau = (s_1, y_1, r_1, \dots, s_{T}, y_{T}, r_{T}, s_{T+1})$，我们展开初始状态价值可以得到：
 
 $$
-\sum_{t=1}^{T}\left(\gamma^{t} V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - \gamma^{t-1} V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\right) = \gamma^T V^{\pi_{\theta_{\mathrm{old}}}}(s_{T+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_1) = -V^{\pi_{\theta_{\mathrm{old}}}}(s_1)
+\sum_{t=1}^{T}\left(V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\right) = V^{\pi_{\theta_{\mathrm{old}}}}(s_{T+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_1) = -V^{\pi_{\theta_{\mathrm{old}}}}(s_1)
 $$
 
 注意初始状态 $s_1 = x \sim \mathcal{D}$ 的分布与后续采取什么策略无关，故 $\mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_1 \sim p_1}[V^{\pi_{\theta_{\mathrm{old}}}}(s_1)] = \mathbb{E}_{\tau \sim \pi_{\theta}}[V^{\pi_{\theta_{\mathrm{old}}}}(s_1)]$, 从而我们有：
@@ -58,10 +58,10 @@ $$
 $$
 \begin{aligned}
 \mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})
-&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\gamma^{t-1} r_t - V^{\pi_{\theta_{\mathrm{old}}}}(s_1)\right] \\
-&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\big(r_t + \gamma V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\big)\right] \\
-&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\gamma^{t-1}\Big(\underbrace{\mathbb{E}_{(r_t, s_{t+1}) \sim p}[r_t + \gamma V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) \mid s_t, y_t]}_{Q^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)} - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\Big)\right] \\
-&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\gamma^{t-1} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T} r_t - V^{\pi_{\theta_{\mathrm{old}}}}(s_1)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\big(r_t + V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T}\Big(\underbrace{\mathbb{E}_{(r_t, s_{t+1}) \sim p}[r_t + V^{\pi_{\theta_{\mathrm{old}}}}(s_{t+1}) \mid s_t, y_t]}_{Q^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)} - V^{\pi_{\theta_{\mathrm{old}}}}(s_t)\Big)\right] \\
+&= \mathbb{E}_{\tau \sim \pi_{\theta}}\!\left[\sum_{t=1}^{T} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
 \end{aligned}
 $$
 
@@ -89,10 +89,8 @@ $$
 第二个改进是将 $\pi_{\theta}$ 产生的状态分布 $s_t$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 产生的状态分布。根据定义 $y_t \sim \pi_\theta(\cdot\mid s_t)$, 这里的 $s_t=(s_1,y_1,\dots,y_{t-1})$ 是 target policy $\pi_{\theta}$ 产生的状态分布，通过这个近似替换，我们可以摆脱状态分布依赖当前 target policy 的问题。这样我们就得到了 TRPO 的 surrogate objective:
 
 $$
-\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{T}\gamma^{t-1} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
-
-注：在实际实现与现代 LLM 训练中，我们通常不会显式保留 $\gamma^{t-1}$ 这个 discount factor, 而是将其吸收到状态分布与优势函数 $A^{\pi_{\theta_{\mathrm{old}}}}$ 中，或在有限长度的生成任务中我们直接取 $\gamma = 1$, 为了简化，后续我们将不再保留 $\gamma^{t-1}$.
 
 容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
 
@@ -112,7 +110,7 @@ $$
 
 <Theorem title="Monotonic Policy Improvement Bound" id="trpo_bound">
 
-令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
+在经典无限视野折扣 MDP（$\gamma \in (0, 1)$）设定下，令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
 
 $$
 \begin{aligned}

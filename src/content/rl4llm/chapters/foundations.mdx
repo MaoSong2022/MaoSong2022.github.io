@@ -22,7 +22,7 @@ RL 通过 MDP (Markov Decision Process) 来描述 agent 与 environment 之间�
 
 <Definition term="Finite Horizon MDP">
 
-Finite horizon MDP 由五元组 $(\mathcal{S}, \mathcal{A}, p_1, p, \gamma)$ 描述：
+Finite horizon MDP 由四元组 $(\mathcal{S}, \mathcal{A}, p_1, p)$ 描述：
 
 1. Time step: $t=1,\dots, T$, 其中 $T<\infty$
 2. State: 第 $t$ 步 environment 状态 $s_t \in \mathcal{S}$, 其中 $\mathcal{S}$ 为状态空间，我们定义 $s_{T+1}=\langle\text{term}\rangle$.
@@ -69,7 +69,7 @@ $$
 
 与走迷宫、下围棋等传统 MDP 相比，单轮 LLM 自回归生成具有三个至关重要的**结构特殊性**：
 
-1. **有向无环前缀树（Finite-Depth Prefix Tree）**：每执行一步动作 $y_t$，状态前缀的长度严格加 $1$。这意味着**同一条轨迹内绝不可能重复访问同一个状态**，且至多经过 $L_{\max}$ 步必然到达终止叶节点。因此，即使不引入人为衰减而直接取无折扣因子 **$\gamma = 1$**，总回报依然严格有界！
+1. **有向无环前缀树（Finite-Depth Prefix Tree）**：每执行一步动作 $y_t$，状态前缀的长度严格加 $1$。这意味着**同一条轨迹内绝不可能重复访问同一个状态**，且至多经过 $L_{\max}$ 步必然到达终止叶节点。因此，无需引入折扣因子，总回报依然严格有界！
 2. **状态空间指数爆炸但共享语义表示**：已生成 $t$ 个词元时的潜在前缀数量高达 $|\mathcal{V}|^{t}$，任何枚举状态表格（Tabular RL）的方法在 $t \ge 4$ 时便彻底失效；但神经网络 Transformer 天然能够把任意文本前缀编码为连续稠密向量。
 3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_1 = \dots = r_{T-1} = 0$），只有当整段回答在 $t = T$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
 
@@ -85,25 +85,27 @@ $$
 p(\tau \mid \pi) = p_1(s_1) \prod_{t=1}^{T} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
 $$
 
-给定折扣因子 $\gamma \in (0, 1]$，从第 $t$ 步起算的未来累积折扣回报（**Return-to-Go**）定义为：
+从第 $t$ 步起算的未来累积回报（**Return-to-Go**）定义为：
 
 $$
-G_t(\tau) := \sum_{k=t}^{T} \gamma^{k-t} r_k, \qquad t = 1, \dots, T.
+G_t(\tau) := \sum_{k=t}^{T} r_k, \qquad t = 1, \dots, T.
 $$
 
-特别地，整条轨迹的总回报即为 $R(\tau) := G_1(\tau) = \sum_{t=1}^{T}\gamma^{t-1} r_t$，且相邻两步满足线性递推恒等式：
+特别地，整条轨迹的总回报即为 $R(\tau) := G_1(\tau) = \sum_{t=1}^{T} r_t$，且相邻两步满足线性递推恒等式：
 
 $$
-\boxed{G_t(\tau) = r_t + \gamma G_{t+1}(\tau), \qquad G_{T+1}(\tau) := 0.}
+\boxed{G_t(\tau) = r_t + G_{t+1}(\tau), \qquad G_{T+1}(\tau) := 0.}
 $$
 
 </Definition>
+
+> **注（为何省略折扣因子）**：传统无限视野（Infinite-Horizon）RL 为保证无穷级数收敛，会在回报中引入折扣因子 $\gamma \in (0, 1)$。由于本文聚焦于有限最大长度（$T \le L_{\max} < \infty$）的 LLM 自回归生成，回报天然有界，后续主线推导均采用无折扣设定（等价于 $\gamma = 1$），仅在个别经典无限视野定理对照处显式注明 $\gamma$。
 
 基于强化学习的**奖励假设（Reward Hypothesis）** [@sutton2004reward]，策略优化的唯一目标就是寻找使期望总回报最大的策略：
 
 $$
 \htmlId{rl_objective}{\begin{equation}
-\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_1, \pi, p)}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} \gamma^{t-1} r_t\right].
+\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_1, \pi, p)}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} r_t\right].
 \end{equation}}
 $$
 
@@ -128,7 +130,7 @@ $$
 
 </Definition>
 
-用一句直观的数学题续写即可看清两者的物理含义：假设题目为 $x = \text{“计算 } 15 \times 14\text{：”}$，当 $\gamma = 1$ 且仅在最终答对 `210` 时给奖励 $1$（答错给 $0$）：
+用一句直观的数学题续写即可看清两者的物理含义：假设题目为 $x = \text{“计算 } 15 \times 14\text{：”}$，仅在最终答对 `210` 时给奖励 $1$（答错给 $0$）：
 
 - **$V^\pi(s_t)$** 是模型从当前已写出的一半草稿 $s_t$ 出发，按策略 $\pi$ 继续自由采样直至结束时的**期望正确率**（特别地，起点价值 $V^\pi(x)$ 就是该模型在这道题上的 **`Pass@1` 准确率**）；
 - **$Q^\pi(s_t, y_t)$** 则是模型在当前草稿 $s_t$ 处**先指定写出某一个特定词元 $y_t$**（例如写出关键拆项 `"15×10 + 15×4"` 的首词，或写出错误数字 `"190"`），随后再交回给策略 $\pi$ 续写到底的期望正确率。
@@ -170,7 +172,7 @@ $$
 
 ### Takeaway
 
-- **形式化映射**：单轮 LLM 自回归文本生成可精确建模为有限深度确定性前缀树 MDP（$s_1 = x$，$s_t = (x, y_{<t})$，$a_t = y_t \in \mathcal{V}$，$s_{t+1} = \mathrm{concat}(s_t, y_t)$），天然支持无折扣设定 $\gamma = 1$。
+- **形式化映射**：单轮 LLM 自回归文本生成可精确建模为有限深度确定性前缀树 MDP（$s_1 = x$，$s_t = (x, y_{<t})$，$a_t = y_t \in \mathcal{V}$，$s_{t+1} = \mathrm{concat}(s_t, y_t)$），总回报天然有界、无需折扣因子。
 - **价值函数与目标重写**：状态价值 $V^\pi(s_t)$ 衡量从前缀 $s_t$ 出发的期望回报，动作价值 $Q^\pi(s_t, y_t)$ 衡量先执行词元 $y_t$ 再遵循 $\pi$ 的期望回报；优化目标可等价写作 $\mathcal{J}(\pi) = \mathbb{E}_{s_1 \sim p_1}[V^\pi(s_1)] = \mathbb{E}_{s_1, y_1}[Q^\pi(s_1, y_1)]$，在 LLM 上即任务分布的期望 `Pass@1`。
 - **三大结构约束**：指数级状态空间迫使我们依赖神经网络共享语义表示；极端稀疏的终端奖励使**信用分配（Credit Assignment）**成为后续算法演进的主轴。
 - **起点与边界（E1 实证）**：预训练基座已具备很高的潜在覆盖率（如 `Base_4B` 在 MATH-500 上 `pass@256 = 97.2%`）；RL 的主效应是将稀疏的潜在解法锐化为高概率 `pass@1` 输出，但在容量受限模型或配合平滑保熵信赖域（如 DPPO-TV）时，同样可以带来可观的 `pass@256` 净扩张。

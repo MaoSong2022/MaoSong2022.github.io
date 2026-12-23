@@ -36,7 +36,7 @@ $$
 | **ReMax** [@ReMax] | 否 | $1 + 1_{\mathrm{greedy}}$ | $R_i - R(x, y^{\mathrm{greedy}})$ | $\frac{1}{T^{(1)}}$ | On-policy $\hat{A}\log\pi_\theta$ | 低采样预算下零 Critic 严格无偏降方差 |
 | **RLOO** [@RLOO] | 否 | $G \ge 2$ | $R_i - \frac{1}{G-1}\sum_{j \neq i} R_j$ | $\frac{1}{G}$ 或 $\frac{1}{\sum_j T^{(j)}}$ | On-policy 或 PPO-Clip | 同题组采样下的严格无偏留一基线 |
 | **REINFORCE++** [@REINFORCE_pp] | 否 | $1$（或任意） | 全局 Batch 词元白化 $(G_{i,t})^{\mathrm{norm}}$ | $\frac{1}{\sum_{\mathrm{batch}} T}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 兼容 $G=1$ 的无 Critic 稳定跨题归一化 |
-| **PPO** [@PPO] | **是** | $1$ | **Token-level** $\hat{A}_{i,t}^{\mathrm{GAE}(\gamma,\lambda)}$ | $\frac{1}{\sum_{\mathrm{batch}} T}$ | 对称 $\min\big(r\hat{A}, \mathrm{clip}(r, 1\pm\epsilon)\hat{A}\big)$ | 逐步精细信用分配 + 安全多轮样本复用 |
+| **PPO** [@PPO] | **是** | $1$ | **Token-level** $\hat{A}_{i,t}^{\mathrm{GAE}(\lambda)}$ | $\frac{1}{\sum_{\mathrm{batch}} T}$ | 对称 $\min\big(r\hat{A}, \mathrm{clip}(r, 1\pm\epsilon)\hat{A}\big)$ | 逐步精细信用分配 + 安全多轮样本复用 |
 | **GRPO** [@DeepSeek-Math] | 否 | $G$ | $\frac{R_i - \mu_G}{\sigma_G + \varepsilon}$ | $\frac{1}{G \cdot T^{(i)}}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 移除昂贵 Critic，省近半显存适配推理验证 |
 | **Dr.GRPO** [@DrGRPO] | 否 | $G$ | $R_i - \mu_G$（移除 $\sigma_G$） | $\frac{1}{G \cdot L_{\max}}$ | 对称 PPO-Clip ($1 \pm \epsilon$) | 根除错误回答长度膨胀偏置与边缘难度偏置 |
 | **DAPO** [@DAPO] | 否 | 动态过滤至 $G$ | $\frac{R_i - \mu_G}{\sigma_G + \varepsilon}$（过滤全对/全错） | $\frac{1}{\sum_{j=1}^G T^{(j)}}$ | **非对称** $\mathrm{clip}(r, 1-\epsilon_{\mathrm{low}}, 1+\epsilon_{\mathrm{high}})$ | 缓解早期熵坍缩 + 消除零梯度组浪费 |
@@ -162,7 +162,7 @@ def compute_unified_group_pg_loss(
 | :--- | :--- | :--- | :--- |
 | **可验证长链推理起步基线（数学 / 代码 RLVR）** | **GRPO + `token-mean` (`N1`)** | $G \in [4, 8], K = 4, \beta = 0$，词元级均值 `N1`，对称 $\epsilon = 0.2$ | 比调优 PPO 省 15%–24% 算力与 ~30% 显存，且立竿见影消除 `seq-mean` 的长错答偏置与截断飙升（`+1.4 pp`）。 |
 | **冲击更高上限 / 竞赛级难题** | **CISPO (`R_cispo` / `A1N1C2`)** 或 **DPPO-TV (`C3`)** | 叠加 `N1` + `CISPO`（或 `DPPO-TV δ=0.05`），将策略熵稳在 `0.08–0.12` | 避免无 Dynamic Sampling 时单开 `Clip-Higher` 导致的熵膨胀；`R_cispo` 获 `+2.5 pp`，`DPPO-TV` 实现双基准 `pass@256` 净扩张。 |
-| **必须使用 PPO（过程信号 / 复杂多轮 Agent）** | **PPO + MC + Warmup** | $G = 1$，$\gamma = 1.0, \mathbf{\lambda = 1.0}$，20 步 Critic Warmup，**绝不把 KL 放进稀疏 reward** | 长 CoT 稀疏奖励下 $\lambda=0.95$ 易塌缩，改用 $\lambda=1.0$ + Warmup 后与 GRPO 精度完全持平；`KL in reward` 会直接诱发 1-token EOS 塌缩。 |
+| **必须使用 PPO（过程信号 / 复杂多轮 Agent）** | **PPO + MC + Warmup** | $G = 1$，$\mathbf{\lambda = 1.0}$，20 步 Critic Warmup，**绝不把 KL 放进稀疏 reward** | 长 CoT 稀疏奖励下 $\lambda=0.95$ 易塌缩，改用 $\lambda=1.0$ + Warmup 后与 GRPO 精度完全持平；`KL in reward` 会直接诱发 1-token EOS 塌缩。 |
 | **通用对话主观偏好对齐（标准 RLHF + RM）** | **RLOO** / **GRPO**（显存充裕可用 **PPO**） | $G \in [4, 8]$，在 **loss** 中保留适度 `k3` KL 正则（$\beta \in [0.001, 0.02]$）防 Reward Hacking | 神经奖励模型易被投机钻空子，需显式 KL 约束；可验证数学任务则直接取 $\beta = 0$（$\beta=0.04$ 会拖垮 7.3 pp）。 |
 | **极端显存受限或无法同题多采样（$G=1$）** | **REINFORCE++ (`RFPP_G1`)** | $G = 1$，全局大 Batch 优势归一化，对称 PPO-Clip $\epsilon = 0.2$ | E7 实测在 $G=1$ 下即可拿到 `66.3%`（仅比 `GRPO G0` 低 0.4 pp），无需 Critic 也不必同题重复采样。 |
 

@@ -40,7 +40,7 @@ $$
    \boxed{
    \begin{aligned}
    V^*(s_t) &= \max_{y_t \in \mathcal{V}} Q^*(s_t, y_t), \\
-   Q^*(s_t, y_t) &= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\left[r_t + \gamma \max_{y' \in \mathcal{V}} Q^*(s_{t+1}, y')\right]
+   Q^*(s_t, y_t) &= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\left[r_t + \max_{y' \in \mathcal{V}} Q^*(s_{t+1}, y')\right]
    \end{aligned}
    }
    $$
@@ -52,7 +52,7 @@ $$
 
 </Theorem>
 
-在单轮 LLM 的有限深度前缀树 MDP 上，BOE 的成立与解的唯一性可以通过**有限步逆向归纳（Backward Induction）**直接看清：叶节点处 $V^*(s_{T+1}) = 0$ 已知；假设深度为 $t+1$ 的所有状态上 $V^*(s_{t+1})$ 均已唯一确定且可由某确定性策略达到，则在深度 $t$ 的任意状态 $s_t$ 处，任何策略在此步之后的期望回报都不可能超过 $\max_{y_t \in \mathcal{V}} \mathbb{E}[r_t + \gamma V^*(s_{t+1})]$，而直接选出使该式取最大值的确定性词元 $y_t^*$ 恰好取到等号。从 $t = L_{\max}$ 倒推回根节点 $t = 1$，即同时得到 $V^*, Q^*$ 的唯一性与确定性最优策略 $\pi^*$ 的存在性。
+在单轮 LLM 的有限深度前缀树 MDP 上，BOE 的成立与解的唯一性可以通过**有限步逆向归纳（Backward Induction）**直接看清：叶节点处 $V^*(s_{T+1}) = 0$ 已知；假设深度为 $t+1$ 的所有状态上 $V^*(s_{t+1})$ 均已唯一确定且可由某确定性策略达到，则在深度 $t$ 的任意状态 $s_t$ 处，任何策略在此步之后的期望回报都不可能超过 $\max_{y_t \in \mathcal{V}} \mathbb{E}[r_t + V^*(s_{t+1})]$，而直接选出使该式取最大值的确定性词元 $y_t^*$ 恰好取到等号。从 $t = L_{\max}$ 倒推回根节点 $t = 1$，即同时得到 $V^*, Q^*$ 的唯一性与确定性最优策略 $\pi^*$ 的存在性。
 
 <Accordion title="补充数学定理：无穷视野折扣 MDP 下的 Bellman 最优算子压缩映射唯一性">
 
@@ -81,7 +81,7 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
 1. **Value Iteration（值迭代，Model-Based / Tabular）**：
    直接将 BOE 作为不动点迭代算子反复更新状态价值表：
    $$
-   V_{k+1}(s) \leftarrow \max_{a \in \mathcal{A}}\ \mathbb{E}_{(r, s') \sim p(\cdot \mid s, a)}\!\big[r + \gamma V_k(s')\big],
+   V_{k+1}(s) \leftarrow \max_{a \in \mathcal{A}}\ \mathbb{E}_{(r, s') \sim p(\cdot \mid s, a)}\!\big[r + V_k(s')\big],
    $$
    收敛到 $V^*$ 后再贪心反推最优动作。它的局限在于必须精确已知环境转移模型 $p$，且需要枚举所有状态。
 
@@ -91,7 +91,7 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
    去掉对环境模型的依赖，直接通过与环境交互采样出的单步转移 $(s_t, a_t, r_t, s_{t+1})$，用**时序差分（TD）自举目标**在线逼近 $Q^*$：
 
    $$
-   Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \Big(\underbrace{r_t + \gamma \max_{a' \in \mathcal{A}} Q(s_{t+1}, a')}_{\text{TD Target}} - Q(s_t, a_t)\Big).
+   Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \Big(\underbrace{r_t + \max_{a' \in \mathcal{A}} Q(s_{t+1}, a')}_{\text{TD Target}} - Q(s_t, a_t)\Big).
    $$
 
    由于目标里显式取了 $\max_{a'}$，Q-Learning 天然是 **Off-Policy** 的（可以用带探索的任意行为策略收集数据，同时学习贪心最优价值）。但维护 $|\mathcal{S}| \times |\mathcal{A}|$ 表格依然无法扩展到高维或指数爆炸的状态空间。
@@ -99,7 +99,7 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
 3. **DQN（Deep Q-Network，函数逼近）** [@Mnih2015DQN]：
    用深度神经网络 $Q_\phi(s_t, a_t)$ 替代 Q 表，并引入**经验回放池（Replay Buffer）$\mathcal{B}$** 打破样本时序相关性、引入定期同步的**目标网络（Target Network）$\phi^-$** 稳定含 $\max_{a'}$ 的自举目标，通过最小化均方 TD 误差来训练价值网络：
    $$
-   \mathcal{L}_{\mathrm{DQN}}(\phi) = \mathbb{E}_{(s_t, a_t, r_t, s_{t+1}) \sim \mathcal{B}}\left[\frac{1}{2}\Big(Q_\phi(s_t, a_t) - \mathrm{sg}\big[r_t + \gamma \max_{a' \in \mathcal{A}} Q_{\phi^-}(s_{t+1}, a')\big]\Big)^2\right],
+   \mathcal{L}_{\mathrm{DQN}}(\phi) = \mathbb{E}_{(s_t, a_t, r_t, s_{t+1}) \sim \mathcal{B}}\left[\frac{1}{2}\Big(Q_\phi(s_t, a_t) - \mathrm{sg}\big[r_t + \max_{a' \in \mathcal{A}} Q_{\phi^-}(s_{t+1}, a')\big]\Big)^2\right],
    $$
    其中 $\mathrm{sg}[\cdot]$ 表示阻断目标梯度的 stop-gradient 算子。训练完成后，策略便由确定性贪心规则隐式导出：$\pi_{\mathrm{greedy}}(s_t) = \arg\max_{a \in \mathcal{A}} Q_\phi(s_t, a)$（采样阶段通常辅以 $\epsilon$-greedy 维持探索）。
 
