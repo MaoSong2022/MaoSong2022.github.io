@@ -463,20 +463,25 @@ def compute_ppo_loss(
 
 ### Experiments
 
-回到我们的统一 LLM 基准实验链。在第三阶对比中，我们固定每批采样 $512$ 条回答，对比严格 On-Policy 的 $K=1$ 基线（`stage2_a2c_gae`），以及将同一批样本切分为 $4$ 个 mini-batch 复用更新（$K = 4$）时的无裁剪复用与开启 $\epsilon = 0.2$ 悲观裁剪的 PPO：
+回到我们的统一控制变量实验链。在 **E5 实验**中，我们围绕 TRPO/PPO 的三大理论核心展开实证检验：① **E5a 样本复用 $K \in \{1, 4, 8, 16\}$ × Clipping**；② **E5b Surrogate 收益 $\Delta L_j$ vs 真实新采样收益 $\Delta J_j$ 与 KL 偏离诊断**（固定同一批 rollout 连续更新 $j=0..16$）；③ **E5c / E6c KL 正则化位置与系数 $\beta$**（完整明细表见 [Appendix](#appendix-experimental-details)）：
 
-| 实验组标识              | 样本复用轮数 $K$ | 信赖域机制                      | 核心指标表现与系统成本账单                                                                                                                                                         |
-| :---------------------- | :--------------: | :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage2_a2c_gae`        |     $K = 1$      | 严格 On-Policy                  | 训练稳定，但每批采样仅更新一次即丢弃，达到同等 `eval/pass_at_1` 所需的 rollout 总步数与采样耗时最高。                                                                              |
-| `stage2_naive_reuse_k4` |     $K = 4$      | 无裁剪（纯 IS）                 | `approx_kl > 5.0`，数步内 `eval/pass_at_1` 归零崩溃。                                                                                                                              |
-| `stage3_ppo_clip_k4`    |     $K = 4$      | **PPO-Clip ($\epsilon = 0.2$)** | **彻底治愈崩塌**：`policy/approx_kl` 稳定约束在 $0.008 \sim 0.02$，`policy/clip_frac` 维持在健康的 $6\% \sim 15\%$；相比 $K=1$ On-Policy，达到同等准确率所需的采样总步数大幅缩减。 |
+<HtmlEmbed
+  src="embeds/rl4llm/e5-reuse-clip-kl.html"
+  downloadable
+  title="E5: Off-Policy Sample Reuse (K×Clip), Surrogate Validity Probe, and KL Placement"
+  caption="可交互切换 E5a（K=1..16 复用稳定性）、E5b（固定 rollout 连续更新 j=0..16 的 ΔJ/ΔL/KL 偏离诊断）与 E5c/E6c（KL 位置与 β 消融）。"
+/>
 
-从实验结果可以看到，PPO 可以稳定提高模型表现，并且由于是一阶算法，计算开销也大幅度降低。因此，从 InstructGPT 到早期 ChatGPT, PPO 一直是 LLM RL 训练（主要是 RLHF）的核心算法。
+这三组实验完整闭环了 TRPO/PPO 的理论预期：
 
-但是，当大模型的参数量进一步增长到 100B 甚至是 1T ，并且面临的是 RLVR 等需要 long CoT 才能解决的复杂问题时，PPO 的训练稳定性和复杂度逐渐变得难以接受：
+- **E5a 样本复用与裁剪边界**：无裁剪纯 IS 在 $K=4$ 即半数种子崩溃（`18.4 ± 19.8%`），$K=8/16$ 彻底归零；开启 PPO Clip ($\epsilon=0.2$) 后可稳住 $K=4/8$，叠加 `MC+W20` 后跃升至 **`66.5 ± 0.3%`**，但在 $K=16$ 时仍会突破信赖域极限并发生长度打满（3071 tokens）塌缩。
+- **E5b 探针精准还原了 TRPO 信赖域失效**：在固定 rollout 上连续更新时，`ppo_clip_0.2` 全程把 KL 锁死在极小邻域（$k_3 \le 0.00117$），真实新采样收益 $\Delta J_j$ 保持稳健正增益（`+0.6 ~ +2.2 pp`）；而 `unclipped_is` 在 $j=12$ 步 KL 突然**暴涨 7.1 倍至 `0.00832`**，随后 $j=16$ 步真实收益从 `+4.1 pp` 剧烈回撤至 `+0.4 pp`，surrogate $\Delta L_j$ 同步跌为负值。
+- **E5c / E6c KL 放置位置至关重要**：稀疏终端奖励下把 KL 塞进每步 reward（`KL in reward, β=0.01`）会直接诱导模型秒吐 EOS，塌缩成 **1-token 空输出（`0.0%`）**；在可验证数学任务上 GRPO 取 **$\beta = 0$ 最优**（`67.0%`），强 KL（DeepSeekMath 原值 $\beta=0.04$）会显著拖垮 **7.3 pp**（`59.4%`）。
 
-1. PPO 训练需要维护 4 个模型，其中 policy model $\pi_{\theta}$ 和 critic model $V_{\phi}$ 都需要参与训练，一般来说，critic model 与 policy model 的 size 差不多大，这就导致训练的内存与计算开销都加倍了，这影响了可训练模型的大小
-2. critic model 难以训练，RLVR 中一般使用 binary rewards 来给出奖励，而 critic model 此时需要在轨迹早期给出一个准确的预测，这极大提高了训练的难度。
+从实验结果可以看到，配好 $\lambda=1.0$ + Warmup 的 PPO 已经能稳定达到极高的推理精度（1.7B `66.5%`、4B `78.4%`）。但是，当模型规模进一步放大、面对 RLVR 等大规模长思维链训练时，维护并同步训练一个与 Actor 同规模的 Critic 网络依然带来两项切实的工程负担：
+
+1. **显著的额外显存与系统开销**：正如我们在下一章 E6 的系统实测中所展示的，引入 Critic 会使单卡峰值分配显存增加 **+40%–44%**，整体算力（GPU·h）增加 **+15%–31%**（尽管并非坊间常说的“显存减半、速度翻倍”，但在超大参数模型上仍是沉重的显存墙）；
+2. **调参敏感度高**：正如 E4 所示，Critic 对 GAE $\lambda$ 与 Warmup 极其敏感，在稀疏 0/1 奖励下稍有不慎便会退化塌缩，且即便调优后也仅能提供轨迹级漂移感知。
 
 ---
 

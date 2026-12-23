@@ -2,6 +2,7 @@ import Algorithm from "../../../components/Algorithm.astro";
 import Note from "../../../components/Note.astro";
 import Accordion from "../../../components/Accordion.astro";
 import Wide from "../../../components/Wide.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ## Actor-Critic Methods
 
@@ -216,29 +217,29 @@ def compute_masked_gae(
 
 </Accordion>
 
-沿用上一章确立的统一基准协议（`Qwen3-4B-Base` 在数学推理任务上训练，固定每步采样 $512$ 条轨迹），我们在第二阶实验中加入与 Actor 同规模的可训练 Critic 网络（顶层线性 `value_head` 随机初始化并先做短暂价值预热），重点考察两组对照现象：
+沿用上一章确立的统一基准协议（Tier-S `Qwen3-1.7B-Base`，每步固定 512 条轨迹），我们在 **E4 实验**中加入与 Actor 同规模的可训练 Critic 网络，直接检验两个教科书级假设：① 在稀疏终端奖励的长 CoT 推理中，传统默认超参 GAE（$\lambda = 0.95$）真的比纯 MC（$\lambda = 1.0$）更好吗？② 训好的 Critic 到底能不能做到“逐 token 精准揪错”？（完整明细表见 [Appendix](#appendix-experimental-details)）
 
-<Wide>
+<HtmlEmbed
+  src="embeds/rl4llm/e4-critic-credit.html"
+  downloadable
+  title="E4: Critic Value Calibration (E4a), GAE λ Sweep (E4b), and Paired Credit Assignment (E4c)"
+  caption="可交互按序切换 E4a（Critic 分位置校准 EV）、E4b（λ 与 Warmup 训练曲线）以及 E4c（同题 12 对正/错轨迹的 V_φ 漂移与 TD 残差）。"
+/>
 
-| 实验组标识              |       更新步数 $K$        | GAE 参数 $\lambda$ | 核心动力学表现与成因诊断                                                                                                                                                                                                                                                                        |
-| :---------------------- | :-----------------------: | :----------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage2_a2c_td0`        |    $K = 1$ (On-policy)    |  $\lambda = 0.0$   | **前期停滞严重**：随机初始化的 `value_head` 在冷启动阶段误差极大，纯一步 TD 将错误的自举偏差直接喂给 Actor，拖慢早期收敛。                                                                                                                                                                      |
-| `stage2_a2c_gae`        |    $K = 1$ (On-policy)    |  $\lambda = 0.95$  | **兼顾局部归因与低偏差**：待 `critic/vf_loss` 平稳下降后，Token 级优势有效保护了长回答中的正确前置推导，收敛稳定性优于纯 MC 基线。                                                                                                                                                              |
-| `stage2_naive_reuse_k4` | **$K = 4$（无裁剪复用）** |  $\lambda = 0.95$  | **灾难性策略崩塌（Policy Collapse）**：尝试对同一批采样缓冲切分多个 mini-batch 连续更新 $4$ 轮（使用未加约束的重要性权重 $\frac{\pi_\theta}{\pi_{\theta_{\mathrm{old}}}}\hat{A}_t$），在短短数步内 `policy/approx_kl` 飙升数个数量级，`eval/pass_at_1` 断崖跌至 $0\%$，模型输出退化为重复乱码！ |
+实测结果彻底推翻了传统短视野 RL 的直觉，并给出了极为诚实的机制诊断：
 
-</Wide>
+1. **长 CoT 稀疏奖励下，$\lambda < 1$ 是“毒药”而非“良药”**：在 600–800 token 的推理链上，$\lambda = 0.95$ 意味着有效衰减视野仅有 $\frac{1}{1-\lambda} = 20$ 个 token——前 95% 的推导步骤几乎收不到终端奖励信号，只能依赖充满噪声的自举（bootstrap）传递。结果 `TD0 (0.0%)`、`GAE90 (15.9%)`、`GAE95 (45.8 ± 18.8%，种子方差极大)` 全部严重退化并把回答长度压崩至 `11–277 tokens`。
+2. **改用 $\lambda = 1.0$（MC 回报）+ 20 步 Critic Warmup，PPO 立即起死回生**：1.7B 上从 `41.8 ± 7.0%` 跃升至 **`66.5 ± 0.3%`**（+24.7 pp，跨种子 SD 暴降 23 倍），4B 上同样从 `66.7%` 跃升至 **`78.4%`**（+11.7 pp），**与 GRPO 完全打平**！这一发现与 VC-PPO / VAPO 的长 CoT 结论高度一致。
+3. **E4a 校准与 E4c 逐 Token 信用分配的诚实真相**：
+   - 在 256 个 held-out 前缀 × 16 次 MC rollout 估真值 $V^\pi(s_t)$ 上，`GAE95` 的 Critic 在后段 70–90% 出现严重校准塌缩（Explained Variance 跌至 `0.261 / 0.154`），而 `PPO4_MC_W20` 总体 EV 升至 `0.493`（$r = 0.703$），中后段稳定维持在 `0.473–0.681`。
+   - 但在同题 12 对“错解 vs 正解”轨迹的逐 token 分析（E4c）中，`PPO4_MC_W20` 的 Critic 确实能感知**整条链在走偏**（错解 $V_\phi$ 从 `0.37` 单调滑落至 `0.26`，与正解拉开 ~0.09 全局趋势差），**但前 90% token 的单步 TD 残差 $\delta_t$ 均值仍仅在 `0.000 ~ -0.001`**，绝大多数冲击仍集中在最后一个终端 token（`-0.005` vs `+0.009`）。也就是说，纯终端 0/1 奖励下的 Critic 只能提供**轨迹级的全局漂移感知**，并不能像理想教材那样精准揪出算错的那一个数字 token——这也从根本上解释了为什么第 6 章去掉 Critic 改用同题组基线的 GRPO 并未损失上限。
 
-`stage2_naive_reuse_k4` 的瞬间崩塌揭示了大模型强化学习的**第三个核心矛盾**：
-
-- 一方面，我们**绝不能接受 $K=1$ 的一次性样本消耗**——花费昂贵 GPU 秒数自回归解码出的轨迹，必须被安全复用多个 mini-batch / epoch 才能撑起训练吞吐；
-- 另一方面，一旦脱离了采样快照 $\pi_{\theta_{\mathrm{old}}}$（即从第 $2$ 个 mini-batch 起 $\pi_\theta \neq \pi_{\theta_{\mathrm{old}}}$），参数空间的微小跨越就可能在十万词表的低概率长尾处引发巨大的概率比失控，将模型推入不可逆的乱码深渊。
-
-**究竟为什么朴素的重要性采样复用必然导致崩塌？我们又该如何从数学上框定一个安全的更新半径，让同一批旧样本能够放心更新多步？** 下一章的 **TRPO 与 PPO** 给出了决定性的答案。
+解决了 Critic 训练本身后，另一个现实瓶颈依然存在：On-Policy（$K=1$）每批轨迹只更新一次就丢弃，算力浪费严重；可一旦我们试图把同一批采样轨迹复用更新多步（$K=4, 8, 16$），离策略概率比失控会瞬间引爆策略崩塌。**如何从数学上框定一个安全的更新半径，让旧样本可以放心复用多步？** 下一章的 **TRPO 与 PPO** 给出了决定性的答案。
 
 ---
 
 ### Takeaway
 
-- **按需策略评估**：为估计前缀状态价值 $V^{\pi_\theta}(s_t)$，TD 自举通过局部 Bellman 残差大幅降低了 MC 回归的长序列方差，但实现时必须对目标分支施加 **`stop-gradient`**（半梯度更新）。
-- **GAE($\gamma, \lambda$)** 利用一步 TD 残差 $\delta_t$ 的几何衰减和，将 $\lambda = 0$（一步 TD）与 $\lambda = 1$（无自举偏差 MC 基线）统一在单次 $\mathcal{O}(T)$ 反向递推中，解决了结果稀疏奖励下的逐词元信用分配问题。
-- 直接复用同一批昂贵的旧采样轨迹做多步梯度更新会引发致命的**策略崩塌（Policy Collapse）**；解决离策略样本复用的安全性问题，正是下一章 **TRPO 与 PPO** 的核心使命。
+- **按需策略评估**：为估计前缀状态价值 $V^{\pi_\theta}(s_t)$，TD 自举通过局部 Bellman 残差降低了回归方差，但实现时必须对目标分支施加 **`stop-gradient`**（半梯度更新）。
+- **长 CoT 下的 GAE 真相（E4 实证）**：在仅有终端 0/1 奖励的长链推理中，传统的 $\lambda = 0.95$ 会把有效视野锁死在 ~20 tokens 并导致 Critic 后段校准塌缩与严重退化；务必改用 **$\lambda = 1.0$（MC 回报）+ Critic Warmup**，才能让 Actor-Critic / PPO 释放全部潜力。
+- **信用分配边界**：即便校准良好的 MC Critic，在纯终端稀疏奖励下也主要提供轨迹级全局趋势感知，难以实现单 token 精准归因；而要安全复用旧采样轨迹执行 $K > 1$ 步更新，则必须引入下一章的 **TRPO / PPO 信赖域机制**。

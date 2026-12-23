@@ -1,4 +1,5 @@
 import Wide from "../../../components/Wide.astro";
+import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ## Value Based Methods
 
@@ -41,6 +42,19 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
    自然语言推理与创作天然需要可控的随机分布采样（用于核采样、多样化表达以及同题多次尝试 `Pass@k` 探索）。而在 $\arg\max_y Q_\phi(s_t, y)$ 规则下，$Q_\phi$ 在近似相等的两个同义词上发生 $10^{-4}$ 的微小数值抖动，就会导致生成策略发生 $0 \leftrightarrow 1$ 的剧烈跳变。
 3. **十万级词表 + 稀疏终端奖励下的致命高估放大（Overestimation Bias）**：
    在长达数千步的前缀树与十万级词表 $\mathcal{V}$ 中，绝大多数长尾或生僻 token 组合在采样中从未被真实访问过。函数逼近器在这些未见动作 $(s_{t+1}, y')$ 上不可避免存在随机正误差，而 Bellman 最优目标中的 **$\max_{y' \in \mathcal{V}} Q_{\phi^-}(s_{t+1}, y')$ 会专门挑出全词表十万个动作里被高估最严重的噪声峰值**，并沿时间步反向逐层放大，极易导致价值爆炸与乱码退化。
+
+#### Empirical Probe: Prefix-Tree Overestimation Bias (E2b)
+
+为了量化这种“大词表 + 长序列”下的高估放大，我们在一个真值 $V^*(s_0) = 0.5$、分支因子为 $|V|$、深度为 $T$ 的前缀树 MDP 上运行了 **E2b 机制探针**（10 seeds × 5,000 trials）：假设每步价值估计仅存在极小零均值高斯误差 $\varepsilon \sim \mathcal{N}(0, \sigma^2)$，逐层做 $\max_{a \in V}$ 反向备份，对比未裁剪高估、裁剪到 `[0, 1]` 后的价值饱和以及 Double-Q（完整数值表见 [Appendix](#appendix-experimental-details)）：
+
+<HtmlEmbed
+  src="embeds/rl4llm/e2-q-overestimation.html"
+  downloadable
+  title="E2b: Depth-Accumulated Maximization Overestimation Bias in Prefix-Tree MDP"
+  caption="可交互切换 Unclipped / Clipped [0,1] 视图与单步噪声 σ∈{0.01, 0.05}，悬浮任意词表大小 |V| 查看各深度 T 的偏差与渐近界 Tσ√(2ln|V|)。"
+/>
+
+结果触目惊心：即便单步价值估计误差小到 $\sigma = 0.01$，在 $|V| = 32{,}768$（仍不到 Qwen3 实际 151k 词表的四分之一）、深度仅 $T = 16$ 步时，裁剪到 `[0, 1]` 后的根节点价值 $\hat{V}(s_0)$ 就已直接顶死到 `1.000`（偏差 `+0.500`），所有动作彻底失去区分度；当 $T = 64, \sigma = 0.05$ 时，未裁剪高估飙升至 **+13.23**，紧密贴合渐近上界 $T\sigma\sqrt{2\ln|V|} = 14.59$。虽然 Double-Q 在期望上消除了高估，但在 LLM 上同时维护双 Q 网络并对 150k 词表做精确 Bellman 备份仍面临沉重算力与非平稳目标问题。
 
 <Wide>
 
