@@ -263,6 +263,22 @@ $$
 
 ### Optimizations on PPO
 
+#### VAPO
+
+为了解决 PPO 在 long CoT 场景下表现不佳的问题，VAPO (Value-model-based Augmented Proximal Policy Optimization, [@VAPO]) 通过 lengt-adaptive GAE 以及 value pre-training 来提高 PPO 在 RLVR 场景下的表现。
+
+首先是 value pre-training, 作者认为 PPO 之所以在 long CoT 场景下表现不好，是因为 critic model 从 reward model 初始化而来，而 reward model 与 critic model 的优化目标并不一致，这就导致 PPO 训练容易导致训练崩溃。为了解决这个问题，作者固定当前 policy model,通过多次采样来 warm up critic model 再进行 PPO 的训练。
+
+其次是 decoupled GAE, 作者认为 critic model 和 policy model 对于 GAE 的 $\lambda$ 需要使用不用的值，前者应该使用 $\lambda=1.0$ 来保证 gradient estimation 的无偏性质，后者应该使用 $\lambda=0.95$ 来加速收敛。
+
+最后是 length-adaptive GAE, 作者认为 policy model 固定 GAE 的 $\lambda$ 会导致算法对短文本和长文本的的处理不一致，为了解决这个问题，VAPO 使用了与长度相关的 $\lambda$, 定义为
+
+$$
+\lambda =1-\frac{1}{\alpha \ell}
+$$
+
+其中 $\alpha$ 是超参数，$\ell$ 是输出长度。
+
 #### DPPO
 
 TRPO 和 PPO 算法均依赖于 [Monotonic Policy Improvement Bound](#trpo_bound), 原始的误差正比于 $(D_{\mathrm{TV}}^{\max})^2$, 由于 $D_{\mathrm{TV}} \geq 0$, 因此这等价于直接约束 TV 散度 $D_{\mathrm{TV}} \leq \delta$, [TRPO](#trust-region-policy-optimization-trpo) 将 TV 散度转化为 KL 散度以便于二阶近似求解。
