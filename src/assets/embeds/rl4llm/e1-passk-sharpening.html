@@ -6,21 +6,26 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
     color: var(--text-color, #1e293b);
   }
-  .rl4llm-e1 .rl-bar {
+  .rl4llm-e1 .rl-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .rl4llm-e1 .rl-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .rl4llm-e1 .rl-pills {
-    display: inline-flex;
-    flex-wrap: wrap;
     gap: 6px;
   }
+  .rl4llm-e1 .rl-row-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted-color, #64748b);
+    min-width: 72px;
+  }
   .rl4llm-e1 .rl-btn {
-    padding: 5px 12px;
+    padding: 4px 12px;
     font-size: 12.5px;
     font-weight: 600;
     border-radius: 7px;
@@ -39,23 +44,21 @@
   .rl4llm-e1 .rl-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: 14px;
     margin-bottom: 8px;
-    font-size: 12px;
+    font-size: 12.5px;
   }
   .rl4llm-e1 .rl-leg-item {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    cursor: pointer;
-    user-select: none;
-    transition: opacity 0.15s ease;
+    gap: 7px;
+    font-weight: 600;
   }
-  .rl4llm-e1 .rl-leg-item.dim { opacity: 0.35; }
-  .rl4llm-e1 .rl-swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .rl4llm-e1 .rl-line {
+    width: 20px;
+    height: 0;
+    display: inline-block;
+  }
   .rl4llm-e1 .rl-stage { position: relative; width: 100%; }
   .rl4llm-e1 svg { display: block; width: 100%; height: auto; overflow: visible; }
   .rl4llm-e1 .grid line { stroke: var(--grid-color, rgba(148, 163, 184, 0.25)); stroke-dasharray: 3, 3; }
@@ -76,9 +79,8 @@
     opacity: 0;
     transition: opacity 0.12s ease;
     z-index: 30;
-    max-width: 260px;
+    max-width: 240px;
   }
-  .rl4llm-e1 .rl-note { margin-top: 8px; font-size: 12px; color: var(--muted-color, #64748b); line-height: 1.5; }
 </style>
 <script>
 (() => {
@@ -107,28 +109,33 @@
     root.dataset.mounted = 'true';
 
     root.innerHTML = `
-      <div class="rl-bar">
-        <div class="rl-pills" data-role="ds">
+      <div class="rl-controls">
+        <div class="rl-row">
+          <span class="rl-row-label">Benchmark</span>
           <button class="rl-btn active" data-ds="math500">MATH-500 (500题)</button>
           <button class="rl-btn" data-ds="aime_all">AIME 24–26 (90题)</button>
         </div>
-        <div class="rl-pills" data-role="sc">
-          <button class="rl-btn active" data-sc="all">4B + 1.7B</button>
-          <button class="rl-btn" data-sc="4B">仅 4B</button>
-          <button class="rl-btn" data-sc="1.7B">仅 1.7B</button>
+        <div class="rl-row">
+          <span class="rl-row-label">Model</span>
+          <button class="rl-btn active" data-sc="4B">Qwen3-4B</button>
+          <button class="rl-btn" data-sc="1.7B">Qwen3-1.7B</button>
         </div>
       </div>
-      <div class="rl-legend"></div>
+      <div class="rl-legend">
+        <span class="rl-leg-item"><span class="rl-line" style="border-top:2.4px dashed #64748b"></span>Base</span>
+        <span class="rl-leg-item"><span class="rl-line" style="border-top:2.8px solid #2563eb"></span>GRPO</span>
+      </div>
       <div class="rl-stage"><div class="rl-tooltip"></div></div>
-      <div class="rl-note">虚线为预训练基座（Base），实线为 RL 训后模型；点击图例可单独显隐曲线。</div>
     `;
 
-    const legEl = root.querySelector('.rl-legend');
     const stageEl = root.querySelector('.rl-stage');
     const tipEl = root.querySelector('.rl-tooltip');
+    const state = { dataset: 'math500', scale: '4B', data: null };
 
-    const keepKeys = new Set(['Base_4B', 'M_E6_G0_s0_poolB', 'Base_1p7B', 'S_E6_G0_s0_poolB', 'S_E7_C3_0.05_s0_poolB']);
-    const state = { dataset: 'math500', scale: 'all', hidden: new Set(), data: null };
+    const pairMap = {
+      '4B':   { base: 'Base_4B',   grpo: 'M_E6_G0_s0_poolB' },
+      '1.7B': { base: 'Base_1p7B', grpo: 'S_E6_G0_s0_poolB' },
+    };
 
     const showTip = (html, evt) => {
       const rect = stageEl.getBoundingClientRect();
@@ -136,8 +143,8 @@
       tipEl.style.opacity = '1';
       let x = evt.clientX - rect.left + 14;
       let y = evt.clientY - rect.top - 12;
-      const tw = tipEl.offsetWidth || 200;
-      const th = tipEl.offsetHeight || 80;
+      const tw = tipEl.offsetWidth || 180;
+      const th = tipEl.offsetHeight || 76;
       if (x + tw > rect.width - 8) x = Math.max(8, evt.clientX - rect.left - tw - 14);
       if (y + th > rect.height - 8) y = Math.max(8, rect.height - th - 8);
       tipEl.style.left = x + 'px';
@@ -149,27 +156,17 @@
       const d = state.data;
       if (!d) return;
       d3.select(stageEl).selectAll('svg').remove();
-      legEl.innerHTML = '';
       hideTip();
 
-      const models = d.models
-        .filter(md => keepKeys.has(md.key))
-        .filter(md => state.scale === 'all' || md.scale === state.scale);
+      const keys = pairMap[state.scale];
+      const baseM = d.models.find(m => m.key === keys.base);
+      const grpoM = d.models.find(m => m.key === keys.grpo);
+      if (!baseM || !grpoM) return;
 
-      models.forEach(md => {
-        const item = document.createElement('span');
-        item.className = 'rl-leg-item' + (state.hidden.has(md.key) ? ' dim' : '');
-        item.innerHTML = `<span class="rl-swatch" style="background:${md.color}"></span>${md.label}`;
-        item.onclick = () => {
-          if (state.hidden.has(md.key)) state.hidden.delete(md.key);
-          else state.hidden.add(md.key);
-          render();
-        };
-        legEl.appendChild(item);
-      });
+      const baseVals = baseM[state.dataset];
+      const grpoVals = grpoM[state.dataset];
 
-      const visible = models.filter(md => !state.hidden.has(md.key));
-      const W = 760, H = 350;
+      const W = 760, H = 330;
       const m = { top: 18, right: 26, bottom: 48, left: 54 };
       const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
 
@@ -187,21 +184,28 @@
       g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(6).tickFormat(v => v + '%'));
 
       g.append('text').attr('class', 'axis-title').attr('x', iw / 2).attr('y', ih + 38).attr('text-anchor', 'middle')
-        .text('采样次数 k（log₂ 刻度，每题采样 n=256 无偏估计）');
+        .text('采样次数 k（log₂ 刻度）');
       g.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -ih / 2).attr('y', -40).attr('text-anchor', 'middle')
         .text('Unbiased pass@k (%)');
 
+      const area = d3.area()
+        .x((_, i) => x(d.ks[i]))
+        .y0((_, i) => y(baseVals[i]))
+        .y1((_, i) => y(grpoVals[i]));
+      g.append('path').datum(d.ks).attr('fill', '#2563eb').attr('opacity', 0.10).attr('d', area);
+
       const line = d3.line().x((_, i) => x(d.ks[i])).y(v => y(v));
-      visible.forEach(md => {
-        const vals = md[state.dataset];
-        g.append('path').datum(vals).attr('fill', 'none').attr('stroke', md.color)
-          .attr('stroke-width', md.is_base ? 2.1 : 2.5)
-          .attr('stroke-dasharray', md.is_base ? '6,4' : null)
-          .attr('d', line);
-        g.selectAll(null).data(vals).enter().append('circle')
-          .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', 3.5)
-          .attr('fill', md.color).attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.2);
-      });
+      g.append('path').datum(baseVals).attr('fill', 'none').attr('stroke', '#64748b')
+        .attr('stroke-width', 2.3).attr('stroke-dasharray', '6,4').attr('d', line);
+      g.append('path').datum(grpoVals).attr('fill', 'none').attr('stroke', '#2563eb')
+        .attr('stroke-width', 2.7).attr('d', line);
+
+      g.selectAll(null).data(baseVals).enter().append('circle')
+        .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', 3.6)
+        .attr('fill', '#64748b').attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.3);
+      g.selectAll(null).data(grpoVals).enter().append('circle')
+        .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', 4.0)
+        .attr('fill', '#2563eb').attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.3);
 
       const vline = g.append('line').attr('y1', 0).attr('y2', ih)
         .attr('stroke', 'var(--muted-color, #94a3b8)').attr('stroke-dasharray', '3,3').attr('opacity', 0);
@@ -212,13 +216,16 @@
           let bestI = 0, bestDist = Infinity;
           d.ks.forEach((k, i) => { const dist = Math.abs(x(k) - mx); if (dist < bestDist) { bestDist = dist; bestI = i; } });
           const k = d.ks[bestI];
+          const bv = baseVals[bestI], gv = grpoVals[bestI], diff = gv - bv;
           vline.attr('x1', x(k)).attr('x2', x(k)).attr('opacity', 0.85);
-          const rows = visible
-            .map(md => ({ label: md.label, color: md.color, val: md[state.dataset][bestI] }))
-            .sort((a, b) => b.val - a.val)
-            .map(r => `<div style="display:flex;justify-content:space-between;gap:12px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${r.color};margin-right:5px"></span>${r.label}</span><b>${r.val.toFixed(1)}%</b></div>`)
-            .join('');
-          showTip(`<div style="font-weight:700;margin-bottom:4px">pass@${k} (${state.dataset === 'math500' ? 'MATH-500' : 'AIME-90'})</div>${rows}`, evt);
+          showTip(`
+            <div style="font-weight:700;margin-bottom:4px">Qwen3-${state.scale} · pass@${k}</div>
+            <div style="display:flex;justify-content:space-between;gap:14px"><span style="color:#2563eb;font-weight:600">GRPO</span><b>${gv.toFixed(1)}%</b></div>
+            <div style="display:flex;justify-content:space-between;gap:14px"><span style="color:#64748b;font-weight:600">Base</span><b>${bv.toFixed(1)}%</b></div>
+            <div style="margin-top:3px;border-top:1px solid var(--border-color,#e2e8f0);padding-top:3px;display:flex;justify-content:space-between;gap:14px">
+              <span>Δ (GRPO − Base)</span><b style="color:${diff >= 0 ? '#0d9488' : '#dc2626'}">${diff >= 0 ? '+' : ''}${diff.toFixed(1)} pp</b>
+            </div>
+          `, evt);
         })
         .on('mouseleave', () => { vline.attr('opacity', 0); hideTip(); });
     };
