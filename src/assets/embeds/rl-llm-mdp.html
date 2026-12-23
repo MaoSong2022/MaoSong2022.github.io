@@ -1,0 +1,440 @@
+<div class="rl-llm-mdp-interactive" lang="zh-CN" aria-label="LLM 自回归生成作为 Token-level MDP 的单步交互示意图"></div>
+<style>
+  .rl-llm-mdp-interactive {
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--text-color);
+    line-height: 1.5;
+  }
+  .rl-llm-mdp-interactive * {
+    box-sizing: border-box;
+  }
+  .rl-llm-mdp-interactive .rlm-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .rl-llm-mdp-interactive .rlm-hint-pill {
+    font-size: 12px;
+    color: var(--muted-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rl-llm-mdp-interactive .rlm-dot-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    display: inline-block;
+  }
+  .rl-llm-mdp-interactive .rlm-btn {
+    appearance: none;
+    border: 1px solid var(--primary-color);
+    background: var(--primary-color);
+    color: var(--on-primary, #fff);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+  .rl-llm-mdp-interactive .rlm-btn:hover {
+    opacity: 0.9;
+  }
+  .rl-llm-mdp-interactive .rlm-stage {
+    max-width: 660px;
+    margin: 0 auto;
+  }
+  .rl-llm-mdp-interactive svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+  }
+  .rl-llm-mdp-interactive svg .rlm-node {
+    cursor: pointer;
+    outline: none;
+  }
+  .rl-llm-mdp-interactive svg .rlm-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 24;
+    pointer-events: stroke;
+  }
+  .rl-llm-mdp-interactive svg .rlm-box {
+    fill: var(--page-bg);
+    stroke: var(--text-color);
+    stroke-width: 2;
+    transition: stroke 0.18s ease, fill 0.18s ease, stroke-width 0.18s ease;
+  }
+  .rl-llm-mdp-interactive svg .rlm-line-thick {
+    fill: none;
+    stroke: var(--text-color);
+    stroke-width: 2.6;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
+    transition: stroke 0.18s ease, stroke-width 0.18s ease;
+  }
+  .rl-llm-mdp-interactive svg .rlm-line-thin {
+    fill: none;
+    stroke: var(--text-color);
+    stroke-width: 1.7;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
+    transition: stroke 0.18s ease, stroke-width 0.18s ease;
+  }
+  .rl-llm-mdp-interactive svg .rlm-dash {
+    fill: none;
+    stroke: var(--muted-color);
+    stroke-width: 1.4;
+    stroke-dasharray: 5 4;
+  }
+  .rl-llm-mdp-interactive svg .rlm-arrow {
+    fill: var(--text-color);
+  }
+  .rl-llm-mdp-interactive svg .rlm-arrow-active {
+    fill: var(--primary-color);
+  }
+  .rl-llm-mdp-interactive svg .rlm-title {
+    fill: var(--text-color);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .rl-llm-mdp-interactive svg .rlm-sub {
+    fill: var(--muted-color);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .rl-llm-mdp-interactive svg .rlm-label {
+    fill: var(--text-color);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .rl-llm-mdp-interactive svg .rlm-math {
+    fill: var(--text-color);
+    font-family: Georgia, "Times New Roman", "STIX Two Text", serif;
+    font-size: 15px;
+    font-style: italic;
+  }
+  .rl-llm-mdp-interactive svg .rlm-sub-idx {
+    font-size: 10.5px;
+    font-style: italic;
+  }
+  .rl-llm-mdp-interactive svg .rlm-sub-sm {
+    font-size: 8.5px;
+  }
+  .rl-llm-mdp-interactive svg .rlm-hint {
+    fill: var(--muted-color);
+    font-size: 10.5px;
+  }
+  .rl-llm-mdp-interactive svg .rlm-node:hover .rlm-box,
+  .rl-llm-mdp-interactive svg .rlm-node:focus-visible .rlm-box {
+    stroke: var(--primary-color);
+    stroke-width: 2.4;
+  }
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-box {
+    stroke: var(--primary-color);
+    stroke-width: 2.8;
+    fill: color-mix(in srgb, var(--primary-color) 7%, var(--page-bg));
+  }
+  .rl-llm-mdp-interactive svg .rlm-node:hover .rlm-line-thick,
+  .rl-llm-mdp-interactive svg .rlm-node:hover .rlm-line-thin,
+  .rl-llm-mdp-interactive svg .rlm-node:focus-visible .rlm-line-thick,
+  .rl-llm-mdp-interactive svg .rlm-node:focus-visible .rlm-line-thin,
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-line-thick,
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-line-thin {
+    stroke: var(--primary-color);
+  }
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-line-thick {
+    stroke-width: 3.3;
+  }
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-line-thin {
+    stroke-width: 2.3;
+  }
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-title,
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-label,
+  .rl-llm-mdp-interactive svg .rlm-node.is-active .rlm-math {
+    fill: var(--primary-color);
+  }
+  .rl-llm-mdp-interactive svg .rlm-pulse {
+    fill: var(--primary-color);
+    stroke: var(--page-bg);
+    stroke-width: 2;
+  }
+  .rl-llm-mdp-interactive .rlm-example {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--code-bg, var(--page-bg));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-family: var(--font-mono, monospace);
+    color: var(--muted-color);
+  }
+  .rl-llm-mdp-interactive .rlm-chip {
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--page-bg);
+    color: var(--text-color);
+  }
+  .rl-llm-mdp-interactive .rlm-chip.is-hl {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 10%, var(--page-bg));
+    font-weight: 700;
+  }
+  .rl-llm-mdp-interactive .rlm-inspector {
+    margin-top: 8px;
+    border: 1px solid var(--border-color);
+    border-left: 3.5px solid var(--primary-color);
+    border-radius: 8px;
+    background: var(--page-bg);
+    padding: 9px 13px;
+  }
+  .rl-llm-mdp-interactive .rlm-insp-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .rl-llm-mdp-interactive .rlm-insp-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-color);
+  }
+  .rl-llm-mdp-interactive .rlm-insp-map {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .rl-llm-mdp-interactive .rlm-insp-desc {
+    font-size: 12.5px;
+    color: var(--muted-color);
+    margin: 0;
+  }
+</style>
+<script>
+  (() => {
+    const scriptEl = document.currentScript;
+    let root = scriptEl ? scriptEl.previousElementSibling : null;
+    while (root && !(root.classList && root.classList.contains('rl-llm-mdp-interactive'))) {
+      root = root.previousElementSibling;
+    }
+    if (!root) {
+      const candidates = Array.from(document.querySelectorAll('.rl-llm-mdp-interactive')).filter(
+        (el) => !(el.dataset && el.dataset.mounted === 'true')
+      );
+      root = candidates[candidates.length - 1] || null;
+    }
+    if (!root || (root.dataset && root.dataset.mounted === 'true')) return;
+    if (root.dataset) root.dataset.mounted = 'true';
+
+    const uid = 'rlm-' + Math.random().toString(36).slice(2, 8);
+
+    const PARTS = {
+      policy: {
+        step: '1/5',
+        title: 'LLM Policy（策略网络）',
+        map: 'π_θ(y_t | x, y_<t)',
+        desc: '读取当前前缀 (x, y_<t)，输出词表 V 上下一个 token 的概率分布。',
+        hl: 'prefix',
+      },
+      action: {
+        step: '2/5',
+        title: 'Action（采样词元）',
+        map: 'y_t ∈ V',
+        desc: '从词表分布中采样出下一个 token y_t（例如 "210"）。',
+        hl: 'token',
+      },
+      env: {
+        step: '3/5',
+        title: 'Concat + Verifier（环境）',
+        map: 's_{t+1} = concat(s_t, y_t)',
+        desc: '将 y_t 确定性地拼接到前缀末尾；仅在生成 ⟨eos⟩ 时由验证器打分。',
+        hl: 'next',
+      },
+      reward: {
+        step: '4/5',
+        title: 'Reward（稀疏奖励）',
+        map: 'r_t = 0 (t<T), r_T = R(x,y)',
+        desc: '中间步通常 r_t = 0，只有整段回答结束时才给出 0/1 结果分。',
+        hl: 'reward',
+      },
+      state: {
+        step: '5/5',
+        title: 'State（上下文前缀）',
+        map: 's_t = (x, y_<t)',
+        desc: '拼接后的新前缀成为下一步输入，长度严格 +1（无环前缀树，可取 γ=1）。',
+        hl: 'next',
+      },
+    };
+
+    const ORDER = ['policy', 'action', 'env', 'reward', 'state'];
+    let activePart = 'policy';
+
+    root.innerHTML = `
+      <div class="rlm-toolbar">
+        <div class="rlm-hint-pill">
+          <span class="rlm-dot-live"></span>
+          <span>点击图中任意节点或箭头，查看单步 Token-level MDP 对应关系</span>
+        </div>
+        <button type="button" class="rlm-btn" data-act="next">下一步 →</button>
+      </div>
+      <div class="rlm-stage">
+        <svg viewBox="0 0 680 278" role="img" aria-label="LLM 自回归 Token-level MDP 单步交互示意图"></svg>
+      </div>
+      <div class="rlm-example"></div>
+      <div class="rlm-inspector" aria-live="polite"></div>
+    `;
+
+    const svg = root.querySelector('svg');
+    const exampleEl = root.querySelector('.rlm-example');
+    const inspEl = root.querySelector('.rlm-inspector');
+
+    root.querySelector('[data-act="next"]').addEventListener('click', () => {
+      const idx = ORDER.indexOf(activePart);
+      activePart = ORDER[(idx + 1) % ORDER.length];
+      render();
+    });
+
+    function pulseSvg() {
+      if (activePart === 'action') return `<circle class="rlm-pulse" cx="560" cy="135" r="5.5" />`;
+      if (activePart === 'reward') return `<circle class="rlm-pulse" cx="144" cy="135" r="5.5" />`;
+      if (activePart === 'state') return `<circle class="rlm-pulse" cx="106" cy="135" r="5.5" />`;
+      return '';
+    }
+
+    function render() {
+      const arrBig = `${uid}-arr-big`;
+      const arrBigAct = `${uid}-arr-big-act`;
+      const arrSm = `${uid}-arr-sm`;
+      const arrSmAct = `${uid}-arr-sm-act`;
+      const isAct = (id) => activePart === id;
+
+      svg.innerHTML = `
+        <defs>
+          <marker id="${arrBig}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="13" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 0.5 L 12 5 L 0 9.5 L 2.5 5 Z" class="rlm-arrow" />
+          </marker>
+          <marker id="${arrBigAct}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="13" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 0.5 L 12 5 L 0 9.5 L 2.5 5 Z" class="rlm-arrow rlm-arrow-active" />
+          </marker>
+          <marker id="${arrSm}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="11" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 12 5 L 0 9 L 2.5 5 Z" class="rlm-arrow" />
+          </marker>
+          <marker id="${arrSmAct}" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="11" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 0 1 L 12 5 L 0 9 L 2.5 5 Z" class="rlm-arrow rlm-arrow-active" />
+          </marker>
+        </defs>
+
+        <!-- Time-step dashed divider -->
+        <line x1="184" y1="170" x2="184" y2="254" class="rlm-dash" />
+        <text x="184" y="270" text-anchor="middle" class="rlm-hint">t → t+1</text>
+
+        <!-- Action path -->
+        <g class="rlm-node ${isAct('action') ? 'is-active' : ''}" data-part="action" tabindex="0" role="button" aria-label="Next Token Action">
+          <path d="M 464 53 H 560 V 218 H 482" class="rlm-hit" />
+          <path d="M 464 53 H 560 V 218 H 482" class="rlm-line-thick" marker-end="url(#${isAct('action') ? arrBigAct : arrBig})" />
+          <text x="572" y="122" text-anchor="start" class="rlm-label">action</text>
+          <text x="572" y="142" text-anchor="start" class="rlm-math"><tspan>y</tspan><tspan class="rlm-sub-idx" dy="4">t</tspan></text>
+          <text x="572" y="160" text-anchor="start" class="rlm-hint">next token</text>
+        </g>
+
+        <!-- Reward path -->
+        <g class="rlm-node ${isAct('reward') ? 'is-active' : ''}" data-part="reward" tabindex="0" role="button" aria-label="Sparse Reward">
+          <path d="M 238 200 H 144 V 67 H 254" class="rlm-hit" />
+          <path d="M 238 200 H 144 V 67 H 254" class="rlm-line-thin" marker-end="url(#${isAct('reward') ? arrSmAct : arrSm})" />
+          <text x="154" y="122" text-anchor="start" class="rlm-label">reward</text>
+          <text x="154" y="142" text-anchor="start" class="rlm-math"><tspan>r</tspan><tspan class="rlm-sub-idx" dy="4">t</tspan></text>
+          <text x="154" y="160" text-anchor="start" class="rlm-hint">终态 R(x, y)</text>
+        </g>
+
+        <!-- State path -->
+        <g class="rlm-node ${isAct('state') ? 'is-active' : ''}" data-part="state" tabindex="0" role="button" aria-label="Context Prefix State">
+          <path d="M 238 236 H 106 V 39 H 254" class="rlm-hit" />
+          <path d="M 238 236 H 186" class="rlm-line-thick" marker-end="url(#${isAct('state') ? arrBigAct : arrBig})" />
+          <text x="214" y="227" text-anchor="middle" class="rlm-math"><tspan>s</tspan><tspan class="rlm-sub-idx" dy="4">t+1</tspan></text>
+          <path d="M 184 236 H 106 V 39 H 254" class="rlm-line-thick" marker-end="url(#${isAct('state') ? arrBigAct : arrBig})" />
+          <text x="94" y="122" text-anchor="end" class="rlm-label">state</text>
+          <text x="94" y="142" text-anchor="end" class="rlm-math"><tspan>s</tspan><tspan class="rlm-sub-idx" dy="4">t</tspan></text>
+          <text x="94" y="160" text-anchor="end" class="rlm-hint">(x, y<tspan class="rlm-sub-sm" dy="2">&lt;t</tspan><tspan dy="-2">)</tspan></text>
+        </g>
+
+        <!-- LLM Policy box -->
+        <g class="rlm-node ${isAct('policy') ? 'is-active' : ''}" data-part="policy" tabindex="0" role="button" aria-label="LLM Policy">
+          <rect x="256" y="18" width="208" height="70" rx="10" class="rlm-box" />
+          <text x="360" y="48" text-anchor="middle" class="rlm-title">LLM Policy π<tspan font-size="11.5" dy="4">θ</tspan></text>
+          <text x="360" y="70" text-anchor="middle" class="rlm-sub">
+            y<tspan class="rlm-sub-sm" dy="3">t</tspan><tspan dy="-3"> ~ π</tspan><tspan class="rlm-sub-sm" dy="3">θ</tspan><tspan dy="-3">(· | x, y</tspan><tspan class="rlm-sub-sm" dy="3">&lt;t</tspan><tspan dy="-3">)</tspan>
+          </text>
+        </g>
+
+        <!-- Environment + Verifier box -->
+        <g class="rlm-node ${isAct('env') ? 'is-active' : ''}" data-part="env" tabindex="0" role="button" aria-label="Environment and Verifier">
+          <rect x="238" y="180" width="244" height="76" rx="10" class="rlm-box" />
+          <text x="360" y="212" text-anchor="middle" class="rlm-title">Concat + Verifier</text>
+          <text x="360" y="235" text-anchor="middle" class="rlm-sub">
+            s<tspan class="rlm-sub-sm" dy="3">t+1</tspan><tspan dy="-3"> = concat(s</tspan><tspan class="rlm-sub-sm" dy="3">t</tspan><tspan dy="-3">, y</tspan><tspan class="rlm-sub-sm" dy="3">t</tspan><tspan dy="-3">) · 终态打分</tspan>
+          </text>
+        </g>
+
+        ${pulseSvg()}
+      `;
+
+      svg.querySelectorAll('.rlm-node').forEach((node) => {
+        const select = () => {
+          const part = node.dataset.part;
+          if (!part) return;
+          activePart = part;
+          render();
+        };
+        node.addEventListener('click', select);
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            select();
+          }
+        });
+      });
+
+      const info = PARTS[activePart];
+
+      exampleEl.innerHTML = `
+        <span>单步示例:</span>
+        <span class="rlm-chip ${info.hl === 'prefix' ? 'is-hl' : ''}">s_t = "15×14 = "</span>
+        <span>+</span>
+        <span class="rlm-chip ${info.hl === 'token' ? 'is-hl' : ''}">y_t = "210"</span>
+        <span>→</span>
+        <span class="rlm-chip ${info.hl === 'next' ? 'is-hl' : ''}">s_{t+1} = "15×14 = 210"</span>
+        <span>·</span>
+        <span class="rlm-chip ${info.hl === 'reward' ? 'is-hl' : ''}">r_t = 0 (终态再打分)</span>
+      `;
+
+      inspEl.innerHTML = `
+        <div class="rlm-insp-head">
+          <span class="rlm-insp-title">${info.step} · ${info.title}</span>
+          <span class="rlm-insp-map">${info.map}</span>
+        </div>
+        <p class="rlm-insp-desc">${info.desc}</p>
+      `;
+    }
+
+    render();
+  })();
+</script>
