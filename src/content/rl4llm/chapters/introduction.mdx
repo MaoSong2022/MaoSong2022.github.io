@@ -8,9 +8,9 @@ import Note from "../../../components/Note.astro";
 
 ## Introduction
 
-现代大语言模型 (Large Language Models, LLMs) 通常包含 pre-training, mid-training, post-training 三个阶段。而强化学习 (Reinforcement Learning, RL) 已经成为了 post-training 的核心算法，RL 算法比如 PPO [@PPO] 和 GRPO [@DeepSeek-Math] 可以有效提高 LLM 解决复杂问题的能力 [@DeepSeek-R1] 或者对齐人类偏好 (Human Preference Alignment, [@RLHF]), 现在很多 LLM 在 RL 阶段使用的算力已经超过了 pre-training 阶段的算力。
+现代大语言模型 (Large Language Models, LLMs) 通常包含 pre-training, mid-training, post-training 三个阶段。而强化学习 (Reinforcement Learning, RL) 已经成为了 post-training 的核心算法，RL 算法比如 PPO [@PPO] 和 GRPO [@DeepSeek-Math] 可以有效提高 LLM 解决复杂问题的能力 (Reinforcement Learning with Verifiable Rewards, RLVR, [@DeepSeek-R1]) 或者对齐人类偏好 (Reinforcement Learning with Human Feedback, RLHF, [@RLHF]), 现在很多 LLM 在 RL 阶段使用的算力已经超过了 pre-training 阶段的算力 [@DeepSeek-V3.2;@Composer2_5;@Beam]。
 
-尽管针对前沿 RL 算法的研究已经很多，但是当前我们对于传统 RL 与现代 RL 之间的联系认知不足。为了弥补这个 gap, 我们在本文将系统性介绍现代 RL 与传统 RL 之间的关系与演进路线。这篇 blog 围绕两个核心问题展开：
+尽管针对前沿 RL 算法的研究已经很多，但是关于传统 RL 与现代 RL 之间的联系与演化过程仍然缺乏相关的介绍与总结。为了弥补这个认知 gap, 我们在本文将系统性介绍现代 RL 与传统 RL 之间的关系与演进路线。这篇 blog 围绕两个核心问题展开：
 
 <Note title="Core Question">
 
@@ -20,10 +20,10 @@ import Note from "../../../components/Note.astro";
 
 围绕这个核心问题，我们将从 LLM 的角度来介绍和分析不同算法，我们的内容分为四个部分：
 
-1. RL foundations. 我们首先对 RL 与 LLM 自回归生成过程进行正式的 [形式化定义](#rl-foundations-for-llms)，引入价值函数 $V^\pi, Q^\pi$ 并给出优化目标的等价价值表达，这是后续所有 RL 算法的共同语言。
-2. 传统 RL 算法。从最优策略与 Bellman 最优方程（BOE）出发，我们给出 [value-based methods](#value-based-methods) 并分析为什么 LLM 不采用这种 RL 范式。随后基于 policy gradient theorem，我们给出 [policy gradient methods](#policy-gradient-methods)，使用 baseline 来减少 variance，并进一步结合 value function estimation 得到 [actor-critic methods](#actor-critic-methods)。
-3. 现代 RL 算法。为了解决 actor-critic methods 采样效率低的问题，我们基于 [policy improvement theorem](#policy-improvement-methods) 给出了 TRPO 算法，并进一步简化计算得到了 LLM 早期使用的 PPO 算法。最后，我们介绍 LLM 的核心 RL 算法 [GRPO](#group-relative-policy-optimization-grpo), GRPO 大幅度简化了 RL 训练，已经成为了 LLM RL 训练的一个 baseline 算法与实现。
-4. 现代 RL 算法的前沿。我们将介绍针对现代 RL 算法的一些 [核心改进](#recent-progress)。最后，我们使用一个 [统一范式](#unified-framework-and-practical-guide) 来表示不同的算法。
+1. RL foundations. 我们首先给出传统 RL 的 [形式化定义](#rl-foundations-for-llms)，建立 RL 的优化目标，然后将 LLM 定义为 RL 的一个特殊场景。
+2. 传统 RL 算法。从 optimal policy 与 Bellman optimality equation 出发，我们先给出 [value-based methods](#value-based-methods) 并分析为什么 LLM 不采用这种 RL 范式。随后基于 policy gradient theorem, 我们给出 [policy gradient methods](#policy-gradient-methods), 并使用 baseline 来降低 variance，最后我们进一步结合 value function estimation 得到 [actor-critic methods](#actor-critic-methods).
+3. 现代 RL 算法。为了解决 on-policy actor-critic methods 采样效率低的问题，我们基于 [policy improvement theorem](#policy-improvement-methods) 给出了 TRPO 算法，并进一步简化计算得到了 LLM 早期使用的 PPO 算法。最后，我们介绍 LLM 的核心 RL 算法 [GRPO](#group-relative-policy-optimization-grpo), GRPO 大幅度简化了 RL 训练，现在已经成为了 LLM RL 训练的一个核心算法。
+4. 前沿 RL 算法。我们将介绍针对现代 RL 算法的一些 [核心改进](#recent-progress)。最后，我们使用一个 [统一范式](#unified-framework-and-practical-guide) 来表示不同的算法。
 
 本文的相关学习资料有：
 
