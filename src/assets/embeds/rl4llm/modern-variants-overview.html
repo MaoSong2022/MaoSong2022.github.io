@@ -1,0 +1,731 @@
+<div class="rl4llm-mvo"></div>
+<style>
+  .rl4llm-mvo {
+    position: relative;
+    width: 100%;
+    font-family: var(
+      --default-font-family,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "PingFang SC",
+      sans-serif
+    );
+    color: var(--text-color, #1e293b);
+    line-height: 1.45;
+  }
+
+  /* Header summary & controls */
+  .rl4llm-mvo .mvo-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .rl4llm-mvo .mvo-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .rl4llm-mvo .mvo-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.12));
+    background: var(--page-bg, #fff);
+    color: var(--text-color, #334155);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .rl4llm-mvo .mvo-btn:hover {
+    border-color: var(--primary-color, #2563eb);
+  }
+  .rl4llm-mvo .mvo-btn.active {
+    background: var(--text-color, #0f172a);
+    color: var(--page-bg, #fff);
+    border-color: var(--text-color, #0f172a);
+  }
+  .rl4llm-mvo .mvo-btn .mvo-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .rl4llm-mvo .mvo-btn.active .mvo-dot {
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+  }
+  .rl4llm-mvo .mvo-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    color: var(--muted-color, #64748b);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .rl4llm-mvo .mvo-toggle:hover {
+    color: var(--text-color, #1e293b);
+    border-color: #d97706;
+  }
+  .rl4llm-mvo .mvo-toggle.active {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.45);
+  }
+  [data-theme="dark"] .rl4llm-mvo .mvo-toggle.active {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+
+  /* Distribution bar */
+  .rl4llm-mvo .mvo-dist {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+    background: var(--page-bg, #fff);
+  }
+  .rl4llm-mvo .mvo-dist-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--muted-color, #64748b);
+    margin-bottom: 7px;
+  }
+  .rl4llm-mvo .mvo-dist-head strong {
+    color: var(--text-color, #0f172a);
+    font-weight: 600;
+  }
+  .rl4llm-mvo .mvo-bar-track {
+    display: flex;
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    gap: 2px;
+    background: transparent;
+  }
+  .rl4llm-mvo .mvo-bar-seg {
+    height: 100%;
+    border-radius: 2px;
+    cursor: pointer;
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease;
+  }
+  .rl4llm-mvo .mvo-bar-seg:hover {
+    opacity: 0.85;
+  }
+  .rl4llm-mvo .mvo-bar-seg.dim {
+    opacity: 0.25;
+  }
+
+  /* Family group container */
+  .rl4llm-mvo .mvo-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rl4llm-mvo .mvo-group {
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
+    border-radius: 10px;
+    background: var(--page-bg, #fff);
+    overflow: hidden;
+  }
+  .rl4llm-mvo .mvo-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+    background: var(--surface-bg, #f8fafc);
+  }
+  .rl4llm-mvo .mvo-group-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-color, #0f172a);
+  }
+  .rl4llm-mvo .mvo-group-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .rl4llm-mvo .mvo-group-count {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--border-color, rgba(0, 0, 0, 0.08));
+    color: var(--muted-color, #475569);
+  }
+  .rl4llm-mvo .mvo-group-sub {
+    font-size: 11.5px;
+    color: var(--muted-color, #64748b);
+  }
+
+  /* Grid rows inside each family */
+  .rl4llm-mvo .mvo-col-head,
+  .rl4llm-mvo .mvo-row {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.45fr) minmax(170px, 1.15fr) minmax(
+        170px,
+        1.1fr
+      );
+    gap: 12px;
+    align-items: center;
+    padding: 8px 14px;
+  }
+  .rl4llm-mvo .mvo-col-head {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted-color, #64748b);
+    border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.06));
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .rl4llm-mvo .mvo-row {
+    font-size: 13px;
+    border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.05));
+    transition: background-color 0.14s ease;
+  }
+  .rl4llm-mvo .mvo-row:last-child {
+    border-bottom: none;
+  }
+  .rl4llm-mvo .mvo-row:hover {
+    background: var(--surface-bg, rgba(15, 23, 42, 0.025));
+  }
+
+  /* Model cell */
+  .rl4llm-mvo .mvo-model-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .rl4llm-mvo .mvo-model-name {
+    font-weight: 600;
+    color: var(--text-color, #0f172a);
+  }
+  .rl4llm-mvo .mvo-vendor {
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: var(--muted-color, #64748b);
+    background: var(--surface-bg, #f1f5f9);
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.07));
+  }
+  .rl4llm-mvo .mvo-subalgo {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: #0f766e;
+    background: rgba(13, 148, 136, 0.1);
+    border: 1px solid rgba(13, 148, 136, 0.25);
+  }
+  [data-theme="dark"] .rl4llm-mvo .mvo-subalgo {
+    color: #5eead4;
+    background: rgba(20, 184, 166, 0.16);
+    border-color: rgba(45, 212, 191, 0.3);
+  }
+
+  /* Tag pills */
+  .rl4llm-mvo .mvo-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .rl4llm-mvo .mvo-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .rl4llm-mvo .mvo-tag--algo {
+    background: rgba(37, 99, 235, 0.09);
+    color: #1d4ed8;
+    border: 1px solid rgba(37, 99, 235, 0.22);
+  }
+  [data-theme="dark"] .rl4llm-mvo .mvo-tag--algo {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.3);
+  }
+  .rl4llm-mvo .mvo-tag--stab {
+    background: rgba(217, 119, 6, 0.1);
+    color: #b45309;
+    border: 1px solid rgba(217, 119, 6, 0.28);
+  }
+  [data-theme="dark"] .rl4llm-mvo .mvo-tag--stab {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border-color: rgba(251, 191, 36, 0.32);
+  }
+  .rl4llm-mvo .mvo-tag[data-tip] {
+    cursor: help;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  .rl4llm-mvo .mvo-empty {
+    color: var(--muted-color, #94a3b8);
+    opacity: 0.45;
+    font-size: 12px;
+    user-select: none;
+  }
+
+  /* Tooltip */
+  .rl4llm-mvo .mvo-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface-bg, #fff);
+    color: var(--text-color, #0f172a);
+    border: 1px solid var(--border-color, #cbd5e1);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 12px;
+    line-height: 1.5;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 40;
+    max-width: 280px;
+  }
+  .rl4llm-mvo .mvo-tooltip strong {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+  }
+
+  /* Mobile layout */
+  @media (max-width: 720px) {
+    .rl4llm-mvo .mvo-col-head {
+      display: none;
+    }
+    .rl4llm-mvo .mvo-row {
+      grid-template-columns: 1fr;
+      gap: 6px;
+      padding: 10px 12px;
+    }
+    .rl4llm-mvo .mvo-cell-mobile-label {
+      display: inline-block !important;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted-color, #64748b);
+      margin-right: 6px;
+    }
+  }
+  .rl4llm-mvo .mvo-cell-mobile-label {
+    display: none;
+  }
+</style>
+<script>
+  (() => {
+    const init = () => {
+      const candidates = Array.from(
+        document.querySelectorAll(".rl4llm-mvo"),
+      ).filter((el) => el.dataset.mounted !== "true");
+      const root = candidates[0];
+      if (!root) return;
+      root.dataset.mounted = "true";
+
+      const TIPS = {
+        DAPO: "去 KL 约束 + 词元级均值损失（token-mean）+ 非对称 Clip-Higher + 动态采样过滤。",
+        "Unbiased KL estimation":
+          "采用无偏 KL 估计子替代传统有偏近似，减少分布偏移下的梯度偏差。",
+        "Batch adv. norm":
+          "在全局 Batch 维度对优势做归一化，缓解同题组方差过小带来的尺度问题。",
+        PivotRL:
+          "NVIDIA 提出的高效推理强化学习配方，结合关键路径引导提升长链收敛效率。",
+        "No lower clip":
+          "放开重要性采样比值的下界裁剪（1 − ε_low → 0），仅保留上界裁剪以维持梯度流。",
+        "Reward-to-go baseline":
+          "以未来累积回报作为基线辅助信用分配，降低长轨迹方差。",
+        MIS: "Masked Importance Sampling：在训推概率比越界时直接掩码屏蔽异常 token，防止 MoE/量化偏差引发训崩。",
+        TIS: "Truncated Importance Sampling：对推理与训练引擎之间的重要性比值做截断修正。",
+        IcePop:
+          "双边裁剪/掩码的重要性采样修正方案，专门应对 MoE 与训推引擎不一致导致的梯度爆炸。",
+        "IcePop-style clip (K2.5+)":
+          "Kimi K2.5 引入的 IcePop 风格概率比裁剪，用于抑制训推不一致带来的梯度尖峰。",
+        "Routing/sampling mask":
+          "对 MoE 路由专家不一致或采样概率异常的 token 施加掩码，稳定多步更新。",
+      };
+
+      const FAMILIES = [
+        {
+          id: "GRPO",
+          label: "GRPO 系",
+          desc: "组内相对优势 + 裁剪信赖域（含 Dr.GRPO）",
+          color: "#2563eb",
+          items: [
+            {
+              model: "DeepSeek-V3",
+              vendor: "DeepSeek",
+              algoMods: [],
+              stabMods: [],
+            },
+            {
+              model: "DeepSeek-V3.2 / V4 / V4.1",
+              vendor: "DeepSeek",
+              algoMods: ["Unbiased KL estimation"],
+              stabMods: ["MIS", "Routing/sampling mask"],
+            },
+            {
+              model: "Magistral / Ministral 3",
+              vendor: "Mistral",
+              algoMods: ["DAPO", "Batch adv. norm"],
+              stabMods: [],
+            },
+            {
+              model: "MAI-Thinking-1",
+              vendor: "Microsoft",
+              algoMods: ["DAPO"],
+              stabMods: [],
+            },
+            {
+              model: "GLM-5",
+              vendor: "Zhipu",
+              algoMods: [],
+              stabMods: ["IcePop"],
+            },
+            {
+              model: "NVIDIA Nemotron 3",
+              vendor: "NVIDIA",
+              algoMods: [],
+              stabMods: ["MIS"],
+            },
+            {
+              model: "NVIDIA Nemotron 3 Super / Ultra",
+              vendor: "NVIDIA",
+              algoMods: ["PivotRL"],
+              stabMods: ["MIS"],
+            },
+            {
+              model: "NVIDIA Nemotron 3.5 Super / Lightning",
+              vendor: "NVIDIA",
+              algoMods: [],
+              stabMods: ["MIS"],
+            },
+            {
+              model: "Olmo 3",
+              vendor: "Ai2",
+              subalgo: "Dr.GRPO",
+              algoMods: ["DAPO"],
+              stabMods: ["TIS"],
+            },
+          ],
+        },
+        {
+          id: "CISPO",
+          label: "CISPO 系",
+          desc: "截断 IS 权重 + Stop-Gradient，保留稀有词持续梯度",
+          color: "#0d9488",
+          items: [
+            {
+              model: "MiniMax-M1",
+              vendor: "MiniMax",
+              algoMods: [],
+              stabMods: [],
+            },
+            {
+              model: "MiniMax-M2 / M4",
+              vendor: "MiniMax",
+              algoMods: ["No lower clip", "Reward-to-go baseline"],
+              stabMods: [],
+            },
+            {
+              model: "Mistral Large 4",
+              vendor: "Mistral",
+              algoMods: [],
+              stabMods: [],
+            },
+            {
+              model: "MiMo-V2.6",
+              vendor: "Xiaomi",
+              algoMods: [],
+              stabMods: ["MIS"],
+            },
+          ],
+        },
+        {
+          id: "OPMD",
+          label: "OPMD 系",
+          desc: "在线策略镜像下降（闭式 KL 目标 MSE 近似）",
+          color: "#7c3aed",
+          items: [
+            {
+              model: "Kimi-K1.5 / K2 / K2.5 / K3",
+              vendor: "Moonshot",
+              algoMods: [],
+              stabMods: ["IcePop-style clip (K2.5+)"],
+            },
+            {
+              model: "GLM-4.5",
+              vendor: "Zhipu",
+              algoMods: ["DAPO"],
+              stabMods: [],
+            },
+          ],
+        },
+        {
+          id: "GSPO",
+          label: "GSPO 系",
+          desc: "序列级几何均值重要性采样，适配大规模 MoE",
+          color: "#d97706",
+          items: [
+            {
+              model: "ERNIE-5.0",
+              vendor: "Baidu",
+              algoMods: [],
+              stabMods: ["IcePop"],
+            },
+            {
+              model: "LongCat-Flash-Thinking-2601",
+              vendor: "Meituan",
+              algoMods: [],
+              stabMods: [],
+            },
+          ],
+        },
+        {
+          id: "SAO",
+          label: "SAO",
+          desc: "新一代探索性策略优化路线",
+          color: "#e11d48",
+          items: [
+            {
+              model: "GLM-5.2 / 5.3",
+              vendor: "Zhipu",
+              algoMods: [],
+              stabMods: [],
+            },
+          ],
+        },
+      ];
+
+      const totalModels = FAMILIES.reduce((s, f) => s + f.items.length, 0);
+      const totalStab = FAMILIES.reduce(
+        (s, f) => s + f.items.filter((it) => it.stabMods.length > 0).length,
+        0,
+      );
+
+      const state = { family: "all", onlyStab: false };
+
+      root.innerHTML = `
+      <div class="mvo-top">
+        <div class="mvo-pills" data-role="family"></div>
+        <button class="mvo-toggle" data-role="stab-toggle" type="button">
+          <span>仅看含训推 / 稳定性修正 (${totalStab}/${totalModels})</span>
+        </button>
+      </div>
+      <div class="mvo-dist">
+        <div class="mvo-dist-head">
+          <span>算法家族占比（共 <strong>${totalModels}</strong> 个代表性模型系列，全部为 Critic-free）</span>
+          <span>启用训推 / MoE 修正：<strong>${totalStab} / ${totalModels} (${Math.round((totalStab / totalModels) * 100)}%)</strong></span>
+        </div>
+        <div class="mvo-bar-track" data-role="dist-bar"></div>
+      </div>
+      <div class="mvo-groups" data-role="groups"></div>
+      <div class="mvo-tooltip" data-role="tooltip"></div>
+    `;
+
+      const pillsEl = root.querySelector('[data-role="family"]');
+      const toggleBtn = root.querySelector('[data-role="stab-toggle"]');
+      const distBarEl = root.querySelector('[data-role="dist-bar"]');
+      const groupsEl = root.querySelector('[data-role="groups"]');
+      const tipEl = root.querySelector('[data-role="tooltip"]');
+
+      const renderPills = () => {
+        const btns = [
+          `<button class="mvo-btn${state.family === "all" ? " active" : ""}" data-fam="all" type="button">全部 (${totalModels})</button>`,
+        ];
+        FAMILIES.forEach((f) => {
+          btns.push(`
+          <button class="mvo-btn${state.family === f.id ? " active" : ""}" data-fam="${f.id}" type="button">
+            <span class="mvo-dot" style="background:${f.color}"></span>
+            <span>${f.label} (${f.items.length})</span>
+          </button>
+        `);
+        });
+        pillsEl.innerHTML = btns.join("");
+      };
+
+      const renderDistBar = () => {
+        distBarEl.innerHTML = FAMILIES.map((f) => {
+          const pct = (f.items.length / totalModels) * 100;
+          const dim = state.family !== "all" && state.family !== f.id;
+          return `<div class="mvo-bar-seg${dim ? " dim" : ""}" data-fam="${f.id}" style="width:${pct}%;background:${f.color}" title="${f.label}：${f.items.length} 个模型系列 (${Math.round(pct)}%)"></div>`;
+        }).join("");
+      };
+
+      const renderTags = (list, cls) => {
+        if (!list || list.length === 0)
+          return '<span class="mvo-empty">—</span>';
+        return `<div class="mvo-tags">${list
+          .map((t) => {
+            const tip = TIPS[t]
+              ? ` data-tip="${t.replace(/"/g, "&quot;")}"`
+              : "";
+            return `<span class="mvo-tag ${cls}"${tip}>${t}</span>`;
+          })
+          .join("")}</div>`;
+      };
+
+      const renderGroups = () => {
+        const visibleFamilies = FAMILIES.filter(
+          (f) => state.family === "all" || f.id === state.family,
+        )
+          .map((f) => ({
+            ...f,
+            filtered: state.onlyStab
+              ? f.items.filter((it) => it.stabMods.length > 0)
+              : f.items,
+          }))
+          .filter((f) => f.filtered.length > 0);
+
+        if (visibleFamilies.length === 0) {
+          groupsEl.innerHTML = `<div class="mvo-group" style="padding:18px;text-align:center;font-size:13px;color:var(--muted-color)">当前筛选条件下暂无匹配模型。</div>`;
+          return;
+        }
+
+        groupsEl.innerHTML = visibleFamilies
+          .map(
+            (f) => `
+        <div class="mvo-group">
+          <div class="mvo-group-head" style="border-left: 3.5px solid ${f.color}">
+            <div class="mvo-group-title">
+              <span class="mvo-group-swatch" style="background:${f.color}"></span>
+              <span>${f.label}</span>
+              <span class="mvo-group-count">${f.filtered.length}</span>
+            </div>
+            <div class="mvo-group-sub">${f.desc}</div>
+          </div>
+          <div class="mvo-col-head">
+            <div>模型系列</div>
+            <div>算法 / 目标函数改进</div>
+            <div>训推 / 稳定性修正</div>
+          </div>
+          ${f.filtered
+            .map(
+              (it) => `
+            <div class="mvo-row">
+              <div class="mvo-model-cell">
+                <span class="mvo-model-name">${it.model}</span>
+                <span class="mvo-vendor">${it.vendor}</span>
+                ${it.subalgo ? `<span class="mvo-subalgo">${it.subalgo}</span>` : ""}
+              </div>
+              <div>
+                <span class="mvo-cell-mobile-label">算法改进</span>
+                ${renderTags(it.algoMods, "mvo-tag--algo")}
+              </div>
+              <div>
+                <span class="mvo-cell-mobile-label">训推修正</span>
+                ${renderTags(it.stabMods, "mvo-tag--stab")}
+              </div>
+            </div>
+          `,
+            )
+            .join("")}
+        </div>
+      `,
+          )
+          .join("");
+      };
+
+      const render = () => {
+        renderPills();
+        renderDistBar();
+        renderGroups();
+        toggleBtn.classList.toggle("active", state.onlyStab);
+      };
+
+      pillsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".mvo-btn");
+        if (!btn) return;
+        state.family = btn.dataset.fam;
+        render();
+      });
+
+      distBarEl.addEventListener("click", (e) => {
+        const seg = e.target.closest(".mvo-bar-seg");
+        if (!seg) return;
+        state.family =
+          state.family === seg.dataset.fam ? "all" : seg.dataset.fam;
+        render();
+      });
+
+      toggleBtn.addEventListener("click", () => {
+        state.onlyStab = !state.onlyStab;
+        render();
+      });
+
+      // Hover tooltips for technical tags
+      const showTip = (tagEl) => {
+        const key = tagEl.dataset.tip;
+        const text = TIPS[key];
+        if (!text) return;
+        const rootRect = root.getBoundingClientRect();
+        const tagRect = tagEl.getBoundingClientRect();
+        tipEl.innerHTML = `<strong>${key}</strong>${text}`;
+        tipEl.style.opacity = "1";
+        const tw = tipEl.offsetWidth || 240;
+        const th = tipEl.offsetHeight || 60;
+        let left = tagRect.left - rootRect.left;
+        if (left + tw > rootRect.width - 8)
+          left = Math.max(8, rootRect.width - tw - 8);
+        let top = tagRect.top - rootRect.top - th - 8;
+        if (top < 4) top = tagRect.bottom - rootRect.top + 8;
+        tipEl.style.left = `${left}px`;
+        tipEl.style.top = `${top}px`;
+      };
+      const hideTip = () => {
+        tipEl.style.opacity = "0";
+      };
+
+      groupsEl.addEventListener("mouseover", (e) => {
+        const tag = e.target.closest(".mvo-tag[data-tip]");
+        if (tag) showTip(tag);
+      });
+      groupsEl.addEventListener("mouseout", (e) => {
+        const tag = e.target.closest(".mvo-tag[data-tip]");
+        if (tag) hideTip();
+      });
+
+      render();
+    };
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+  })();
+</script>
