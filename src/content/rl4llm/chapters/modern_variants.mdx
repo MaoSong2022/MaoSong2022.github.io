@@ -289,66 +289,92 @@ $$
 D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big) = \frac{1}{2}\mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\big[\,|r_t(\theta) - 1|\,\big]
 $$
 
-可以看到，[PPO](#proximal-policy-optimization-ppo) 的 ratio clipping（$|r_t(\theta) - 1| \leq \epsilon$）本质上是在用单个采样 token 对真实 TV 散度做**单样本 Monte Carlo 估计**。
+可以看到，[PPO](#proximal-policy-optimization-ppo) 的 ratio clipping（$|r_t(\theta) - 1| \leq \epsilon$）本质上是在用单个采样 token 对真实 TV 散度做单样本 Monte Carlo 估计.
 
-**DPPO** (Divergence Proximal Policy Optimization, [@DPPO]) 认为，由于 LLM 场景下 action space 非常大，这种单样本估计存在较大 variance, 下面是一个具体的例子：
+DPPO (Divergence Proximal Policy Optimization, [@DPPO]) 认为，由于 LLM 场景下 action space 非常大，这种单样本估计存在较大 variance, 下面是一个具体的例子：
 
 | Case | $\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$ | $\pi_{\theta}(y_t \mid s_t)$ | $r_t(\theta)$ | $\mid\Delta p\mid$ |
 | :--: | :-----------------------------------------: | :--------------------------: | :-----------: | :----------------: |
 |  1   |                  $10^{-4}$                  |          $10^{-2}$           |     $100$     | $\approx 10^{-2}$  |
 |  2   |                   $0.99$                    |            $0.80$            |    $0.808$    |       $0.19$       |
 
-可以看到，在 Case 1 中，低概率 token 的概率仅变化了约 $10^{-2}$, 但 $r_t(\theta) = 100$ 会立即触发截断，从而过度惩罚了低概率 token 的学习；而在 Case 2 中，高概率 token 变化了 $0.19$, 但 $r_t(\theta) \approx 0.808$ 仍在 clip range 内（$\epsilon = 0.2$），这导致算法对于高概率 token 惩罚不足。
+可以看到，在 Case 1 中，低概率 token 的概率仅变化了约 $10^{-2}$, 但 $r_t(\theta) = 100$ 会立即触发截断，从而过度惩罚了低概率 token 的学习；而在 Case 2 中，高概率 token 变化了 $0.19$, 但 $r_t(\theta) \approx 0.808$ 仍在 clip range 内（$\epsilon = 0.2$），这导致算法对于高概率 token 惩罚不足。为了解决这个问题，DPPO 首先推导了 LLM 场景下的 performance difference 以及 policy improvement bound, 然后提出了 binary/topK approximation 来近似 TV divergence.
 
-为了解决 PPO 在 LLM 场景下的 clipping 机制对高概率/低概率 token 行为不一致的问题， DPPO 从绝对变化的角度来构建 clip 机制。
+首先，DPPO 给出了 LLM 场景下的 performance difference, 这是 [Performance Difference Lemma](#performance_difference_lemma) 在 LLM 场景下的具体版本：
 
-为了给这一设计提供理论依据，DPPO 首先补齐了第 5 章 [Monotonic Policy Improvement Bound](#trpo_bound) 在有限长度、无折扣（$\gamma = 1$）与序列级奖励 $R(y)$ 下的理论缺口（此时经典下界中的 $\frac{1}{(1-\gamma)^2}$ 发散）：
-
-<Theorem title="Policy Improvement Bound for LLMs" id="dppo_bound">
-
-在 finite horizon ($T<\infty$), 无折扣（$\gamma = 1$）的序列生成场景下，令 $\xi = \max_y |R(y)|$, 定义一阶代理目标为
+<Theorem title="Performance Difference for LLMs" id="dppo_difference">
+在 finite horizon ($T<\infty$), 无折扣（$\gamma = 1$）的序列生成场景下，我们有
 
 $$
-L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[R(y)\sum_{t=1}^{|y|}(r_t(\theta) - 1)\right]
+\mathcal{J}(\pi_{\theta}) -\mathcal{J}(\pi_{\theta_{\mathrm{old}}}) =\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) -\Delta(\pi_{\theta},\pi_{\theta_{\mathrm{old}}})
 $$
 
-则新旧策略的 performance difference 满足如下下界 [@DPPO]：
+其中 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 定义为
 
 $$
-\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) \geq L'_{\pi_{\theta_{\mathrm{old}}}}(\pi_\theta) - 4\xi\,\mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\right]
+\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) =\mathbb{E}_{y\sim\pi_{\theta_{\mathrm{old}}}(\cdot\mid x)}\left[R(x,y)\sum_{t=1}^{|y|}\left(\frac{\pi_{\theta}(y_t\mid x, y_{<t})}{\pi_{\theta_{\mathrm{old}}}(y_t\mid x, y_{<t})}-1\right)\right]
 $$
+
+$\Delta(\pi_{\theta},\pi_{\theta_{\mathrm{old}}})$ 是误差项
 
 </Theorem>
 
-定理的证明思路是对序列概率差 $\pi_\theta(y \mid x) - \pi_{\theta_{\mathrm{old}}}(y \mid x)$ 做逐 token 对消展开，并利用 $D_{\mathrm{TV}} \leq 1$ 放缩未来轨迹误差（详证见 [@DPPO]）。该下界将误差直接归结为逐 token 的期望 TV 散度之和，为**在每个 token 上直接控制真实分布散度**提供了理论保证。
+接下来 DPPO 对误差项 $\Delta(\pi_{\theta},\pi_{\theta_{\mathrm{old}}})$ 求上界以方便进行优化，这也是 [Monotonic Policy Improvement Bound](#trpo_bound) 在 LLM 场景下的对应版本，结论如下
 
-基于此，DPPO 保留了 PPO 梯度中的非对称掩码结构，但将截断条件从单点 $|r_t(\theta) - 1| > \epsilon$ 替换为分布散度 $D_t = D\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big) > \delta$：
+<Theorem title="Policy Improvement Bound for LLMs" id="dppo_bound">
+
+在定理 [Performance Difference for LLMs](#dppo_difference) 中，performance difference 满足如下下界 [@DPPO]：
 
 $$
+\mathcal{J}(\pi_\theta) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) \geq \mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) - 4\xi\,\mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} D_{\mathrm{TV}}\big(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\big)\right]
+$$
+
+其中 $\xi=\max_{y} |R(x,y)|$.
+
+</Theorem>
+
+以上两个定理的证明见 [@DPPO].
+
+对 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 求梯度时，其中的 $-1$ 项导数为 $0$，且用带基线的优势估计 $\hat{A}_t$ 替换 $R(x,y)$ 保持期望梯度无偏。基于 [Policy Improvement Bound for LLMs](#dppo_bound), DPPO 保留了 PPO 梯度中的非对称掩码结构，但将截断条件从单点 $|r_t(\theta) - 1| > \epsilon$ 替换为分布散度 $D_t = D\left(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t) \parallel \pi_\theta(\cdot \mid s_t)\right) > \delta$, 这里 $D$ 既可以是 TV divergence 也可以是 KL divergence:
+
+$$
+\htmlId{DPPO_objective}{
+   \begin{equation}
 \mathcal{J}_{\mathrm{DPPO}}(\theta) = \mathbb{E}_{y \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{|y|} M_t^{\mathrm{DPPO}} \cdot r_t(\theta) \cdot \hat{A}_t\right]
+   \end{equation}
+}
 $$
 
-其中掩码 $M_t^{\mathrm{DPPO}}$（不反向传播梯度）定义为：
+其中 mask $M_t^{\mathrm{DPPO}}$ 定义为：
 
 $$
 M_t^{\mathrm{DPPO}} = \begin{cases}
-0, & \text{if } \big(\hat{A}_t > 0 \text{ and } r_t(\theta) > 1 \text{ and } D_t > \delta\big) \text{ or } \big(\hat{A}_t < 0 \text{ and } r_t(\theta) < 1 \text{ and } D_t > \delta\big) \\
+0, & \text{if } \left(\hat{A}_t > 0 \text{ and } r_t(\theta) > 1 \text{ and } D_t > \delta\right)\\  0, & \text{if } \left(\hat{A}_t < 0 \text{ and } r_t(\theta) < 1 \text{ and } D_t > \delta\right) \\
 1, & \text{otherwise}
 \end{cases}
 $$
 
-可以看到，当用 $|r_t(\theta) - 1|$ 替代 $D_t$ 时，DPPO 严格退化为标准 PPO；此外，作者通过消融实验强调，计算 $D_t$ 时的旧策略必须直接锚定在真实采样的 **rollout behavior policy**，而不能使用训练端重算的分布，否则无法抑制训推不一致的累积。
+可以看到，当用 $|r_t(\theta) - 1|$ 替代 $D_t$ 时，DPPO 严格退化为标准 PPO.
 
-由于直接保存并计算十万词表上的完整散度显存开销过大，DPPO 提出两种对词表做粗粒化划分的轻量近似：
+直接计算全词表散度（TV 或 KL）的计算与显存开销很大，DPPO 提出了两种近似策略：
 
-1. **Binary 近似**：将词表二分为 $\{y_t\}$ 与 $\mathcal{V}\setminus\{y_t\}$（零额外缓存，记 $p_{\mathrm{old}} = \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t),\, p_\theta = \pi_\theta(y_t \mid s_t)$）：
+1. **Binary Approximation**: 作者将词表的 categorical distribution 合并为 Bernoulli distribution，记 $p_{\mathrm{old}} = \pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)$，$p_\theta = \pi_\theta(y_t \mid s_t)$，则对应的 TV 与 KL 散度估计为
    $$
-   D_{\mathrm{TV}}^{\mathrm{Bin}}(t) = |p_{\mathrm{old}} - p_\theta|, \qquad
-   D_{\mathrm{KL}}^{\mathrm{Bin}}(t) = p_{\mathrm{old}}\log\frac{p_{\mathrm{old}}}{p_\theta} + (1 - p_{\mathrm{old}})\log\frac{1 - p_{\mathrm{old}}}{1 - p_\theta}
+   \begin{aligned}
+      D_{\mathrm{TV}}^{\mathrm{Bin}}(t) &\approx |p_{\mathrm{old}} - p_\theta| \\
+   D_{\mathrm{KL}}^{\mathrm{Bin}}(t) &\approx p_{\mathrm{old}}\log\frac{p_{\mathrm{old}}}{p_\theta} + (1 - p_{\mathrm{old}})\log\frac{1 - p_{\mathrm{old}}}{1 - p_\theta}
+   \end{aligned}
    $$
-2. **Top-$K$ 近似**：保留旧策略概率最高的 $K$ 个词与当前采样词构成集合 $\mathcal{A}'_t = \mathrm{TopK}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t), K) \cup \{y_t\}$，其余长尾词合并为单个 `other` 类别再计算 TV 或 KL 散度（实测 $K=20$ 即可覆盖 $>99\%$ 的概率质量）。
+2. **Top-$K$ Approximation**: 作者将 $\pi_{\theta_{\mathrm{old}}}$ 的词表按照概率拆分为: 概率最高的 $K$ 个 token, 当前采样的 token, 以及其他 token 三个部分，构成集合 $\mathcal{A}_t = \mathrm{TopK}(\pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t), K) \cup \{y_t\} \cup \{\mathrm{other}\}$, 然后对 $\tilde{\pi} \in \{\pi_{\theta_{\mathrm{old}}}, \pi_\theta\}$, 记 $p_t^{\tilde{\pi}}(a) = \tilde{\pi}(a \mid s_t)$（$a \in \mathcal{A}'_t$）且 $p_t^{\tilde{\pi}}(\mathrm{other}) = 1 - \sum_{a \in \mathcal{A}'_t}\tilde{\pi}(a \mid s_t)$, 则对应的 TV 与 KL 散度估计为
+   $$
+   \begin{aligned}
+      D_{\mathrm{TV}}^{\mathrm{TopK}}(t) &\approx \frac{1}{2}\sum_{a \in \mathcal{A}_t}\big|p_t^{\pi_{\theta_{\mathrm{old}}}}(a) - p_t^{\pi_\theta}(a)\big|\\
+   D_{\mathrm{KL}}^{\mathrm{TopK}}(t) &\approx \sum_{a \in \mathcal{A}_t} p_t^{\pi_{\theta_{\mathrm{old}}}}(a)\log\frac{p_t^{\pi_{\theta_{\mathrm{old}}}}(a)}{p_t^{\pi_\theta}(a)}
+   \end{aligned}
+   $$
+   作者发现 $K=20$ 即可覆盖 $>99\%$ 的概率。
 
-#### SAO
+由三角不等式（对应 TV）与 Log-Sum 不等式（对应 KL）可知，上述两种词表合并近似均是真实全词表散度的严格下界。
 
 ### Overview
 
