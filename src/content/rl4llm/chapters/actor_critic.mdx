@@ -38,7 +38,7 @@ MC 回归的优点是监督目标**无自举偏差**（不依赖 $V_\phi$ 自身
 
 #### Temporal-Difference Learning
 
-回顾第 2 章的 [Bellman 期望递推式](#iterative_property)：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + \gamma V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
+由回报递推 $G_t = r_t + \gamma G_{t+1}$ 与 [马尔可夫性](#markov_property)，对状态价值定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]$ 做单步条件期望展开，立刻得到相邻时间步之间的自洽递推关系（Bellman 期望递推）：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + \gamma V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
 
 $$
 \overline{V}_t := \begin{cases}
@@ -87,7 +87,7 @@ vf_loss.backward()
 
 #### From 1-Step TD Residual to Multi-Step Advantage
 
-为什么只需要训练一个**状态价值网络 $V_\phi(s_t)$**（输出标量），而不需要训练参数量更大、更难拟合的动作价值网络 $Q_\phi(s_t, y_t)$？观察 Bellman 期望关系：
+为什么只需要训练一个**状态价值网络 $V_\phi(s_t)$**（输出标量），而不需要训练参数量更大、更难拟合的动作价值网络 $Q_\phi(s_t, y_t)$？由 $G_t = r_t + \gamma G_{t+1}$ 与马尔可夫性展开 $Q^{\pi_\theta}(s_t, y_t)$：
 
 $$
 A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)
