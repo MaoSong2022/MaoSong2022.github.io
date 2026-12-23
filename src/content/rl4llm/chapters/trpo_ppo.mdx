@@ -71,7 +71,13 @@ $$
 
 这个恒等式说明只要 target policy $\pi_{\theta}$ 在状态 $s_t$ 的分布上，倾向于挑选那些相对于 behavior policy 平均水平而言具有正优势, 即 $A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t) > 0$ 的 action/token, 就一定能带来性能上的提升。
 
-虽然我们给出了 performance difference 的定义，但是我们无法直接基于 performance difference 来优化 $\pi_\theta$, 这是因为 $\tau$ 基于当前策略 $\pi_\theta$ , 而我们采样的时候只有旧策略 $\pi_{\theta_{\mathrm{old}}}$ . 为了解决这个问题，TRPO 使用了 importance sampling 和 trust region 两个技巧。
+虽然我们给出了 performance difference 的定义，但是我们无法直接基于 performance difference 来优化 $\pi_\theta$, 我们将 policy difference 展开得到
+
+$$
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim \textcolor{red}{d^{\pi_{\theta}}},a_t\sim\textcolor{red}{\pi_{\theta}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+$$
+
+可以看到 policy difference 仍然依赖当前策略的状态分布与动作采样。为了解决这个问题，TRPO 使用了 importance sampling 和 trust region 两个技巧。
 
 ### Trust Region Policy Optimization (TRPO)
 
@@ -80,16 +86,15 @@ $$
 第一个改进是通过 importance sampling 来转换采样分布从而解决动作采样需要依赖当前 target policy 的问题，TRPO 利用 importance sampling 将 action/token level 的 performance difference 改写成如下形式：
 
 $$
-\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_{t})}\!\big[A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\big]
-= \mathbb{E}_{y_t \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid s_t)}\!\left[\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right].
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim d^{\pi_{\theta}},a_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T}\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
 可以看到通过 importance sampling, 这里我们动作采样的分布基于 $\pi_{\theta_{\mathrm{old}}}$ 而不是 $\pi_{\theta}$. $\pi_{\theta}$ 只需要计算每个 action/token 的概率即可。
 
-第二个改进是将 $\pi_{\theta}$ 产生的状态分布 $s_t$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 产生的状态分布。根据定义 $y_t \sim \pi_\theta(\cdot\mid s_t)$, 这里的 $s_t=(s_1,y_1,\dots,y_{t-1})$ 是 target policy $\pi_{\theta}$ 产生的状态分布，通过这个近似替换，我们可以摆脱状态分布依赖当前 target policy 的问题。这样我们就得到了 TRPO 的 surrogate objective:
+第二个改进是将 $\pi_{\theta}$ 的状态分布 $d^{\pi_{\theta}}$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 的状态分布 $d^{\pi_{\theta_{\mathrm{old}}}}$, 通过这个替换，我们得到了 TRPO 的 surrogate objective:
 
 $$
-\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{\tau \sim \pi_{\theta_{\mathrm{old}}}}\!\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)}\, A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{s_t\sim \textcolor{blue}{d^{\pi_{\theta_{\mathrm{old}}}}},a_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
 容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
@@ -106,11 +111,11 @@ $$
 
 从而 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 是目标函数 $\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}})$ 的一个一阶近似。
 
-直接使用 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 作为目标函数会带来误差，这个误差来源于我们使用 $\pi_{\theta_{\mathrm{old}}}$ 的上下文分布替换了 $\pi_{\theta}$ 的上下文分布，下面的定理量化了这一误差。
+直接使用 $\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}})$ 作为目标函数会带来误差，这个误差来源于我们使用 $\pi_{\theta_{\mathrm{old}}}$ 的上下文分布 $d^{\pi_{\theta_{\mathrm{old}}}}$ 替换了 $\pi_{\theta}$ 的上下文分布 $d^{\pi_{\theta}}$ (第二个改进), 下面的定理量化了这一误差。
 
 <Theorem title="Monotonic Policy Improvement Bound" id="trpo_bound">
 
-在经典无限视野折扣 MDP（$\gamma \in (0, 1)$）设定下，令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
+在 finite horizon MDP（$\gamma \in (0, 1)$）设定下，令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
 
 $$
 \begin{aligned}
