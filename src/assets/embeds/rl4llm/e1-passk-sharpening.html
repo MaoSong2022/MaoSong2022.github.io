@@ -41,24 +41,6 @@
     color: #fff;
     border-color: var(--primary-color, #2563eb);
   }
-  .rl4llm-e1 .rl-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-bottom: 8px;
-    font-size: 12.5px;
-  }
-  .rl4llm-e1 .rl-leg-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-weight: 600;
-  }
-  .rl4llm-e1 .rl-line {
-    width: 20px;
-    height: 0;
-    display: inline-block;
-  }
   .rl4llm-e1 .rl-stage { position: relative; width: 100%; }
   .rl4llm-e1 svg { display: block; width: 100%; height: auto; overflow: visible; }
   .rl4llm-e1 .grid line { stroke: var(--grid-color, rgba(148, 163, 184, 0.25)); stroke-dasharray: 3, 3; }
@@ -79,7 +61,7 @@
     opacity: 0;
     transition: opacity 0.12s ease;
     z-index: 30;
-    max-width: 240px;
+    max-width: 260px;
   }
 </style>
 <script>
@@ -121,10 +103,6 @@
           <button class="rl-btn" data-sc="1.7B">Qwen3-1.7B</button>
         </div>
       </div>
-      <div class="rl-legend">
-        <span class="rl-leg-item"><span class="rl-line" style="border-top:2.4px dashed #64748b"></span>Base</span>
-        <span class="rl-leg-item"><span class="rl-line" style="border-top:2.8px solid #2563eb"></span>GRPO</span>
-      </div>
       <div class="rl-stage"><div class="rl-tooltip"></div></div>
     `;
 
@@ -132,9 +110,16 @@
     const tipEl = root.querySelector('.rl-tooltip');
     const state = { dataset: 'math500', scale: '4B', data: null };
 
-    const pairMap = {
-      '4B':   { base: 'Base_4B',   grpo: 'M_E6_G0_s0_poolB' },
-      '1.7B': { base: 'Base_1p7B', grpo: 'S_E6_G0_s0_poolB' },
+    const seriesMap = {
+      '4B': [
+        { key: 'Base_4B', label: 'Base', color: '#64748b', dashed: true },
+        { key: 'M_E6_G0_s0_poolB', label: 'GRPO', color: '#2563eb', dashed: false },
+      ],
+      '1.7B': [
+        { key: 'Base_1p7B', label: 'Base', color: '#64748b', dashed: true },
+        { key: 'S_E6_G0_s0_poolB', label: 'GRPO', color: '#2563eb', dashed: false },
+        { key: 'S_E7_C3_0.05_s0_poolB', label: 'DPPO-TV', color: '#dc2626', dashed: false },
+      ],
     };
 
     const showTip = (html, evt) => {
@@ -143,8 +128,8 @@
       tipEl.style.opacity = '1';
       let x = evt.clientX - rect.left + 14;
       let y = evt.clientY - rect.top - 12;
-      const tw = tipEl.offsetWidth || 180;
-      const th = tipEl.offsetHeight || 76;
+      const tw = tipEl.offsetWidth || 200;
+      const th = tipEl.offsetHeight || 88;
       if (x + tw > rect.width - 8) x = Math.max(8, evt.clientX - rect.left - tw - 14);
       if (y + th > rect.height - 8) y = Math.max(8, rect.height - th - 8);
       tipEl.style.left = x + 'px';
@@ -158,13 +143,10 @@
       d3.select(stageEl).selectAll('svg').remove();
       hideTip();
 
-      const keys = pairMap[state.scale];
-      const baseM = d.models.find(m => m.key === keys.base);
-      const grpoM = d.models.find(m => m.key === keys.grpo);
-      if (!baseM || !grpoM) return;
-
-      const baseVals = baseM[state.dataset];
-      const grpoVals = grpoM[state.dataset];
+      const specs = seriesMap[state.scale].map(sp => ({
+        ...sp,
+        vals: d.models.find(m => m.key === sp.key)[state.dataset],
+      }));
 
       const W = 760, H = 330;
       const m = { top: 18, right: 26, bottom: 48, left: 54 };
@@ -188,27 +170,56 @@
       g.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -ih / 2).attr('y', -40).attr('text-anchor', 'middle')
         .text('Unbiased pass@k (%)');
 
+      const baseVals = specs[0].vals;
+      const grpoVals = specs[1].vals;
       const area = d3.area()
         .x((_, i) => x(d.ks[i]))
         .y0((_, i) => y(baseVals[i]))
         .y1((_, i) => y(grpoVals[i]));
-      g.append('path').datum(d.ks).attr('fill', '#2563eb').attr('opacity', 0.10).attr('d', area);
+      g.append('path').datum(d.ks).attr('fill', '#2563eb').attr('opacity', 0.08).attr('d', area);
 
       const line = d3.line().x((_, i) => x(d.ks[i])).y(v => y(v));
-      g.append('path').datum(baseVals).attr('fill', 'none').attr('stroke', '#64748b')
-        .attr('stroke-width', 2.3).attr('stroke-dasharray', '6,4').attr('d', line);
-      g.append('path').datum(grpoVals).attr('fill', 'none').attr('stroke', '#2563eb')
-        .attr('stroke-width', 2.7).attr('d', line);
-
-      g.selectAll(null).data(baseVals).enter().append('circle')
-        .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', 3.6)
-        .attr('fill', '#64748b').attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.3);
-      g.selectAll(null).data(grpoVals).enter().append('circle')
-        .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', 4.0)
-        .attr('fill', '#2563eb').attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.3);
+      specs.forEach(sp => {
+        g.append('path').datum(sp.vals).attr('fill', 'none').attr('stroke', sp.color)
+          .attr('stroke-width', sp.dashed ? 2.3 : 2.6)
+          .attr('stroke-dasharray', sp.dashed ? '6,4' : null)
+          .attr('d', line);
+        g.selectAll(null).data(sp.vals).enter().append('circle')
+          .attr('cx', (_, i) => x(d.ks[i])).attr('cy', v => y(v)).attr('r', sp.dashed ? 3.5 : 3.9)
+          .attr('fill', sp.color).attr('stroke', 'var(--surface-bg, #fff)').attr('stroke-width', 1.3);
+      });
 
       const vline = g.append('line').attr('y1', 0).attr('y2', ih)
         .attr('stroke', 'var(--muted-color, #94a3b8)').attr('stroke-dasharray', '3,3').attr('opacity', 0);
+
+      // In-plot legend (bottom-right)
+      const legItemH = 20;
+      const legPadX = 12, legPadY = 9;
+      const legW = 112;
+      const legH = legPadY * 2 + specs.length * legItemH - 4;
+      const legG = g.append('g')
+        .attr('transform', `translate(${iw - legW - 12},${ih - legH - 12})`)
+        .attr('pointer-events', 'none');
+      legG.append('rect')
+        .attr('width', legW).attr('height', legH).attr('rx', 7)
+        .attr('fill', 'var(--surface-bg, #ffffff)')
+        .attr('fill-opacity', 0.9)
+        .attr('stroke', 'var(--border-color, #cbd5e1)')
+        .attr('stroke-width', 1);
+      specs.forEach((sp, i) => {
+        const ry = legPadY + i * legItemH + 8;
+        legG.append('line')
+          .attr('x1', legPadX).attr('x2', legPadX + 20)
+          .attr('y1', ry).attr('y2', ry)
+          .attr('stroke', sp.color)
+          .attr('stroke-width', sp.dashed ? 2.3 : 2.6)
+          .attr('stroke-dasharray', sp.dashed ? '5,3' : null);
+        legG.append('text')
+          .attr('x', legPadX + 28).attr('y', ry + 4)
+          .attr('font-size', 11.8).attr('font-weight', 600)
+          .attr('fill', 'var(--text-color, #1e293b)')
+          .text(sp.label);
+      });
 
       g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent')
         .on('mousemove', (evt) => {
@@ -216,16 +227,15 @@
           let bestI = 0, bestDist = Infinity;
           d.ks.forEach((k, i) => { const dist = Math.abs(x(k) - mx); if (dist < bestDist) { bestDist = dist; bestI = i; } });
           const k = d.ks[bestI];
-          const bv = baseVals[bestI], gv = grpoVals[bestI], diff = gv - bv;
+          const bv = baseVals[bestI];
           vline.attr('x1', x(k)).attr('x2', x(k)).attr('opacity', 0.85);
-          showTip(`
-            <div style="font-weight:700;margin-bottom:4px">Qwen3-${state.scale} · pass@${k}</div>
-            <div style="display:flex;justify-content:space-between;gap:14px"><span style="color:#2563eb;font-weight:600">GRPO</span><b>${gv.toFixed(1)}%</b></div>
-            <div style="display:flex;justify-content:space-between;gap:14px"><span style="color:#64748b;font-weight:600">Base</span><b>${bv.toFixed(1)}%</b></div>
-            <div style="margin-top:3px;border-top:1px solid var(--border-color,#e2e8f0);padding-top:3px;display:flex;justify-content:space-between;gap:14px">
-              <span>Δ (GRPO − Base)</span><b style="color:${diff >= 0 ? '#0d9488' : '#dc2626'}">${diff >= 0 ? '+' : ''}${diff.toFixed(1)} pp</b>
-            </div>
-          `, evt);
+          const rows = specs.slice().reverse().map(sp => {
+            const v = sp.vals[bestI];
+            const diff = v - bv;
+            const dTxt = sp.dashed ? '' : ` <span style="color:${diff >= 0 ? '#0d9488' : '#dc2626'}">(${diff >= 0 ? '+' : ''}${diff.toFixed(1)})</span>`;
+            return `<div style="display:flex;justify-content:space-between;gap:14px"><span style="color:${sp.color};font-weight:600">${sp.label}</span><span><b>${v.toFixed(1)}%</b>${dTxt}</span></div>`;
+          }).join('');
+          showTip(`<div style="font-weight:700;margin-bottom:4px">Qwen3-${state.scale} · pass@${k}</div>${rows}`, evt);
         })
         .on('mouseleave', () => { vline.attr('opacity', 0); hideTip(); });
     };
