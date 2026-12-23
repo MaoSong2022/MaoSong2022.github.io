@@ -18,7 +18,7 @@ RL 通过 MDP (Markov Decision Process) 来描述 agent 与 environment 之间�
   title="Interaction Between Agent and Environment"
 />
 
-由于本文主要关注 LLM 场景下的 RL, 因此我们仅考虑 finite horizon MDP, finite horizon MDP 定义如下所示，
+由于本文主要关注 LLM 场景下的 RL, 因此我们仅考虑 finite horizon MDP, 并且我们将 discount factor $\gamma$ 定义为 $1$, finite horizon MDP 定义如下所示
 
 <Definition term="Finite Horizon MDP">
 
@@ -29,7 +29,7 @@ Finite horizon MDP 由四元组 $(\mathcal{S}, \mathcal{A}, p_1, p)$ 描述：
 3. Initial state：environment 初始状态 $s_1 \sim p_1(\cdot)$.
 4. Action：第 $t$ 步 agent 动作 $a_t \in \mathcal{A}$.
 5. Policy：agent 生成动作的策略 $\pi$, $a_t \sim \pi(\cdot \mid s_t)$, 一般我们用参数来表示，即 $\pi_\theta$.
-6. State Transition:
+6. State Transition: environment 基于当前 action 和 state 的变化： $r_t,s_{t+1}\sim p(\cdot,\dot\mid s_t,a_t)$.
 7. Markov property：状态 $s_{t+1}$ 与奖励 $r_t \in \mathbb{R}$ 仅依赖当前 $(s_t, a_t)$，与历史条件独立：
    $$
    \htmlId{markov_property}{\begin{equation}
@@ -49,9 +49,9 @@ $$
 y_t \sim \pi_\theta(\cdot \mid x, y_{<t})
 $$
 
-这个过程持续到 LLM 采样到 $\langle\text{eos}\rangle$ token 或者到达 context limit $T$ 时停止。
+这个过程持续到 LLM 采样到 `<eos>` token (end of sequence) 或者到达 context limit $T$ 时停止，通常我们只在 LLM 生成完成后对整个回答给予一个 reward, 为了方便起见，我们记为 $r_T=R(x,y)$, 这里 $R(\cdot,\cdot)$ 是一个 reward model 或者是一个 rule-based verifier.
 
-我们可以基于 finite horizon 定义来描述 LLM, 对应关系如下表所示 [@shen2026firstprinciplesderivationllmpolicy]：
+我们可以基于 finite horizon 定义来描述 LLM, 对应关系如下表所示：
 
 | Term             | RL                         | LLM                                   |
 | ---------------- | -------------------------- | ------------------------------------- |
@@ -60,48 +60,62 @@ $$
 | Action           | $a_t \in \mathcal{A}$      | $y_t \in \mathcal{V}$                 |
 | Policy           | $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$      |
 | State Transition | $p(s_{t+1} \mid s_t, a_t)$ | $s_{t+1} = \mathrm{concat}(s_t, y_t)$ |
-| Reward           | $r_t$                      | $r_t = 0$ ($t < T$), $r_T = R(x, y)$  |
+| Reward           | $r_t$                      | $r_t = \mathcal{1}[t=T]R(x, y)$       |
+
+下图展示了 LLM 与环境的交互过程：
 
 <HtmlEmbed
   src="embeds/rl-llm-mdp.html"
-  title="Interactive Illustration: LLM Autoregressive Generation as a Token-level MDP"
+  title="Illustration of LLM as a Token-level MDP"
 />
 
-与走迷宫、下围棋等传统 MDP 相比，单轮 LLM 自回归生成具有三个至关重要的**结构特殊性**：
+可以看到，LLM 主要特点有以下两点：
 
-1. **有向无环前缀树（Finite-Depth Prefix Tree）**：每执行一步动作 $y_t$，状态前缀的长度严格加 $1$。这意味着**同一条轨迹内绝不可能重复访问同一个状态**，且至多经过 $L_{\max}$ 步必然到达终止叶节点。因此，无需引入折扣因子，总回报依然严格有界！
-2. **状态空间指数爆炸但共享语义表示**：已生成 $t$ 个词元时的潜在前缀数量高达 $|\mathcal{V}|^{t}$，任何枚举状态表格（Tabular RL）的方法在 $t \ge 4$ 时便彻底失效；但神经网络 Transformer 天然能够把任意文本前缀编码为连续稠密向量。
-3. **极端稀疏的结果反馈（Outcome-Dominated Sparsity）**：在数学推理、代码生成等任务中，中间数千个思考词元往往没有任何过程奖励（$r_1 = \dots = r_{T-1} = 0$），只有当整段回答在 $t = T$ 结束时，验证器才给出一个标量对错分 $R(x, y) \in \{0, 1\}$。**如何把末尾这唯一一个标量信号合理分配给前面每一个词元（Credit Assignment）**，是贯穿后续各章的核心线索。
+1.  state transition 是固定的（通过 concatenation 给出新的状态），这导致 LLM 的状态空间非常大，另一方面，也说明环境非常简单，甚至可以说没有环境。
+2.  reward 比较稀疏，中间的 token/action reward 为 0, 仅在完成输出之后才获得 reward.
+3.  action space 非常大，通常 LLM 的 action space/vocabulary size 很大 (100k-200k), 这导致 tabular based methods 计算复杂度过高，并且相应的 state space 大小也指数级增长。
 
 ### RL Optimization Objective
 
-智能体从起点 $s_1$ 交互至终止状态 $s_{T+1}$ 所产生的完整序列称为一条**轨迹（Trajectory / Rollout）**：
+这一节我们介绍 RL 的优化目标，我们将 agent 从初始状态 $s_1$ 开始，与环境进行交互，直至到达终止状态 $s_{T+1}$ 所产生的完整交互历史称为一条**轨迹（Trajectory / Rollout）**：
 
-<Definition term="Trajectory and Return-to-Go" id="trajectory_def">
+<Definition term="Trajectory and Return" id="trajectory_def">
 
-一条长度为 $T$ 的交互轨迹定义为 $\tau = (s_1, a_1, r_1, s_2, a_2, r_2, \dots, s_T, a_T, r_T, s_{T+1})$。由马尔可夫性，轨迹的联合概率密度可分解为：
-
-$$
-p(\tau \mid \pi) = p_1(s_1) \prod_{t=1}^{T} \pi(a_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, a_t).
-$$
-
-从第 $t$ 步起算的未来累积回报（**Return-to-Go**）定义为：
+一条长度为 $T$ 的轨迹定义为
 
 $$
-G_t(\tau) := \sum_{k=t}^{T} r_k, \qquad t = 1, \dots, T.
+\tau = (s_1, y_1, r_1, s_2, y_2, r_2, \dots, s_T, y_T, r_T, s_{T+1})
 $$
 
-特别地，整条轨迹的总回报即为 $R(\tau) := G_1(\tau) = \sum_{t=1}^{T} r_t$，且相邻两步满足线性递推恒等式：
+由 [markov property](#markov_property), 轨迹 $\tau$ 的概率分布可以表示为：
 
 $$
-\boxed{G_t(\tau) = r_t + G_{t+1}(\tau), \qquad G_{T+1}(\tau) := 0.}
+p(\tau) = p_1(s_1) \prod_{t=1}^{T} \pi(y_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, y_t).
+$$
+
+可以看到 $\tau$ 与初始分布 $s_1$, policy $\pi$ 和状态转移函数 $p(\cdot,\cdot\mid s_t, y_t)$ 相关，因此我们可以将轨迹表示为 $\tau\sim(p_1,\pi, p)$.
+
+我们从第 $t$ 步起的 return to go 定义为：
+
+$$
+G_t(\tau) := \sum_{k=t}^{T} r_k, \quad t = 1, \dots, T.
+$$
+
+特别地，整条轨迹 $\tau$ 的 return 为
+
+$$
+R(\tau) := G_1(\tau) = \sum_{t=1}^{T} r_t
+$$
+
+已知，相邻两步的 return to go 满足如下线性递推关系：
+
+$$
+G_t(\tau) = r_t + G_{t+1}(\tau),\quad t=1,\dots,T-1
 $$
 
 </Definition>
 
-> **注（为何省略折扣因子）**：传统无限视野（Infinite-Horizon）RL 为保证无穷级数收敛，会在回报中引入折扣因子 $\gamma \in (0, 1)$。由于本文聚焦于有限最大长度（$T \le L_{\max} < \infty$）的 LLM 自回归生成，回报天然有界，后续主线推导均采用无折扣设定（等价于 $\gamma = 1$），仅在个别经典无限视野定理对照处显式注明 $\gamma$。
-
-基于强化学习的**奖励假设（Reward Hypothesis）** [@sutton2004reward]，策略优化的唯一目标就是寻找使期望总回报最大的策略：
+基于 Reward Hypothesis [@sutton2004reward], RL 的目标为寻找最大化 return 的 policy, 即：
 
 $$
 \htmlId{rl_objective}{\begin{equation}
@@ -109,35 +123,56 @@ $$
 \end{equation}}
 $$
 
+后续我们将围绕这个优化目标来探索和对比不同的算法。
+
 ### Value Function and Q-Function
 
-直接用整条轨迹的随机回报 $G_1(\tau)$ 评估策略存在较大方差。为了刻画策略 $\pi$ 在第 $t$ 步的上下文前缀 $s_t = (x, y_{<t})$ 或具体词元动作 $y_t$ 上的期望表现，我们引入**状态价值函数（State Value Function）**与**动作价值函数（Action Value Function, Q-Function）**：
+上一节我们介绍了 RL 的优化目标，但是直接用 $G_1(\tau)$ 评估策略存在较大方差。为了提供更好的指导，我们想要策略 $\pi$ 在第 $t$ 步状态 $s_t$ 或者具体动作 $y_t$ 的好坏，我们引入 value function (state value function) 与 Q function (action value function, 动作价值函数) 来进行描述
 
-<Definition term="Value Function and Q-Function" id="value_q_def">
+<Definition term="Value Function and Q Function" id="value_q_def">
 
-固定策略 $\pi$，状态 $s_t$ 的价值函数 $V^\pi(s_t)$ 与状态-动作对 $(s_t, y_t)$ 的动作价值函数 $Q^\pi(s_t, y_t)$ 分别定义为：
-
-$$
-V^{\pi}(s_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t\big], \qquad
-Q^{\pi}(s_t, y_t) := \mathbb{E}_{\tau \sim \pi}\big[G_t(\tau) \mid S_t = s_t, Y_t = y_t\big],
-$$
-
-并约定终止状态处 $V^\pi(s_{T+1}) = 0$。由全期望公式，二者在任意非终止状态 $s_t$ 满足：
+固定策略 $\pi$，我们定义状态 $s_t$ 的 value function $V^\pi(s_t)$ 为
 
 $$
-V^{\pi}(s_t) = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\big[Q^{\pi}(s_t, y_t)\big].
+V^{\pi}(s_t) := \mathbb{E}_{\tau \sim \pi}\left[G_t(\tau) \mid S_t = s_t\right]
+$$
+
+定义状态 $s_t$ 和动作 $y_t$ 的 Q function $Q^\pi(s_t, y_t)$ 为：
+
+$$
+Q^{\pi}(s_t, y_t) := \mathbb{E}_{\tau \sim \pi}\left[G_t(\tau) \mid S_t = s_t, Y_t = y_t\right],
+$$
+
+我们记终止状态处 $V^\pi(s_{T+1}) = 0$. 由全期望公式，二者满足如下关系：
+
+$$
+V^{\pi}(s_t) = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\left[Q^{\pi}(s_t, y_t)\right].
 $$
 
 </Definition>
 
-用一句直观的数学题续写即可看清两者的物理含义：假设题目为 $x = \text{“计算 } 15 \times 14\text{：”}$，仅在最终答对 `210` 时给奖励 $1$（答错给 $0$）：
+value function 给出了基于当前策略 $\pi$, 当前状态的好坏，而 Q function 则给出了基于当前策略 $\pi$ 和当前状态， 执行某个动作的好坏。
 
-- **$V^\pi(s_t)$** 是模型从当前已写出的一半草稿 $s_t$ 出发，按策略 $\pi$ 继续自由采样直至结束时的**期望正确率**（特别地，起点价值 $V^\pi(x)$ 就是该模型在这道题上的 **`Pass@1` 准确率**）；
-- **$Q^\pi(s_t, y_t)$** 则是模型在当前草稿 $s_t$ 处**先指定写出某一个特定词元 $y_t$**（例如写出关键拆项 `"15×10 + 15×4"` 的首词，或写出错误数字 `"190"`），随后再交回给策略 $\pi$ 续写到底的期望正确率。
+基于 $V^\pi$ 和 $Q^\pi$，我们可以给出 [RL 优化目标](#rl_objective) 的等价表达式。由全期望公式，我们对初始状态 $s_1 \sim p_1$ 展开条件期望并代入 $V^\pi$ 的定义，有：
 
-#### RL Objective via Value and Q-Functions
+$$
+\mathcal{J}(\pi)= \mathbb{E}_{s_1 \sim p_1}\left[\mathbb{E}_{\tau \sim \pi}\left[G_1(\tau) \mid S_1 = s_1\right]\right]
+= \mathbb{E}_{s_1 \sim p_1}\left[V^{\pi}(s_1)\right].
+$$
 
-借助 $V^\pi$ 与 $Q^\pi$，对初始状态 $s_1 \sim p_1$（对 LLM 即 $x \sim \mathcal{D}$）与首步动作 $y_1 \sim \pi(\cdot \mid s_1)$ 展开全期望，[强化学习优化目标](#rl_objective) 可以等价地改写为：
+进一步对初始状态 $s_1 \sim p_1$ 和首步动作 $y_1 \sim \pi(\cdot \mid s_1)$ 展开条件期望并代入 $Q^\pi$ 的定义，有：
+
+$$
+\begin{aligned}
+  \mathcal{J}(\pi)
+&= \mathbb{E}_{s_1 \sim p_1}\!\left[\mathbb{E}_{y_1 \sim \pi(\cdot \mid s_1)}\left[\mathbb{E}_{\tau \sim \pi}\left[G_1(\tau) \mid S_1 = s_1, Y_1 = y_1\right]\right]\right]\\
+&= \mathbb{E}_{s_1 \sim p_1,\, y_1 \sim \pi(\cdot \mid s_1)}\left[Q^{\pi}(s_1, y_1)\right].
+\end{aligned}
+
+
+$$
+
+因此，我们就得到了基于 $V^\pi$ 和 $Q^\pi$ 的 RL 优化目标：
 
 $$
 \htmlId{rl_objective_vq}{\begin{equation}
@@ -148,31 +183,32 @@ $$
 \end{equation}}
 $$
 
-在单轮 LLM 推理任务中，$\mathcal{J}(\pi) = \mathbb{E}_{x \sim \mathcal{D}}[V^\pi(x)]$ 正是策略在任务分布 $\mathcal{D}$ 上的**期望 `Pass@1` 准确率**。这一表达也直接指明了后续两类核心算法路线的出发点：一方面，如果能在所有状态上同时最大化 $V^\pi(s)$，便得到最优策略与 **Value-Based 方法**；另一方面，在直接优化 $\mathcal{J}(\pi_\theta)$ 的 **Policy Gradient 与 Actor-Critic 方法**中，$V^\pi$ 与 $Q^\pi$（以及二者之差构成的优势函数 $A^\pi = Q^\pi - V^\pi$）则是衡量单步动作相对好坏、降低梯度方差的核心工具。
+### Experiments
 
-### Empirical Baseline: Distribution Sharpening vs. Coverage Expansion (E1)
+在介绍不同算法之前，我们先来看一下 RL 是如何提升 LLM 的能力的，一般来说有两个猜想：
 
-在正式展开各类 RL 算法推导前，我们先用一组实证锚点实验（**E1**）回答一个根本问题：**预训练基座模型本身已经具备多少潜在解题能力？RL 究竟是在“锐化已有分布”（抬升 `pass@1`），还是真的扩展了模型的“可解边界”（`pass@256`）？**
+1. pre-trained LLM 本身已经拥有 reasoning 能力，RL 只是激发出这些已有能力 (提升 `pass@1`)
+2. pre-trained LLM 能力有限，RL 扩展了 LLM 的能力边界 (提升 `pass@k`)
 
-我们在 `MATH-500`（500 题）与 `AIME 24/25/26`（90 题）上对 `Qwen3-4B-Base`、`Qwen3-1.7B-Base` 及其 RL 训后模型每题独立采样 $n = 256$ 条轨迹，绘制无偏 `pass@1..256` 曲线（完整 10 模型明细表见文末 [Appendix](#appendix-experimental-details)）：
+为了验证这两个猜想，我们分别评估 `Qwen3-4B-Base`、`Qwen3-1.7B-Base` RL 训练前后在 `MATH-500`（500 题）与 `AIME 24/25/26`（90 题）两个 benchmark 上的 `pass@k` 表现，结果如下图所示：
+
+<Note>
+  实验细节参照 [Appendix](#appendix-experimental-details), 后续不再说明。
+</Note>
 
 <HtmlEmbed
   src="embeds/rl4llm/e1-passk-sharpening.html"
   downloadable
-  title="E1: Distribution Sharpening vs. Coverage Expansion (pass@1..256)"
-  caption="可交互切换 MATH-500 / AIME-90 与模型规模（4B / 1.7B）；虚线为预训练基座，实线为 RL 训后模型。"
+  caption="RL 训练前后模型 pass@k 变化情况"
 />
 
-这组实测揭示了两条贯穿后续章节的关键动力学事实：
+从实验结果来说，我们的结论如下：
 
-1. **在高基座覆盖区间，RL 压倒性地表现为“分布锐化”**：`Base_4B` 在 MATH-500 上的 `pass@256` 已达 `97.2% (486/500)`，但没有任何一道题能做到 256/256 全对（$\hat{p}=1$ 占比 **0.0%**）；经 GRPO 后，`pass@1` 从 `35.9%` 暴涨至 `79.3%`（+43.4 pp），$\hat{p}=1$ 的题目占比飙升至 **46.2%**，而 `pass@256` 几乎锁死在 `97.4%`（净增仅 `+1` 题）。这也提前预告了第 6–7 章的核心工程痛点——**中后期大量题目坍缩进 $\hat{p}=1$ 导致全对零方差组激增**。
-2. **RL 并非“绝对不能扩展 `pass@256`”，取决于模型容量与保熵机制**：在 **4B AIME-90** 上，RL 略微收窄了探索边界（`54.4% → 47.8%`）；但在 **1.7B 容量受限场景**下，`1.7B GRPO` 把 AIME-90 的可解数从 `35/90 (38.9%)` 拉升到 `43/90 (47.8%)`（净 `+8` 题），而采用 TV 散度信赖域的 **`1.7B DPPO-TV (C3)`** 更是在 MATH-500（净 `+6`）与 AIME-90（净 `+6`）上双双实现 `pass@256` 净扩张。
-
----
+1. RL 可以有效激发模型已有的 reasoning 能力，即带来 `pass@1` 的提升
+2. 是否能够扩展模型能力取决于多个方面，比如对于 1.7B, RL 训练之后 `pass@k` 提升明显，这说明 RL 也可以让模型学习新的能力
 
 ### Takeaway
 
-- **形式化映射**：单轮 LLM 自回归文本生成可精确建模为有限深度确定性前缀树 MDP（$s_1 = x$，$s_t = (x, y_{<t})$，$a_t = y_t \in \mathcal{V}$，$s_{t+1} = \mathrm{concat}(s_t, y_t)$），总回报天然有界、无需折扣因子。
-- **价值函数与目标重写**：状态价值 $V^\pi(s_t)$ 衡量从前缀 $s_t$ 出发的期望回报，动作价值 $Q^\pi(s_t, y_t)$ 衡量先执行词元 $y_t$ 再遵循 $\pi$ 的期望回报；优化目标可等价写作 $\mathcal{J}(\pi) = \mathbb{E}_{s_1 \sim p_1}[V^\pi(s_1)] = \mathbb{E}_{s_1, y_1}[Q^\pi(s_1, y_1)]$，在 LLM 上即任务分布的期望 `Pass@1`。
-- **三大结构约束**：指数级状态空间迫使我们依赖神经网络共享语义表示；极端稀疏的终端奖励使**信用分配（Credit Assignment）**成为后续算法演进的主轴。
-- **起点与边界（E1 实证）**：预训练基座已具备很高的潜在覆盖率（如 `Base_4B` 在 MATH-500 上 `pass@256 = 97.2%`）；RL 的主效应是将稀疏的潜在解法锐化为高概率 `pass@1` 输出，但在容量受限模型或配合平滑保熵信赖域（如 DPPO-TV）时，同样可以带来可观的 `pass@256` 净扩张。
+- LLM 本质上是一个特殊形式的 finite horizon MDP, 其环境非常简单，reward 比较稀疏，动作空间比较大，状态空间呈指数集增长。
+- RL 的目标函数是最大化 return, 通过引入 value function 和 Q function, 我们可以得到优化目标的等价形式。
+- RL 主要激发模型已有的 reasoning 能力（提高 `pass@1`），并且也能够让模型学会新的能力（提高 `pass@k`）
