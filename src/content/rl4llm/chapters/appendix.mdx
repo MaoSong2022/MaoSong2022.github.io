@@ -19,6 +19,16 @@ import Accordion from "../../../components/Accordion.astro";
 2. **全量基座实测（285,616 条轨迹）**：未过滤的 `DAPO-17k-en`（12,822 题）在 `1.7B-Base` 上有 **73.97% 的题 8/8 全错**（仅 3,335 题有梯度信号），浪费 2.5× 采样，因此采用 **Pool B** 兼顾信号密度与竞赛难度。
 3. **AIME26 交叉校验**：合并 `MathArena/aime_2026` 与 `math-ai/aime26`（30/30 答案完全一致，0 冲突）；仅发现 1 道题（`idx=0`，答案 `277`）与 `train_dapo` 重合，故表格同时报告 `AIME26 (30)` 与 `AIME26-29 (clean)`。
 
+**3. 无偏 `pass@k` 估计方法（E1）**
+
+在 E1 实验中，为避免对小 $k$ 直接采 $k$ 条导致方差过大，我们对每道题实际独立采样 $n = 256$ 条回答（$T=1.0, p=1.0$），统计其中正确条数 $c$，并采用 Codex（Chen et al., 2021）的组合无偏估计公式计算任意 $k \in \{1, 2, 4, \dots, 256\}$ 的 `pass@k`：
+
+$$
+\widehat{\text{pass}@k} = 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}}.
+$$
+
+当 $k = 1$ 时该式退化为 $c / 256$（即 256 次采样平均准确率）；当 $k = n = 256$ 时，只要 256 次采样中至少答对 1 次（$c \ge 1$），该题计为已覆盖。
+
 ```yaml
 # Unified RL4LLM Control Protocol (E0-E8, 72 runs, verl + vLLM + FSDP BF16)
 model_and_data:
