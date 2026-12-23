@@ -281,7 +281,7 @@ $$
 
 #### DPPO
 
-TRPO 和 PPO 算法均依赖于 [Monotonic Policy Improvement Bound](#trpo_bound), 原始的误差正比于 $(D_{\mathrm{TV}}^{\max})^2$, 由于 $D_{\mathrm{TV}} \geq 0$, 因此这等价于直接约束 TV 散度 $D_{\mathrm{TV}} \leq \delta$, [TRPO](#trust-region-policy-optimization-trpo) 将 TV 散度转化为 KL 散度以便于二阶近似求解。
+TRPO 和 PPO 算法均依赖于 [Monotonic Policy Improvement Bound](#trpo_bound), 使用 surrogate objective 替代原始优化目标的误差正比于 $(D_{\mathrm{TV}}^{\max})^2$, [TRPO](#trust-region-policy-optimization-trpo) 通过 Pinsker's inequality 将 TV 散度转化为 KL 散度以便于二阶近似求解。
 
 我们现在基于 TV 散度来进行考虑，我们将状态 $s_t$ 处的 TV 散度改写为期望形式：
 
