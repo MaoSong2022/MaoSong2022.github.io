@@ -5,6 +5,20 @@ updatedDate: 2026-12-04
 topic: "RL"
 ---
 
+
+
+
+
+### 2026-12-24 | [SAPO: Single-Rollout Autoregressive Policy Optimization for Agentic Reinforcement Learning](https://www.alphaxiv.org/abs/2608.19842)
+
+_Xiamen University · 2026-10 · agentic RL · PPO_
+
+- **痛点：** 解决 PPO 需要单独训练 value model 的问题
+- **核心改动：** 让 LLM 同时作为 policy model 和 value model 来进行训练
+- **启发/判断：**  `[命中长期项目]` —— agentic RL 场景下优化 PPO 的一个方法
+
+
+
 ### 2026-12-14 | [Coding2Anything: Code as an interface for generation](https://www.alphaxiv.org/pdf/2612.11844v1)
 
 _PKU · 2026-12 · Coding_
