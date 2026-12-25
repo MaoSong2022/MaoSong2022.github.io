@@ -8,6 +8,29 @@ topic: "Reports"
 import HtmlEmbed from "../../components/HtmlEmbed.astro";
 import Image from "../../components/Image.astro";
 import MarcronV1Preview from "../../assets/image/Macron_V1_MoL.png";
+
+## 2026-12-25 | Infix-V1
+
+_Infix · 2026-12 · 209B-A14B_
+
+architecture:
+
+- SWA:GQA = 3:1, window size 512, attention sink, partial RoPE
+- shared:routed:activated=1:288:13,
+- DFlash
+
+training:
+
+- pre-training: 13.36T tokens
+- SFT: non-thinking, general task, general agent, coding agent
+- RL: general RL, agentic RL
+- consolidation: model merge from all SFT checkpoints, MOPD (10+ teachers)
+
+infra:
+
+- agentic RL: harbor and E2B,
+- MXFP4 QAT, experts only
+
 ## 2026-12-25 | DaisyRose-27B
 
 _RadixArk · 2026-11 · Qwen3.8-27B_
