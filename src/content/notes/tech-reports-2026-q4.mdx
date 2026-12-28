@@ -13,15 +13,21 @@ import MarcronV1Preview from "../../assets/image/Macron_V1_MoL.png";
 
 _Meta · 2026-11 · 2.5B_
 
+architecture: MobileLLM-R2, 2.5B size.
+
 training:
 
 - pre-training: 1.2T tokens
 - mid-training: phase 1 105B tokens, phase 2 105B tokens
-- post-training: SFT 2.4M samples, agentic reasoning SFT 8.8M samples, OPD 812k samples
+- post-training: SFT 2.4M samples (general instruction), agentic reasoning SFT 8.8M samples (long CoT reasoning + multi-turn tool use), OPD 812k samples
 
 data:
 
 - 记录了 pre-training, mid-training data mixture
+
+takeaway:
+
+1. agentic performance 严重依赖 pre-training
 
 ## 2026-12-25 | Infix-V1
 
