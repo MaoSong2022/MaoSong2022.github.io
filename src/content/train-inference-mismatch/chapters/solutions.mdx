@@ -121,7 +121,7 @@ $$
 
 ##### IcePop: Ratio-Based Masking
 
-IcePop [@IcePop2025] 提出了基于 mask 的 importance sampling 方法，其目标函数如下所示
+IcePop [@IcePop] 提出了基于 mask 的 importance sampling 方法，其目标函数如下所示
 
 $$
 \mathcal{J}_{IcePop}(\theta) =  \mathbb{E}_{x\sim\mathcal{D}, y\sim\mu_{\theta_{\mathrm{old}}}(y\mid x)}\left[\mathcal{M}\left(\frac{\pi_{\theta}(y\mid x)}{\mu_{\theta_{\mathrm{old}}}(y\mid x)},\alpha,\beta\right)\cdot\min\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_{\mathrm{old}}}(y\mid x) }\hat{A}_t,\mathrm{clip}\left(\frac{\pi_{\theta}(y\mid x)}{\pi_{\theta_{\mathrm{old}}}(y\mid x) },1-\epsilon,1+\epsilon\right)\hat{A}_t\right)\right]

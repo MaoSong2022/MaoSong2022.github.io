@@ -41,7 +41,7 @@ $$
 Nemotron 3 Ultra 发现使用 topK/full vocab 来计算 KL divergence 对模型表现提升不大，作者认为，full-distribution matching 对 prefix 限制比较大，特别是 support 不一致的情况下，而 sampled-token objective 可以提供一个稳定的 on-policy learning signal.
 
 为了避免 [training-inference mismatch](https://maosong.website/blog/train-inference-mismatch/), Nemotron Cascaded 2 [@Nemotron-Cascade2] 使用了 TIS 策略。
-Nemotron 3 Ultra 使用了 IcePop [@IcePop2025] 提出的 token level masking.
+Nemotron 3 Ultra 使用了 IcePop [@IcePop] 提出的 token level masking.
 
 ### MOPD
 

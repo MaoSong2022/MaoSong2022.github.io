@@ -159,7 +159,7 @@ SFT 分为 reasoning SFT 和 Agentic SFT 两个 stage. 数据配比如下表所�
 
 reasoning SFT 的 context 为 64K, 使用了 33M tokens, 并行方式为 DP=8. Agentic SFT 的 context 为 98K, 作者使用了 CP 来支持 long context 巡览。
 
-RL 训练时，batch size 为 256, group size 为 16, `max_staleness=8`, training 和 inference 的节点分配为 1:3. 算法为 IcePop [@IcePop2025]. 作者使用了一个 online difficulty filter 来过滤信号比较少的 group.
+RL 训练时，batch size 为 256, group size 为 16, `max_staleness=8`, training 和 inference 的节点分配为 1:3. 算法为 IcePop [@IcePop]. 作者使用了一个 online difficulty filter 来过滤信号比较少的 group.
 
 #### ###Infra
 
