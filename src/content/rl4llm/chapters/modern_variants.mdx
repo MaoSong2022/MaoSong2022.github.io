@@ -47,7 +47,7 @@ $$
 
 #### OPMD
 
-Online policy mirror descent (OPMD) 是 Kimi 大模型系列 [@Kimi_K1.5;@Kimi-K2] 提出的一个 RL 训练算法，考虑 LLM 中的 [RL objective](#llm_ppo_objective), 我们实际可以求解出其闭式解:
+Online policy mirror descent (OPMD) 是 Kimi 大模型系列 [@Kimi_K1.5;@Kimi-K2] 提出的一个 RL 训练算法，考虑 LLM 中的 [RL objective](#llm_rlhf_objective), 我们实际可以求解出其闭式解:
 
 $$
 \pi^*(y\mid x)=\pi_{\theta_\mathrm{old}}(y\mid x)\frac{\exp(R(x,y)/\beta)}{Z}

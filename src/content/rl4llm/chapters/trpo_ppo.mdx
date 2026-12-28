@@ -325,7 +325,11 @@ $$
 我们先考虑在 [RL objective](#rl_objective) 的基础上惩罚当前策略模型 $\pi_\theta$ 与参考模型 $\pi_{\mathrm{ref}}$ 之间的 KL 散度：
 
 $$
-\max_{\pi_\theta}\ \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_\theta(\cdot \mid x)}\left[R(x, y)\right] - \beta\, \mathbb{E}_{x \sim \mathcal{D}}\left[D_{\mathrm{KL}}\left(\pi_\theta(\cdot \mid x) \parallel \pi_{\mathrm{ref}}(\cdot \mid x)\right)\right].
+\htmlId{llm_rlhf_objective}{
+  \begin{equation}
+    \max_{\pi_\theta}\ \mathbb{E}_{x \sim \mathcal{D},\, y \sim \pi_\theta(\cdot \mid x)}\left[R(x, y)\right] - \beta\, \mathbb{E}_{x \sim \mathcal{D}}\left[D_{\mathrm{KL}}\left(\pi_\theta(\cdot \mid x) \parallel \pi_{\mathrm{ref}}(\cdot \mid x)\right)\right].
+  \end{equation}
+}
 $$
 
 利用 $D_{\mathrm{KL}}$ 的定义与大语言模型的 chain rule $\pi(y \mid x) = \prod_{t=1}^{|y|} \pi(y_t \mid x, y_{<t})$，我们可以将上面的目标函数改写为如下统一形式
