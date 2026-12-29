@@ -173,13 +173,7 @@ b_i^{\mathrm{RLOO}} := \frac{1}{G - 1}\sum_{j \neq i} R(x,y_j), \qquad
 \hat{A}_i^{\mathrm{RLOO}} := R(x,y_i) - \frac{1}{G - 1}\sum_{j \neq i} R(x,y_j).
 $$
 
-由于 $b_i^{\mathrm{RLOO}}$ 与当前 action 无关，由 baseline invariance, 我们知道 $\hat{A}_i^{\mathrm{RLOO}}$ 是 $R(x,y)$ 的一个无偏估计，即
-
-$$
-\mathbb{E}_{\{y_i\}_{i=1}^G\sim\pi_{\theta}}\left[\hat{A}_i^{\mathrm{RLOO}}\right]=\mathbb{E}_{y \sim \pi_\theta}[R(x, y)]
-$$
-
-另外，相比于 group centered advantage $\tilde{A}_i := R_i - \frac{1}{G}\sum_{j=1}^{G} R_j$, 我们有如下关系式
+由于 $b_i^{\mathrm{RLOO}}$ 与当前 action 无关，由 baseline invariance, 我们知道 $\hat{A}_i^{\mathrm{RLOO}}$ 是 $R(x,y)$ 的一个无偏估计。另外，相比于 group centered advantage $\tilde{A}_i := R_i - \frac{1}{G}\sum_{j=1}^{G} R_j$, 我们有如下关系式
 
 $$
 \hat{A}_i^{\mathrm{RLOO}} = \frac{G}{G - 1}\,\tilde{A}_i.
