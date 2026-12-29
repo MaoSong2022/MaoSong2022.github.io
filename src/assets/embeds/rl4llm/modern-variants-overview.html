@@ -61,79 +61,6 @@
   .rl4llm-mvo .mvo-btn.active .mvo-dot {
     box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
   }
-  .rl4llm-mvo .mvo-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    border-radius: 999px;
-    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.12));
-    background: transparent;
-    color: var(--muted-color, #64748b);
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-  .rl4llm-mvo .mvo-toggle:hover {
-    color: var(--text-color, #1e293b);
-    border-color: #d97706;
-  }
-  .rl4llm-mvo .mvo-toggle.active {
-    background: rgba(217, 119, 6, 0.12);
-    color: #b45309;
-    border-color: rgba(217, 119, 6, 0.45);
-  }
-  [data-theme="dark"] .rl4llm-mvo .mvo-toggle.active {
-    background: rgba(245, 158, 11, 0.18);
-    color: #fbbf24;
-    border-color: rgba(245, 158, 11, 0.45);
-  }
-
-  /* Distribution bar */
-  .rl4llm-mvo .mvo-dist {
-    margin-bottom: 16px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
-    background: var(--page-bg, #fff);
-  }
-  .rl4llm-mvo .mvo-dist-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    font-size: 11.5px;
-    color: var(--muted-color, #64748b);
-    margin-bottom: 7px;
-  }
-  .rl4llm-mvo .mvo-dist-head strong {
-    color: var(--text-color, #0f172a);
-    font-weight: 600;
-  }
-  .rl4llm-mvo .mvo-bar-track {
-    display: flex;
-    height: 8px;
-    border-radius: 999px;
-    overflow: hidden;
-    gap: 2px;
-    background: transparent;
-  }
-  .rl4llm-mvo .mvo-bar-seg {
-    height: 100%;
-    border-radius: 2px;
-    cursor: pointer;
-    transition:
-      opacity 0.16s ease,
-      transform 0.16s ease;
-  }
-  .rl4llm-mvo .mvo-bar-seg:hover {
-    opacity: 0.85;
-  }
-  .rl4llm-mvo .mvo-bar-seg.dim {
-    opacity: 0.25;
-  }
 
   /* Family group container */
   .rl4llm-mvo .mvo-groups {
@@ -188,10 +115,7 @@
   .rl4llm-mvo .mvo-col-head,
   .rl4llm-mvo .mvo-row {
     display: grid;
-    grid-template-columns: minmax(210px, 1.45fr) minmax(170px, 1.15fr) minmax(
-        170px,
-        1.1fr
-      );
+    grid-template-columns: minmax(220px, 1.4fr) minmax(180px, 1fr);
     gap: 12px;
     align-items: center;
     padding: 8px 14px;
@@ -280,16 +204,6 @@
     color: #93c5fd;
     border-color: rgba(96, 165, 250, 0.3);
   }
-  .rl4llm-mvo .mvo-tag--stab {
-    background: rgba(217, 119, 6, 0.1);
-    color: #b45309;
-    border: 1px solid rgba(217, 119, 6, 0.28);
-  }
-  [data-theme="dark"] .rl4llm-mvo .mvo-tag--stab {
-    background: rgba(245, 158, 11, 0.16);
-    color: #fcd34d;
-    border-color: rgba(251, 191, 36, 0.32);
-  }
   .rl4llm-mvo .mvo-tag[data-tip] {
     cursor: help;
     text-decoration: underline dotted;
@@ -369,203 +283,123 @@
           "放开重要性采样比值的下界裁剪（1 − ε_low → 0），仅保留上界裁剪以维持梯度流。",
         "Reward-to-go baseline":
           "以未来累积回报作为基线辅助信用分配，降低长轨迹方差。",
-        MIS: "Masked Importance Sampling：在训推概率比越界时直接掩码屏蔽异常 token，防止 MoE/量化偏差引发训崩。",
-        TIS: "Truncated Importance Sampling：对推理与训练引擎之间的重要性比值做截断修正。",
-        IcePop:
-          "双边裁剪/掩码的重要性采样修正方案，专门应对 MoE 与训推引擎不一致导致的梯度爆炸。",
-        "IcePop-style clip (K2.5+)":
-          "Kimi K2.5 引入的 IcePop 风格概率比裁剪，用于抑制训推不一致带来的梯度尖峰。",
-        "Routing/sampling mask":
-          "对 MoE 路由专家不一致或采样概率异常的 token 施加掩码，稳定多步更新。",
       };
 
       const FAMILIES = [
         {
           id: "GRPO",
-          label: "GRPO 系",
-          desc: "组内相对优势 + 裁剪信赖域（含 Dr.GRPO）",
+          label: "GRPO",
+          desc: "group relative advantage",
           color: "#2563eb",
           items: [
-            {
-              model: "DeepSeek-V3",
-              vendor: "DeepSeek",
-              algoMods: [],
-              stabMods: [],
-            },
+            { model: "DeepSeek-V3", vendor: "DeepSeek", algoMods: [] },
             {
               model: "DeepSeek-V3.2 / V4 / V4.1",
               vendor: "DeepSeek",
               algoMods: ["Unbiased KL estimation"],
-              stabMods: ["MIS", "Routing/sampling mask"],
             },
             {
               model: "Magistral / Ministral 3",
               vendor: "Mistral",
               algoMods: ["DAPO", "Batch adv. norm"],
-              stabMods: [],
             },
             {
               model: "MAI-Thinking-1",
               vendor: "Microsoft",
               algoMods: ["DAPO"],
-              stabMods: [],
             },
-            {
-              model: "GLM-5",
-              vendor: "Zhipu",
-              algoMods: [],
-              stabMods: ["IcePop"],
-            },
-            {
-              model: "NVIDIA Nemotron 3",
-              vendor: "NVIDIA",
-              algoMods: [],
-              stabMods: ["MIS"],
-            },
+            { model: "GLM-5", vendor: "Zhipu", algoMods: [] },
+            { model: "NVIDIA Nemotron 3", vendor: "NVIDIA", algoMods: [] },
             {
               model: "NVIDIA Nemotron 3 Super / Ultra",
               vendor: "NVIDIA",
               algoMods: ["PivotRL"],
-              stabMods: ["MIS"],
             },
             {
               model: "NVIDIA Nemotron 3.5 Super / Lightning",
               vendor: "NVIDIA",
               algoMods: [],
-              stabMods: ["MIS"],
             },
-            {
-              model: "Olmo 3",
-              vendor: "Ai2",
-              subalgo: "Dr.GRPO",
-              algoMods: ["DAPO"],
-              stabMods: ["TIS"],
-            },
+            { model: "Olmo 3", vendor: "Ai2", algoMods: ["DAPO", "Dr.GRPO"] },
           ],
         },
         {
           id: "CISPO",
-          label: "CISPO 系",
-          desc: "截断 IS 权重 + Stop-Gradient，保留稀有词持续梯度",
+          label: "CISPO",
+          desc: "truncated IS ratio + Stop-Gradient",
           color: "#0d9488",
           items: [
-            {
-              model: "MiniMax-M1",
-              vendor: "MiniMax",
-              algoMods: [],
-              stabMods: [],
-            },
+            { model: "MiniMax-M1", vendor: "MiniMax", algoMods: [] },
             {
               model: "MiniMax-M2 / M4",
               vendor: "MiniMax",
               algoMods: ["No lower clip", "Reward-to-go baseline"],
-              stabMods: [],
             },
-            {
-              model: "Mistral Large 4",
-              vendor: "Mistral",
-              algoMods: [],
-              stabMods: [],
-            },
-            {
-              model: "MiMo-V2.6",
-              vendor: "Xiaomi",
-              algoMods: [],
-              stabMods: ["MIS"],
-            },
+            { model: "Mistral Large 4", vendor: "Mistral", algoMods: [] },
+            { model: "MiMo-V2.6", vendor: "Xiaomi", algoMods: [] },
           ],
         },
         {
           id: "OPMD",
-          label: "OPMD 系",
-          desc: "在线策略镜像下降（闭式 KL 目标 MSE 近似）",
+          label: "OPMD",
+          desc: "online policy mirror descent",
           color: "#7c3aed",
           items: [
             {
               model: "Kimi-K1.5 / K2 / K2.5 / K3",
               vendor: "Moonshot",
               algoMods: [],
-              stabMods: ["IcePop-style clip (K2.5+)"],
             },
-            {
-              model: "GLM-4.5",
-              vendor: "Zhipu",
-              algoMods: ["DAPO"],
-              stabMods: [],
-            },
+            { model: "GLM-4.5", vendor: "Zhipu", algoMods: ["DAPO"] },
           ],
         },
         {
           id: "GSPO",
-          label: "GSPO 系",
-          desc: "序列级几何均值重要性采样，适配大规模 MoE",
+          label: "GSPO",
+          desc: "large scale MoE",
           color: "#d97706",
           items: [
-            {
-              model: "ERNIE-5.0",
-              vendor: "Baidu",
-              algoMods: [],
-              stabMods: ["IcePop"],
-            },
+            { model: "ERNIE-5.0", vendor: "Baidu", algoMods: [] },
             {
               model: "LongCat-Flash-Thinking-2601",
               vendor: "Meituan",
               algoMods: [],
-              stabMods: [],
+            },
+            {
+              model: "KAT-Coder-V2",
+              vendor: "Kuaishou",
+              algoMods: ["turn-level adaptation"],
             },
           ],
         },
         {
           id: "SAO",
           label: "SAO",
-          desc: "新一代探索性策略优化路线",
+          desc: "single rollout, agentic RL",
           color: "#e11d48",
-          items: [
-            {
-              model: "GLM-5.2 / 5.3",
-              vendor: "Zhipu",
-              algoMods: [],
-              stabMods: [],
-            },
-          ],
+          items: [{ model: "GLM-5.2 / 5.3", vendor: "Zhipu", algoMods: [] }],
         },
       ];
 
       const totalModels = FAMILIES.reduce((s, f) => s + f.items.length, 0);
-      const totalStab = FAMILIES.reduce(
-        (s, f) => s + f.items.filter((it) => it.stabMods.length > 0).length,
-        0,
-      );
 
-      const state = { family: "all", onlyStab: false };
+      const state = { family: "all" };
 
       root.innerHTML = `
       <div class="mvo-top">
         <div class="mvo-pills" data-role="family"></div>
-        <button class="mvo-toggle" data-role="stab-toggle" type="button">
-          <span>仅看含训推 / 稳定性修正 (${totalStab}/${totalModels})</span>
-        </button>
-      </div>
-      <div class="mvo-dist">
-        <div class="mvo-dist-head">
-          <span>算法家族占比（共 <strong>${totalModels}</strong> 个代表性模型系列，全部为 Critic-free）</span>
-          <span>启用训推 / MoE 修正：<strong>${totalStab} / ${totalModels} (${Math.round((totalStab / totalModels) * 100)}%)</strong></span>
-        </div>
-        <div class="mvo-bar-track" data-role="dist-bar"></div>
       </div>
       <div class="mvo-groups" data-role="groups"></div>
       <div class="mvo-tooltip" data-role="tooltip"></div>
     `;
 
       const pillsEl = root.querySelector('[data-role="family"]');
-      const toggleBtn = root.querySelector('[data-role="stab-toggle"]');
-      const distBarEl = root.querySelector('[data-role="dist-bar"]');
       const groupsEl = root.querySelector('[data-role="groups"]');
       const tipEl = root.querySelector('[data-role="tooltip"]');
 
       const renderPills = () => {
         const btns = [
-          `<button class="mvo-btn${state.family === "all" ? " active" : ""}" data-fam="all" type="button">全部 (${totalModels})</button>`,
+          `<button class="mvo-btn${state.family === "all" ? " active" : ""}" data-fam="all" type="button">ALL (${totalModels})</button>`,
         ];
         FAMILIES.forEach((f) => {
           btns.push(`
@@ -576,14 +410,6 @@
         `);
         });
         pillsEl.innerHTML = btns.join("");
-      };
-
-      const renderDistBar = () => {
-        distBarEl.innerHTML = FAMILIES.map((f) => {
-          const pct = (f.items.length / totalModels) * 100;
-          const dim = state.family !== "all" && state.family !== f.id;
-          return `<div class="mvo-bar-seg${dim ? " dim" : ""}" data-fam="${f.id}" style="width:${pct}%;background:${f.color}" title="${f.label}：${f.items.length} 个模型系列 (${Math.round(pct)}%)"></div>`;
-        }).join("");
       };
 
       const renderTags = (list, cls) => {
@@ -602,19 +428,7 @@
       const renderGroups = () => {
         const visibleFamilies = FAMILIES.filter(
           (f) => state.family === "all" || f.id === state.family,
-        )
-          .map((f) => ({
-            ...f,
-            filtered: state.onlyStab
-              ? f.items.filter((it) => it.stabMods.length > 0)
-              : f.items,
-          }))
-          .filter((f) => f.filtered.length > 0);
-
-        if (visibleFamilies.length === 0) {
-          groupsEl.innerHTML = `<div class="mvo-group" style="padding:18px;text-align:center;font-size:13px;color:var(--muted-color)">当前筛选条件下暂无匹配模型。</div>`;
-          return;
-        }
+        );
 
         groupsEl.innerHTML = visibleFamilies
           .map(
@@ -624,16 +438,15 @@
             <div class="mvo-group-title">
               <span class="mvo-group-swatch" style="background:${f.color}"></span>
               <span>${f.label}</span>
-              <span class="mvo-group-count">${f.filtered.length}</span>
+              <span class="mvo-group-count">${f.items.length}</span>
             </div>
             <div class="mvo-group-sub">${f.desc}</div>
           </div>
           <div class="mvo-col-head">
-            <div>模型系列</div>
-            <div>算法 / 目标函数改进</div>
-            <div>训推 / 稳定性修正</div>
+            <div>Model</div>
+            <div>Modifications</div>
           </div>
-          ${f.filtered
+          ${f.items
             .map(
               (it) => `
             <div class="mvo-row">
@@ -645,10 +458,6 @@
               <div>
                 <span class="mvo-cell-mobile-label">算法改进</span>
                 ${renderTags(it.algoMods, "mvo-tag--algo")}
-              </div>
-              <div>
-                <span class="mvo-cell-mobile-label">训推修正</span>
-                ${renderTags(it.stabMods, "mvo-tag--stab")}
               </div>
             </div>
           `,
@@ -662,28 +471,13 @@
 
       const render = () => {
         renderPills();
-        renderDistBar();
         renderGroups();
-        toggleBtn.classList.toggle("active", state.onlyStab);
       };
 
       pillsEl.addEventListener("click", (e) => {
         const btn = e.target.closest(".mvo-btn");
         if (!btn) return;
         state.family = btn.dataset.fam;
-        render();
-      });
-
-      distBarEl.addEventListener("click", (e) => {
-        const seg = e.target.closest(".mvo-bar-seg");
-        if (!seg) return;
-        state.family =
-          state.family === seg.dataset.fam ? "all" : seg.dataset.fam;
-        render();
-      });
-
-      toggleBtn.addEventListener("click", () => {
-        state.onlyStab = !state.onlyStab;
         render();
       });
 
