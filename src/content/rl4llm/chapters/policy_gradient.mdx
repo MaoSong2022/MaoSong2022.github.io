@@ -223,7 +223,7 @@ $$
 
 ### Experiments
 
-为了把“算法改动”与“基座特性、数据污染、算力预算不公平”解耦，从本章起至第 8 章，我们沿着**同一套控制变量基准**逐级验证各项理论改进：**Tier-S (`Qwen3-1.7B-Base`)** 全量消融 + **Tier-M (`Qwen3-4B-Base`)** 旗舰对照，每步固定 **512 条轨迹**共 **300 steps**，在 `MATH-500`、`AIME 24/25/26` 与 `AMC23`（共 630 题）上统一离线终评，核心实验均跑 3 seeds（完整实验协议、E0 数据防污染审计与分项明细表见文末 [Appendix](#appendix-experimental-details)）。
+为了把“算法改动”与“基座特性、数据污染、算力预算不公平”解耦，从本章起至第 8 章，我们沿着**同一套控制变量基准**逐级验证各项理论改进：**Tier-S (`Qwen3-1.7B-Base`)** 全量消融 + **Tier-M (`Qwen3-4B-Base`)** 旗舰对照，每步固定 **512 条轨迹**共 **300 steps**，在 `MATH-500`、`AIME 24/25/26` 与 `AMC23`（共 630 题）上统一离线终评，核心实验均跑 3 seeds（完整实验协议、E0 数据防污染审计与分项明细表见配套仓库 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）。
 
 在 **E3 实验**中，我们通过 **E3a 梯度方差探针**（在三个不同准确率检查点上直接测量各基线的 $\mathrm{tr}\,\mathrm{Cov}(\hat{g})$ 与 Batch Size 缩放）与 **E3b 正式训练**（$K=1, G=4$, 3 seeds 对比 `Raw4` / `EMA4` / `LOO4`）直接检验 Baseline 降方差理论：
 

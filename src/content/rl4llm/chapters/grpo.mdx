@@ -164,7 +164,7 @@ GRPO 与 PPO 的核心差异对比如下：
 
 ### Experiments
 
-在 **E6 实验**中，我们把 PPO 与 GRPO 放在完全相同的每步 512 条轨迹预算下进行双规模（1.7B 3-seed 与 4B 旗舰）公平对决，重点检验三个问题：① 去掉 Critic 后，GRPO 与**调优后**的 PPO（$\lambda=1.0$ + Warmup20）相比精度孰优孰劣？② 拆解真实单步耗时与峰值显存，验证“去掉 Critic 是否真的显存减半、速度翻倍”？③ 固定 $\text{prompts} \times G = 512$，量化 Group Size $G \in \{2, 4, 8, 16\}$ 在“零方差组浪费”与“题目覆盖多样性”之间的权衡（完整明细表见 [Appendix](#appendix-experimental-details)）。
+在 **E6 实验**中，我们把 PPO 与 GRPO 放在完全相同的每步 512 条轨迹预算下进行双规模（1.7B 3-seed 与 4B 旗舰）公平对决，重点检验三个问题：① 去掉 Critic 后，GRPO 与**调优后**的 PPO（$\lambda=1.0$ + Warmup20）相比精度孰优孰劣？② 拆解真实单步耗时与峰值显存，验证“去掉 Critic 是否真的显存减半、速度翻倍”？③ 固定 $\text{prompts} \times G = 512$，量化 Group Size $G \in \{2, 4, 8, 16\}$ 在“零方差组浪费”与“题目覆盖多样性”之间的权衡（完整明细表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）。
 
 <HtmlEmbed
   src="embeds/rl4llm/e6-ppo-vs-grpo.html"

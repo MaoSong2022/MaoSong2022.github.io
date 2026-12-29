@@ -467,7 +467,7 @@ def compute_ppo_loss(
 
 ### Experiments
 
-回到我们的统一控制变量实验链。在 **E5 实验**中，我们围绕 TRPO/PPO 的三大理论核心展开实证检验：① **E5a 样本复用 $K \in \{1, 4, 8, 16\}$ × Clipping**；② **E5b Surrogate 收益 $\Delta L_j$ vs 真实新采样收益 $\Delta J_j$ 与 KL 偏离诊断**（固定同一批 rollout 连续更新 $j=0..16$）；③ **E5c / E6c KL 正则化位置与系数 $\beta$**（完整明细表见 [Appendix](#appendix-experimental-details)）：
+回到我们的统一控制变量实验链。在 **E5 实验**中，我们围绕 TRPO/PPO 的三大理论核心展开实证检验：① **E5a 样本复用 $K \in \{1, 4, 8, 16\}$ × Clipping**；② **E5b Surrogate 收益 $\Delta L_j$ vs 真实新采样收益 $\Delta J_j$ 与 KL 偏离诊断**（固定同一批 rollout 连续更新 $j=0..16$）；③ **E5c / E6c KL 正则化位置与系数 $\beta$**（完整明细表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）：
 
 <HtmlEmbed
   src="embeds/rl4llm/e5-reuse-clip-kl.html"

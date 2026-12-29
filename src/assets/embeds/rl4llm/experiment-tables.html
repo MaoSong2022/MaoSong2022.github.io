@@ -69,31 +69,21 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  [data-rl-table][data-table="A1"] td:first-child {
-    width: 48%;
-  }
   @container (max-width: 560px) {
     [data-rl-table] table :is(td, th) {
       padding: 6px 4px;
       font-size: 12px;
     }
-    [data-rl-table] table th {
-      white-space: normal;
-      overflow-wrap: normal;
+    [data-rl-table] table thead th {
+      white-space: nowrap;
     }
     [data-rl-table] table td:first-child {
       overflow-wrap: anywhere;
-    }
-    [data-rl-table][data-table="1"] table thead th {
-      white-space: nowrap;
     }
     [data-rl-table] small {
       display: block;
       margin-left: 0;
       font-size: 11px;
-    }
-    [data-rl-table][data-table="A1"] td:first-child {
-      width: auto;
     }
   }
   @container (max-width: 370px) {
@@ -111,57 +101,20 @@
   const labels = {
     Base_1p7B: "Qwen3-1.7B-Base",
     Raw4: "REINFORCE", EMA4: "REINFORCE + EMA baseline", RFPP_G1: "REINFORCE++",
-    LOO4: "RLOO", G0: "GRPO", R_dr: "Dr.GRPO", A2: "RLOO advantage",
-    A1: "去掉标准差归一化", N1: "Token-mean Loss", N2: "固定分母",
-    C1: "Clip-Higher（上界 ε = 0.28）", C2: "CISPO（对称 ε = 0.2）",
-    C2u2: "CISPO（权重上界为 2）", "C3_0.05": "DPPO-TV",
-    A1N1: "Token-mean + 去掉标准差归一化",
-    N1C1: "Token-mean + Clip-Higher（上界 ε = 0.28）",
-    A1N1C2: "CISPO（ε = 0.2）+ Token-mean + 去掉标准差归一化",
-    R_cispo: "CISPO + Token-mean",
-    Group2: "每题采样 2 次", Group4: "每题采样 4 次", Group16: "每题采样 16 次",
-    "G_loss_0.001": "KL Loss（β = 0.001）", "G_loss_0.04": "KL Loss（β = 0.04）",
-    PPO4: "PPO", PPO4_MC_W20: "PPO（λ = 1）+ Critic Warmup", PPO4G8: "每题采样 8 次",
-    PPO8: "每批更新 8 次", PPO16: "每批更新 16 次",
-    "P_loss_0.01": "KL Loss（β = 0.01）", "P_reward_0.01": "KL Reward Penalty（β = 0.01）",
-    IS4: "关闭 PPO Clipping", IS8: "关闭 Clipping，每批更新 8 次", IS16: "关闭 Clipping，每批更新 16 次",
-    TD0: "TD(0)（λ = 0）", GAE90: "GAE λ = 0.90", GAE95: "每批更新 1 次",
-    MC: "Monte Carlo（λ = 1）", Warm20: "Critic Warmup（20 步）",
+    R_cispo: "CISPO + Token-mean", G0: "GRPO", LOO4: "RLOO", R_dr: "Dr.GRPO",
+    PPO4: "PPO", PPO4_MC_W20: "PPO（λ = 1）+ Critic Warmup", "C3_0.05": "DPPO-TV",
   };
   const overview = [
     ["REINFORCE", ["Raw4", "EMA4", "RFPP_G1", "R_cispo"]],
     ["GRPO", ["G0", "LOO4", "R_dr"]],
     ["PPO", ["PPO4", "PPO4_MC_W20", "C3_0.05"]],
   ];
-  const appendix = [
-    ["REINFORCE", ["Raw4", "EMA4", "RFPP_G1", "C2", "C2u2", "R_cispo", "A1N1C2"]],
-    ["GRPO", ["G0", "LOO4", "A2", "R_dr", "A1", "N1", "N2", "A1N1", "C1", "N1C1",
-      "Group2", "Group4", "Group16", "G_loss_0.001", "G_loss_0.04"]],
-    ["PPO", ["PPO4", "PPO4_MC_W20", "C3_0.05", "PPO4G8", "P_loss_0.01", "P_reward_0.01",
-      "PPO8", "PPO16", "IS4", "IS8", "IS16"]],
-    ["PPO · 每批更新 1 次", ["GAE95", "TD0", "GAE90", "MC", "Warm20"]],
-  ];
-  const settings = {
-    LOO4: "RLOO（每题 4 次，每批更新 1 次）", A2: "RLOO（每题 8 次，每批更新 4 次）",
-    IS4: "关闭 Clipping，每批更新 4 次", GAE95: "GAE λ = 0.95", PPO4: "PPO（GAE λ = 0.95）",
-    R_cispo: "CISPO + Token-mean（上界 ε = 0.28）", "C3_0.05": "DPPO-TV（δ = 0.05）",
-  };
-  const titles = {
-    1: "不同 RL 算法在 Qwen3-1.7B-Base 上的表现",
-    A1: "Qwen3-1.7B-Base 的 38 组配置",
-  };
 
   const mean = (vs) => vs.reduce((s, v) => s + v, 0) / vs.length;
   const pct = (v) => v.toFixed(2) + "%";
 
   async function renderTable(root) {
-    const mount = root.parentElement;
-    if (!mount || !mount.dataset.config) return;
-    const { table } = JSON.parse(mount.dataset.config);
-    root.dataset.table = String(table);
-
     const exp = await fetchJson("/data/rl4llm/experiments.json");
-
     const scores = exp.scores;
     const single = (arm) => scores[arm].length === 1;
     const score = (arm, m = "math") => mean(scores[arm].map((r) => r[m]));
@@ -171,34 +124,32 @@
     };
     const dag = (arm) => (single(arm) ? "<sup>†</sup>" : "");
 
-    const full = table === "A1";
-    const title = titles[table];
-    const metrics = full ? ["math", "amc", "aime"] : ["math", "amc"];
-    const names = { math: "MATH-500", amc: "AMC 2023", aime: "AIME" };
+    const title = "不同 RL 算法在 Qwen3-1.7B-Base 上的表现";
+    const metrics = ["math", "amc"];
+    const names = { math: "MATH-500", amc: "AMC 2023" };
     const order = metrics.map((m) =>
       [...new Set(overview.flatMap(([, arms]) => arms.map((a) => score(a, m).toFixed(2))))].sort((a, b) => Number(b) - Number(a))
     );
-    const groups = full ? appendix : overview;
-    const baseRow = !full && scores.Base_1p7B
+    const baseRow = scores.Base_1p7B
       ? `<tbody><tr><td>${labels.Base_1p7B}</td>${metrics.map((m) => `<td><span>${pct(score("Base_1p7B", m))}</span></td>`).join("")}</tr></tbody>`
       : "";
     const inner = `<thead><tr><th>Method</th>${metrics.map((m) => `<th>${names[m]}</th>`).join("")}</tr></thead>` +
       baseRow +
-      groups.map(([group, arms]) => `<tbody>
+      overview.map(([group, arms]) => `<tbody>
         <tr class='family'><th scope='rowgroup' colspan='${metrics.length + 1}'>${group}</th></tr>
-        ${arms.map((arm, i) => `<tr${!full && !i ? " class='baseline'" : ""}>
-          <td>${(full && settings[arm]) || labels[arm]}${dag(arm)}</td>
+        ${arms.map((arm, i) => `<tr${!i ? " class='baseline'" : ""}>
+          <td>${labels[arm]}${dag(arm)}</td>
           ${metrics.map((m, j) => {
             const v = score(arm, m);
-            const rank = full ? -1 : order[j].indexOf(v.toFixed(2));
+            const rank = order[j].indexOf(v.toFixed(2));
             const cls = rank === 0 ? " class='best'" : rank === 1 ? " class='second'" : "";
-            const sd = !full && m === "math" ? `<small>${!single(arm) ? "± " + dev(arm).toFixed(2) : ""}</small>` : "";
+            const sd = m === "math" ? `<small>${!single(arm) ? "± " + dev(arm).toFixed(2) : ""}</small>` : "";
             return `<td><span${cls}>${pct(v)}</span>${sd}</td>`;
           }).join("")}
         </tr>`).join("")}
       </tbody>`).join("");
 
-    root.innerHTML = `<div class='rl-heading'><span>Table ${table}</span> ${title}</div>
+    root.innerHTML = `<div class='rl-heading'><span>Table 1</span> ${title}</div>
       <div class='table-scroll'><table aria-label='${title}'>${inner}</table></div>`;
   }
 

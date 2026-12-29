@@ -216,7 +216,7 @@ def compute_masked_gae(
 
 </Accordion>
 
-沿用上一章确立的统一基准协议（Tier-S `Qwen3-1.7B-Base`，每步固定 512 条轨迹），我们在 **E4 实验**中加入与 Actor 同规模的可训练 Critic 网络，直接检验两个教科书级假设：① 在稀疏终端奖励的长 CoT 推理中，传统默认超参 GAE（$\lambda = 0.95$）真的比纯 MC（$\lambda = 1.0$）更好吗？② 训好的 Critic 到底能不能做到“逐 token 精准揪错”？（完整明细表见 [Appendix](#appendix-experimental-details)）
+沿用上一章确立的统一基准协议（Tier-S `Qwen3-1.7B-Base`，每步固定 512 条轨迹），我们在 **E4 实验**中加入与 Actor 同规模的可训练 Critic 网络，直接检验两个教科书级假设：① 在稀疏终端奖励的长 CoT 推理中，传统默认超参 GAE（$\lambda = 0.95$）真的比纯 MC（$\lambda = 1.0$）更好吗？② 训好的 Critic 到底能不能做到“逐 token 精准揪错”？（完整明细表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）
 
 <HtmlEmbed
   src="embeds/rl4llm/e4-critic-credit.html"

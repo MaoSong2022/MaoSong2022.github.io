@@ -116,7 +116,7 @@ BOE 定理揭示了一条极具吸引力的算法捷径：**不必显式维护�
 
 #### Empirical Probe: Prefix-Tree Overestimation Bias (E2b)
 
-为了量化这种“大词表 + 长序列”下的高估放大，我们在一个真值 $V^*(s_0) = 0.5$、分支因子为 $|V|$、深度为 $T$ 的前缀树 MDP 上运行了 **E2b 机制探针**（10 seeds × 5,000 trials）：假设每步价值估计仅存在极小零均值高斯误差 $\varepsilon \sim \mathcal{N}(0, \sigma^2)$，逐层做 $\max_{a \in V}$ 反向备份，对比未裁剪高估、裁剪到 `[0, 1]` 后的价值饱和以及 Double-Q（完整数值表见 [Appendix](#appendix-experimental-details)）：
+为了量化这种“大词表 + 长序列”下的高估放大，我们在一个真值 $V^*(s_0) = 0.5$、分支因子为 $|V|$、深度为 $T$ 的前缀树 MDP 上运行了 **E2b 机制探针**（10 seeds × 5,000 trials）：假设每步价值估计仅存在极小零均值高斯误差 $\varepsilon \sim \mathcal{N}(0, \sigma^2)$，逐层做 $\max_{a \in V}$ 反向备份，对比未裁剪高估、裁剪到 `[0, 1]` 后的价值饱和以及 Double-Q（完整数值表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）：
 
 <HtmlEmbed
   src="embeds/rl4llm/e2-q-overestimation.html"
