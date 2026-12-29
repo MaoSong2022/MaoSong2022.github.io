@@ -1,11 +1,9 @@
 <div data-rl-curve>
-  <div class='rl-bar'>
-    <div class='rl-pills' data-role='controls'></div>
-    <div class='rl-read' aria-live='polite'></div>
+  <div class="rl-bar">
+    <div class="rl-pills" data-role="controls"></div>
+    <div class="rl-read" aria-live="polite"></div>
   </div>
-  <div class='rl-legend'></div>
-  <div class='rl-stage'></div>
-  <div class='rl-note'></div>
+  <div class="rl-stage"></div>
 </div>
 <style>
   [data-rl-curve] {
@@ -15,8 +13,15 @@
     --slate: #64748b;
     --purple: #7c3aed;
     --pink: #db2777;
-    --red: #dc2626;
-    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif);
+    font-family: var(
+      --default-font-family,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "PingFang SC",
+      sans-serif
+    );
     font-size: 13px;
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
@@ -30,7 +35,6 @@
     --slate: #94a3b8;
     --purple: #a78bfa;
     --pink: #f472b6;
-    --red: #f87171;
   }
   [data-rl-curve] .rl-bar {
     display: flex;
@@ -38,19 +42,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
-    margin: 0 36px 10px 0;
+    margin: 0 36px 8px 0;
   }
   [data-rl-curve] .rl-pills {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-  }
-  [data-rl-curve] .rl-sep {
-    width: 1px;
-    height: 16px;
-    background: var(--border-color);
-    margin: 0 2px;
   }
   [data-rl-curve] .rl-btn {
     padding: 4px 11px;
@@ -78,58 +76,6 @@
     font-weight: 600;
     color: var(--muted-color, #64748b);
   }
-  [data-rl-curve] .rl-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 10px;
-  }
-  [data-rl-curve] .rl-entry {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: inherit;
-    font-size: 12px;
-    line-height: 1.35;
-    color: var(--text-color);
-    background: var(--page-bg);
-    padding: 4px 9px;
-    border: 1px solid var(--border-color);
-    border-radius: 7px;
-    transition: all 0.15s ease;
-  }
-  [data-rl-curve] .rl-entry::before {
-    content: "";
-    width: 14px;
-    flex: none;
-    border-top: 2.5px solid var(--series);
-  }
-  [data-rl-curve] .rl-entry.dashed::before {
-    border-top-style: dashed;
-  }
-  [data-rl-curve] .rl-entry b {
-    font-weight: 600;
-    color: var(--series);
-  }
-  [data-rl-curve] button.rl-entry {
-    cursor: pointer;
-  }
-  [data-rl-curve] button.rl-entry:hover {
-    border-color: var(--series);
-  }
-  [data-rl-curve] button.rl-entry[aria-pressed="false"] {
-    color: var(--muted-color);
-    background: transparent;
-    border-color: transparent;
-    opacity: 0.65;
-  }
-  [data-rl-curve] button.rl-entry[aria-pressed="false"]::before {
-    border-color: var(--muted-color);
-  }
-  [data-rl-curve] button.rl-entry[aria-pressed="false"] b {
-    color: inherit;
-    font-weight: 400;
-  }
   [data-rl-curve] .rl-stage {
     position: relative;
     width: 100%;
@@ -151,236 +97,259 @@
     font-size: 12px;
     font-weight: 600;
   }
-  [data-rl-curve] .rl-note:not(:empty) {
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--muted-color, #64748b);
-    line-height: 1.5;
+  [data-rl-curve] .rl-leg-box {
+    position: absolute;
+    right: 22px;
+    bottom: 50px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--surface-bg) 92%, transparent);
+    backdrop-filter: blur(4px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  }
+  [data-rl-curve] .rl-entry {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--text-color);
+    cursor: pointer;
+    text-align: left;
+    transition: opacity 0.14s ease;
+  }
+  [data-rl-curve] .rl-entry:hover {
+    background: color-mix(in srgb, var(--border-color) 45%, transparent);
+  }
+  [data-rl-curve] .rl-entry::before {
+    content: "";
+    width: 14px;
+    flex: none;
+    border-top: 2.5px solid var(--series);
+  }
+  [data-rl-curve] .rl-entry.dashed::before {
+    border-top-style: dashed;
+  }
+  [data-rl-curve] .rl-entry b {
+    margin-left: auto;
+    padding-left: 10px;
+    font-weight: 600;
+    color: var(--series);
+  }
+  [data-rl-curve] .rl-entry[aria-pressed="false"] {
+    opacity: 0.4;
   }
   @container (max-width: 520px) {
     [data-rl-curve] .rl-bar {
       margin-right: 0;
     }
-    [data-rl-curve] .rl-btn {
-      padding: 3px 9px;
-      font-size: 12px;
-    }
-    [data-rl-curve] .rl-entry {
-      font-size: 11.5px;
-      padding: 3px 7px;
+    [data-rl-curve] .rl-leg-box {
+      position: static;
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 8px;
     }
   }
 </style>
 <script>
-(() => {
-  const cache = (window.__rl4llmCache = window.__rl4llmCache || {});
-  const fetchJson = (url) => (cache[url] = cache[url] || fetch(url).then((r) => r.json()));
+  (() => {
+    const cache = (window.__rl4llmCache = window.__rl4llmCache || {});
+    const fetchJson = (url) =>
+      (cache[url] = cache[url] || fetch(url).then((r) => r.json()));
 
-  const seriesLabels = {
-    base: "未训练基座", Raw4: "REINFORCE", G0: "GRPO", PPO4: "PPO",
-    PPO4_MC_W20: "调优后的 PPO", LOO4: "RLOO", N1: "Token-mean",
-    A1N1: "Token-mean 组合", A1N1C2: "CISPO 组合", "C3_0.05": "DPPO-TV",
-  };
-  const palette = {
-    base: "slate", Raw4: "slate", G0: "blue", PPO4: "orange", PPO4_MC_W20: "teal",
-    LOO4: "purple", N1: "pink", A1N1: "purple", A1N1C2: "purple", "C3_0.05": "red",
-  };
-  const passOrder = {
-    S: ["base", "G0", "C3_0.05", "PPO4_MC_W20", "N1", "A1N1C2"],
-    M: ["base", "G0", "PPO4_MC_W20", "A1N1"],
-  };
-  const makeLine = (key, values) => ({ key, label: seriesLabels[key] || key, color: palette[key] || "blue", values });
+    const order = [
+      { key: "C2", label: "CISPO", color: "orange", dashed: false },
+      { key: "N1", label: "GRPO + Token-mean", color: "pink", dashed: false },
+      { key: "G0", label: "GRPO", color: "blue", dashed: false },
+      {
+        key: "PPO4_MC_W20",
+        label: "finetuned PPO",
+        color: "teal",
+        dashed: false,
+      },
+      { key: "LOO4", label: "RLOO", color: "purple", dashed: true },
+      { key: "Raw4", label: "REINFORCE", color: "slate", dashed: true },
+    ];
 
-  async function initCurve(root) {
-    const mount = root.parentElement;
-    if (!mount || !mount.dataset.config) return;
-    const { view } = JSON.parse(mount.dataset.config);
-    const pass = view === "pass", ppo = view === "ppo";
-
-    const [exp, e1] = await Promise.all([
-      pass ? null : fetchJson("/data/rl4llm/experiments.json"),
-      pass ? fetchJson("/data/rl4llm/e1.json") : null,
-    ]);
-
-    const buildDatasets = (tier) => {
-      if (pass) {
-        const scale = tier === "S" ? "1.7B" : "4B";
-        const byMetric = (metric) => passOrder[tier].map((key) => {
-          const run = e1.models.find((m) => m.scale === scale &&
-            (key === "base" ? m.is_base : m.key.endsWith("_" + key + "_s0_poolB")));
-          return makeLine(key, run[metric]);
-        });
-        return { "MATH-500": byMetric("math500"), "AIME": byMetric("aime_all") };
-      }
-      return {
-        validation: Object.entries(exp.validation[tier])
-          .filter(([key]) => !ppo || key === "PPO4" || key === "PPO4_MC_W20")
-          .map(([key, values]) => makeLine(key, values)),
+    async function initCurve(root) {
+      const exp = await fetchJson("/data/rl4llm/experiments.json");
+      const steps = exp.validation.S.G0.map((_, i) => 20 * i);
+      const datasets = {
+        pass1: {
+          label: "Validation pass@1",
+          yTitle: "Validation pass@1",
+          ceil: 60,
+          stepY: 10,
+          fmtTick: (v) => v + "%",
+          fmtVal: (v) => v.toFixed(2) + "%",
+          series: order.map((m) => ({ ...m, values: exp.validation.S[m.key] })),
+        },
+        reward: {
+          label: "Reward",
+          yTitle: "Reward",
+          ceil: 0.6,
+          stepY: 0.1,
+          fmtTick: (v) => v.toFixed(1),
+          fmtVal: (v) => v.toFixed(3),
+          series: order.map((m) => ({ ...m, values: exp.reward.S[m.key] })),
+        },
       };
-    };
 
-    const steps = pass ? e1.ks : exp.validation.S.G0.map((_, i) => 20 * i);
-    const data = { "1.7B": buildDatasets("S"), ...(ppo ? {} : { "4B": buildDatasets("M") }) };
-    const sizes = Object.keys(data);
-    const dsList = Object.keys(data[sizes[0]]);
+      const $ = (s) => root.querySelector(s);
+      const ctrlEl = $("[data-role='controls']");
+      const stage = $(".rl-stage");
+      const last = steps.length - 1;
+      const active = new Set(order.map((m) => m.key));
+      let metric = "pass1";
+      let point = last;
 
-    const $ = (s) => root.querySelector(s);
-    const ctrlEl = $("[data-role='controls']");
-    const stage = $(".rl-stage");
-    const last = steps.length - 1;
-    const visible = new Map();
-    const state = { size: sizes[0], dataset: dsList[0] };
-    let point = last;
-
-    function renderControls() {
-      const parts = [];
-      if (sizes.length > 1) {
-        parts.push(...sizes.map((s) =>
-          `<button type='button' class='rl-btn${state.size === s ? " active" : ""}' data-size='${s}'>Qwen3-${s}</button>`
-        ));
+      function renderControls() {
+        ctrlEl.innerHTML = Object.entries(datasets)
+          .map(
+            ([k, cfg]) =>
+              `<button type='button' class='rl-btn${metric === k ? " active" : ""}' data-metric='${k}'>${cfg.label}</button>`,
+          )
+          .join("");
       }
-      if (dsList.length > 1) {
-        if (parts.length) parts.push("<span class='rl-sep'></span>");
-        parts.push(...dsList.map((d) =>
-          `<button type='button' class='rl-btn${state.dataset === d ? " active" : ""}' data-ds='${d}'>${d}</button>`
-        ));
-      }
-      ctrlEl.innerHTML = parts.join("");
-    }
 
-    ctrlEl.addEventListener("click", (e) => {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      if (btn.dataset.size) state.size = btn.dataset.size;
-      if (btn.dataset.ds) state.dataset = btn.dataset.ds;
-      point = last;
-      renderControls();
-      render();
-    });
-
-    renderControls();
-    const pct = (v) => v.toFixed(2) + "%";
-
-    function render() {
-      const width = Math.round(stage.clientWidth);
-      if (!width) return;
-      const series = data[state.size][state.dataset];
-      if (!visible.has(state.size)) visible.set(state.size, new Set(series.slice(0, 3).map((d) => d.key)));
-      const active = visible.get(state.size);
-      const top = 14, height = width < 440 ? 235 : 275, bottom = height - 42;
-      const left = 52, right = width - 16;
-      const ceil = pass ? (state.dataset === "AIME" ? 60 : 100) : (state.size === "4B" ? 80 : 60);
-      const x = (i) => left + (i * (right - left)) / last;
-      const y = (v) => bottom - (v * (bottom - top)) / ceil;
-      const dashed = (d) => ["base", "Raw4", "LOO4"].includes(d.key) || (ppo && d.key === "PPO4");
-
-      let axes = ppo
-        ? `<rect x='${x(4)}' y='${top}' width='${x(7) - x(4)}' height='${bottom - top}' fill='var(--primary-color)' opacity='.12'/>`
-        : "";
-      for (let v = 0; v <= ceil; v += ceil === 60 ? 10 : 20) {
-        axes += `<line x1='${left}' x2='${right}' y1='${y(v)}' y2='${y(v)}' stroke='var(--grid-color, rgba(148,163,184,0.25))' stroke-dasharray='3 3'/>`
-          + `<text class='rl-tick' x='${left - 8}' y='${y(v) + 4}' text-anchor='end'>${v}%</text>`;
-      }
-      axes += `<line x1='${left}' x2='${right}' y1='${bottom}' y2='${bottom}' stroke='var(--axis-color, #94a3b8)'/>`;
-      axes += `<line x1='${left}' x2='${left}' y1='${top}' y2='${bottom}' stroke='var(--axis-color, #94a3b8)'/>`;
-      steps.forEach((s, i) => {
-        if (pass ? (width < 370 && i % 2) : s % (width > 430 ? 60 : 100)) return;
-        axes += `<line x1='${x(i)}' x2='${x(i)}' y1='${bottom}' y2='${bottom + 4}' stroke='var(--axis-color, #94a3b8)'/>`
-          + `<text class='rl-tick' x='${x(i)}' y='${bottom + 18}' text-anchor='middle'>${s}</text>`;
+      ctrlEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn || btn.dataset.metric === metric) return;
+        metric = btn.dataset.metric;
+        renderControls();
+        render();
       });
-      const xTitle = pass ? "采样次数 k（log₂ 刻度）" : "训练步数 (Step)";
-      const yTitle = pass ? "pass@k (%)" : ppo ? "验证准确率 (%)" : "验证集 pass@1 (%)";
-      axes += `<text class='rl-axis-title' x='${(left + right) / 2}' y='${height - 4}' text-anchor='middle'>${xTitle}</text>`;
-      axes += `<text class='rl-axis-title' transform='rotate(-90)' x='${-(top + bottom) / 2}' y='14' text-anchor='middle'>${yTitle}</text>`;
 
-      stage.innerHTML = `<svg tabindex='0' role='img' aria-label='${pass ? "每题采样次数与 pass@k" : "训练步数与验证准确率"}，按左右键查看数值' viewBox='0 0 ${width} ${height}'>${axes}<g class='lines'></g><g class='markers'></g></svg>`;
-      const svg = $("svg"), legend = $(".rl-legend");
-      legend.replaceChildren();
-      const keys = series.map((d) => {
-        const item = document.createElement(ppo ? "div" : "button");
-        item.className = "rl-entry" + (dashed(d) ? " dashed" : "");
-        item.style.setProperty("--series", `var(--${d.color})`);
-        item.textContent = d.label;
-        item.append(document.createElement("b"));
-        if (!ppo) {
+      renderControls();
+
+      function render() {
+        const width = Math.round(stage.clientWidth);
+        if (!width) return;
+        const cfg = datasets[metric];
+        const series = cfg.series;
+        const top = 14,
+          height = width < 440 ? 235 : 290,
+          bottom = height - 42;
+        const left = 52,
+          right = width - 16;
+        const x = (i) => left + (i * (right - left)) / last;
+        const y = (v) => bottom - (v * (bottom - top)) / cfg.ceil;
+
+        let axes = "";
+        for (let i = 0; i <= 6; i++) {
+          const v = i * cfg.stepY;
+          axes +=
+            `<line x1='${left}' x2='${right}' y1='${y(v)}' y2='${y(v)}' stroke='var(--grid-color, rgba(148,163,184,0.25))' stroke-dasharray='3 3'/>` +
+            `<text class='rl-tick' x='${left - 8}' y='${y(v) + 4}' text-anchor='end'>${cfg.fmtTick(v)}</text>`;
+        }
+        axes += `<line x1='${left}' x2='${right}' y1='${bottom}' y2='${bottom}' stroke='var(--axis-color, #94a3b8)'/>`;
+        axes += `<line x1='${left}' x2='${left}' y1='${top}' y2='${bottom}' stroke='var(--axis-color, #94a3b8)'/>`;
+        steps.forEach((s, i) => {
+          if (s % (width > 430 ? 60 : 100)) return;
+          axes +=
+            `<line x1='${x(i)}' x2='${x(i)}' y1='${bottom}' y2='${bottom + 4}' stroke='var(--axis-color, #94a3b8)'/>` +
+            `<text class='rl-tick' x='${x(i)}' y='${bottom + 18}' text-anchor='middle'>${s}</text>`;
+        });
+        axes += `<text class='rl-axis-title' x='${(left + right) / 2}' y='${height - 4}' text-anchor='middle'>Training Step</text>`;
+        axes += `<text class='rl-axis-title' transform='rotate(-90)' x='${-(top + bottom) / 2}' y='14' text-anchor='middle'>${cfg.yTitle}</text>`;
+
+        stage.innerHTML = `<svg tabindex='0' role='img' aria-label='训练步数与${cfg.label}，按左右键查看数值' viewBox='0 0 ${width} ${height}'>${axes}<g class='lines'></g><g class='markers'></g></svg><div class='rl-leg-box'></div>`;
+        const svg = $("svg"),
+          legBox = $(".rl-leg-box");
+        const keys = series.map((d) => {
+          const item = document.createElement("button");
           item.type = "button";
+          item.className = "rl-entry" + (d.dashed ? " dashed" : "");
+          item.style.setProperty("--series", `var(--${d.color})`);
+          item.textContent = d.label;
+          item.append(document.createElement("b"));
           item.onclick = () => {
             if (active.has(d.key) && active.size === 1) return;
-            if (active.has(d.key)) active.delete(d.key); else active.add(d.key);
+            if (active.has(d.key)) active.delete(d.key);
+            else active.add(d.key);
             draw();
           };
+          legBox.append(item);
+          return item;
+        });
+
+        function read(i) {
+          point = i;
+          $(".rl-read").textContent = `Step ${steps[i]}`;
+          let markers = `<line x1='${x(i)}' x2='${x(i)}' y1='${top}' y2='${bottom}' stroke='var(--muted-color)' stroke-dasharray='2 3'/>`;
+          series.forEach((d, j) => {
+            const v = d.values[i];
+            keys[j].lastChild.textContent = cfg.fmtVal(v);
+            if (active.has(d.key))
+              markers += `<circle cx='${x(i)}' cy='${y(v)}' r='4' fill='var(--${d.color})' stroke='var(--surface-bg)' stroke-width='1.5'/>`;
+          });
+          $(".markers").innerHTML = markers;
         }
-        legend.append(item);
-        return item;
-      });
-      function read(i) {
-        point = i;
-        $(".rl-read").textContent = pass ? `k = ${steps[i]}` : `Step ${steps[i]}`;
-        let markers = `<line x1='${x(i)}' x2='${x(i)}' y1='${top}' y2='${bottom}' stroke='var(--muted-color)' stroke-dasharray='2 3'/>`;
-        series.forEach((d, j) => {
-          const v = d.values[i];
-          keys[j].lastChild.textContent = pct(v);
-          if (active.has(d.key)) markers += `<circle cx='${x(i)}' cy='${y(v)}' r='4' fill='var(--${d.color})' stroke='var(--surface-bg)' stroke-width='1.5'/>`;
-        });
-        $(".markers").innerHTML = markers;
-      }
-      function draw() {
-        let lines = "";
-        series.forEach((d, i) => {
-          const on = active.has(d.key);
-          if (!ppo) {
+
+        function draw() {
+          let lines = "";
+          series.forEach((d, i) => {
+            const on = active.has(d.key);
             keys[i].setAttribute("aria-pressed", on);
-            keys[i].setAttribute("aria-disabled", on && active.size === 1);
-          }
-          if (!on) return;
-          const coords = d.values.map((v, j) => `${x(j)},${y(v)}`).join(" ");
-          lines += `<polyline points='${coords}' stroke='var(--${d.color})' fill='none' stroke-width='2.3' stroke-dasharray='${dashed(d) ? "6 4" : "none"}' stroke-linejoin='round'/>`;
-        });
-        $(".lines").innerHTML = lines;
-        read(point);
+            if (!on) return;
+            const coords = d.values.map((v, j) => `${x(j)},${y(v)}`).join(" ");
+            lines += `<polyline points='${coords}' stroke='var(--${d.color})' fill='none' stroke-width='2.3' stroke-dasharray='${d.dashed ? "6 4" : "none"}' stroke-linejoin='round'/>`;
+          });
+          $(".lines").innerHTML = lines;
+          read(point);
+        }
+
+        draw();
+        svg.onpointermove = svg.onpointerdown = (e) => {
+          const rect = svg.getBoundingClientRect();
+          const i = Math.round(
+            ((((e.clientX - rect.left) * width) / rect.width - left) * last) /
+              (right - left),
+          );
+          read(Math.max(0, Math.min(i, last)));
+        };
+        svg.onpointerleave = (e) => {
+          if (e.pointerType !== "touch") read(last);
+        };
+        svg.onkeydown = (e) => {
+          const next = {
+            Home: 0,
+            End: last,
+            ArrowRight: point + 1,
+            ArrowLeft: point - 1,
+            Escape: last,
+          }[e.key];
+          if (next == null) return;
+          e.preventDefault();
+          read(Math.max(0, Math.min(next, last)));
+        };
       }
-      draw();
-      svg.onpointermove = svg.onpointerdown = (e) => {
-        const rect = svg.getBoundingClientRect();
-        const i = Math.round((((e.clientX - rect.left) * width) / rect.width - left) * last / (right - left));
-        read(Math.max(0, Math.min(i, last)));
-      };
-      svg.onpointerleave = (e) => { if (e.pointerType !== "touch") read(last); };
-      svg.onkeydown = (e) => {
-        const next = { Home: 0, End: last, ArrowRight: point + 1, ArrowLeft: point - 1, Escape: last }[e.key];
-        if (next == null) return;
-        e.preventDefault();
-        read(Math.max(0, Math.min(next, last)));
-      };
-      if (ppo) return;
-      const values = (key) => series.find((d) => d.key === key).values;
-      const grpo = values("G0");
-      let note;
-      if (pass) {
-        const base = values("base"), n = state.dataset === "AIME" ? 90 : 500;
-        const solved = (arr) => Math.round((arr[last] * n) / 100);
-        note = `${state.size} · ${state.dataset} 上，基座模型和 GRPO 的 pass@1 分别为 ${pct(base[0])} 和 ${pct(grpo[0])}。每题采样 256 次后，二者分别覆盖 ${solved(base)} 题和 ${solved(grpo)} 题。`;
-        if (state.size === "1.7B") note += `DPPO-TV 覆盖了 ${solved(values("C3_0.05"))} 题。`;
-      } else {
-        const tuned = values("PPO4_MC_W20");
-        note = `${state.size} 上，第 20 步 GRPO 与调优后 PPO 的 pass@1 分别为 ${pct(grpo[1])} 和 ${pct(tuned[1])}。第 120 步两者分别为 ${pct(grpo[6])} 和 ${pct(tuned[6])}。`;
-      }
-      $(".rl-note").textContent = note;
+
+      render();
+      let previousWidth = stage.clientWidth;
+      new ResizeObserver(() => {
+        if (previousWidth !== stage.clientWidth) {
+          previousWidth = stage.clientWidth;
+          render();
+        }
+      }).observe(stage);
     }
 
-    render();
-    let previousWidth = stage.clientWidth;
-    new ResizeObserver(() => {
-      if (previousWidth !== stage.clientWidth) {
-        previousWidth = stage.clientWidth;
-        render();
-      }
-    }).observe(stage);
-  }
-
-  document.querySelectorAll("[data-rl-curve]:not([data-init])").forEach((root) => {
-    root.dataset.init = "1";
-    initCurve(root);
-  });
-})();
+    document
+      .querySelectorAll("[data-rl-curve]:not([data-init])")
+      .forEach((root) => {
+        root.dataset.init = "1";
+        initCurve(root);
+      });
+  })();
 </script>
