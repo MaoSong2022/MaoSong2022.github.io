@@ -152,6 +152,29 @@ def compute_unified_group_pg_loss(
 
 ---
 
+### Industry Landscape: 2025–2026 Open-Source RL Algorithms
+
+在落到具体选型建议前，我们先按基础算法家族盘点 2025–2026 年代表性开源大模型所采用的 RL 算法及其主要算法改动：
+
+<HtmlEmbed
+  src="embeds/rl4llm/modern-variants-overview.html"
+  caption="2025–2026 开源大模型 RL 算法总览"
+/>
+
+<Note>
+
+- **GSPO**：Group Sequence Policy Optimization，将 token 级重要性采样改为序列级几何均值裁剪以提升 MoE 训练稳定性，详见 [LLM 策略优化算法综述](/blog/policy-optimization/)。
+
+</Note>
+
+从上表可以看到三条清晰的行业趋势：
+
+1. **Critic-free 已成为绝对主流**：绝大多数开源大模型不再依赖训练 Critic model（仅少数如 SAO 在特定 agentic 场景重新探索引入 Critic）。
+2. **核心算法尚未收敛为单一方案**：目前仍并行存在以 PPO 系（GRPO / GSPO）与 REINFORCE 系（CISPO / OPMD）为主的两大分支。
+3. **优化重心从目标函数转向数据与 Infra**：许多 2026 年的新模型不再大改目标函数本身，而是把重点放在训练-推理一致性（详见 [Training-Inference Mismatch 专题](/blog/train-inference-mismatch/)）、Async RL 等系统问题与高质量数据上。
+
+---
+
 ### Practical Algorithm Selection Guide
 
 在实际启动一个大模型后训练项目时，不存在放之四海皆准的“唯一最优算法”，应结合**奖励信号形态、显存预算与上述 E1–E8 实证结论**按图索骥：

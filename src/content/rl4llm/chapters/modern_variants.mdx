@@ -259,7 +259,9 @@ $$
 $$
 </Wide>
 
----
+#### GSPO
+
+TODO
 
 ### Optimizations on PPO
 
@@ -376,66 +378,149 @@ $$
 
 由三角不等式（对应 TV）与 Log-Sum 不等式（对应 KL）可知，上述两种词表合并近似均是真实全词表散度的严格下界。
 
-### Overview
+<h3 id="recent-progress-experiments">
+  <a href="#recent-progress-experiments">Experiments</a>
+</h3>
 
-这一节，我们按基础算法家族汇总 2025–2026 年代表性开源大模型所采用的 RL 算法，并将各家针对 RL 算法的改动拆分为**算法/目标函数改进**与**训推一致性/稳定性修正**两个维度：
+前面我们介绍了针对 REINFORCE、GRPO 和 PPO 的一些改进。这一节我们通过实验来对比不同改进对这些 baseline 算法的提升情况。
+
+下面我们先比较不同算法在相同采样预算下的表现，再分别以 REINFORCE、GRPO 和 PPO 为 baseline 做 ablation study。
+
+#### Experimental Setup
+
+我们以 `Qwen3-1.7B-Base` 为 base model, 在 38 组配置上共训练了 68 次。另外我们还以 `Qwen3-4B-Base` 为 base model 在 4 组配置上各训练了 1 次。
+
+对于训练数据，我们使用了 [lighteval-MATH](https://huggingface.co/datasets/verl-team/lighteval-MATH-preprocessed) 和 DAPO [@DAPO] 两个数据集，经过过滤之后，我们的训练数据集包含 9,067 条数据，其中 4,765 道来自 lighteval-MATH，4,302 道来自 DAPO. 对于 reward, 使用 `math-verify` 给出 0/1 reward，超长截断记为 0.
+
+1.7B 和 4B 的回答长度上限分别为 3,072 和 4,096, 训练精度设置为 BF16, actor 和 critic 的 lr 分别为 $1e-6$ 和 $5e-6$, 每次训练 300 步，每步采样 512 条轨迹。训练时每隔 20 step 我们在 MATH 和 DAPO 各 128 道题上 (held out) 评测一次，每题采样 4 次，用 `mean@4` 估计 `pass@1`.
+
+训练结束后，我们 在 MATH-500、AMC 2023 和 AIME 2024–2026 共 630 道题上，每题独立采样 16 次，$T=1$，报告平均准确率 `avg@16`.
+
+对于 REINFORCE, GRPO, PPO 这三个 baseline 算法，我们记每道题的采样次数 (group size) 为 $G$, 每批轨迹对应的更新次数为 $K$, 除非特别说明，我们取 KL penalty 的系数 $\beta = 0$，三个 baseline 的配置如下
+
+|     Baseline     | $G$ | $K$ |                     Config                     |
+| :--------------: | :-: | :-: | :--------------------------------------------: |
+| REINFORCE (RLOO) |  4  |  1  |                   Raw reward                   |
+|       GRPO       |  8  |  4  |                 $\epsilon=0.2$                 |
+|       PPO        |  1  |  4  |       $\epsilon=0.2$, GAE $\lambda=0.95$       |
+| PPO (fine-tuned) |  1  |  4  | $\epsilon=0.2$, GAE $\lambda=1$, critic warmup |
+|   REINFORCE++    |  1  |  4  |                       -                        |
+
+完整结果见 [Appendix](#rl-table-A1).
+
+#### Main Results
 
 <HtmlEmbed
-  src="embeds/rl4llm/modern-variants-overview.html"
-  caption="2025–2026 开源大模型 RL 算法总览"
+  src="embeds/rl4llm/experiment-tables.html"
+  id="rl-table-1"
+  config={{ table: 1 }}
+  frameless
 />
 
-<Note>
+可以看到，CISPO + token-mean 的效果最好，且相比于 baseline 提升较大，baseline PPO 效果很差，再加上改进之后提升也比较明显，接近 GRPO 的表现。
 
-上表中我们介绍了一些专业词汇，含义如下
+从最终结果来看，模型经过 RL 之后，上限也比较固定，这说明 RL 对模型的提升一定程度上受限于模型本身的能力。这与 [foundation](#foundation-experiments) 部分的结论一致
 
-- **TIS / MIS / IcePop / Routing Mask**：均用于缓解推理引擎（vLLM/SGLang）与训练引擎（FSDP/Megatron）之间的概率与 MoE 路由偏差（Training-Inference Mismatch），分别对应截断/掩码重要性采样（Truncated / Masked IS）、双边掩码裁剪与 MoE 路由回放掩码，详见 [Training-Inference Mismatch 专题](/blog/train-inference-mismatch/)。
-- **GSPO**：Group Sequence Policy Optimization，将 token 级重要性采样改为序列级几何均值裁剪以提升 MoE 训练稳定性，详见 [LLM 策略优化算法综述](/blog/policy-optimization/)。
+#### Ablation Studies
 
-</Note>
+本节我们主要聚焦本章引入的**现代算法变体（Dr.GRPO / DAPO / CISPO / DPPO / RLOO advantage）**，以标准 GRPO 为 baseline 拆解各项改动的独立收益与组合效果。
 
-从上表我们有以下结论：
+首先看单项改动：
 
-1. Critic-free 已经成为主流, 主流开源模型几乎全部采用 critic-free 路线, 不再依赖训练 critic model.
-2. 核心算法并未统一：目前仍存在以 PPO算法 (GRPO) 和 INREOFRCE (CISPO, OPMD) 算法两大分支。
-3. 优化重心从算法转向数据，infra, 2026 年的新改动高度集中在 training-inference mismatch , async RL 等 infra 问题和高质量数据上
+|               Method                |      MATH-500      |      AMC 2023      |
+| :---------------------------------: | :----------------: | :----------------: |
+|           GRPO (baseline)           |       67.01%       |       38.85%       |
+|              + w/o std              |   66.96% (−0.05)   |   37.40% (−1.46)   |
+|          + RLOO advantage           |   66.86% (+0.12)   |   38.28% (−1.25)   |
+|          + Token-mean Loss          |   68.41% (+1.40)   |   39.95% (+1.10)   |
+|        + Dr.GRPO $L_{\max}$         | **68.26% (+1.52)** |   39.69% (+0.16)   |
+| + $\epsilon_{\mathrm{high}} = 0.28$ |   65.80% (−1.21)   |   40.05% (+1.20)   |
+|     + CISPO ($\epsilon = 0.2$)      |   68.07% (+1.06)   | **41.67% (+2.81)** |
+|       + CISPO（权重上界 2.0）       |   68.10% (+1.36)   |   39.06% (−0.47)   |
 
-### Experiments
+可以看到，单独更改某一项对 GRPO 的提升影响比较多样，token-mean loss、Dr.GRPO 的 $L_{\max}$ 以及将 clipping 换成 CISPO 都能带来正收益。
 
-在 **E7 因果消融实验**中，我们以 `G0`（Vanilla GRPO，$\beta = 0, G = 8, K = 4$）为统一基线，在 Tier-S `Qwen3-1.7B-Base` 上每次**只改动一个旋钮（Single-Knob Ablation）**，系统检验 Advantage 归一化、长度归一化与 Trust Region 保熵机制的真实因果效应，并验证组合 Recipe（完整 15 组明细表见 [Appendix](#appendix-experimental-details)）。
+接下来对不同的改动进行组合，查看不同排列组合之间的互相影响情况：
+
+|                         Method                         |    MATH-500    |    AMC 2023    |
+| :----------------------------------------------------: | :------------: | :------------: |
+|                        **GRPO**                        |   **67.01%**   |   **38.85%**   |
+|                 + Token-mean + w/o std                 | 67.13% (+0.12) | 40.31% (+1.46) |
+|     + Token-mean + $\epsilon_{\mathrm{high}}=0.28$     | 64.86% (−1.88) | 39.22% (−0.31) |
+|                       + Dr.GRPO                        | 67.36% (+0.62) | 40.00% (+0.47) |
+|   + CISPO ($\epsilon = 0.2$) + Token-mean + w/o std    | 68.96% (+2.22) | 43.12% (+3.59) |
+| + CISPO + Token-mean + $\epsilon_{\mathrm{high}}=0.28$ | 69.24% (+2.50) | 44.84% (+5.31) |
+
+可以看到，token-mean 和 CISPO 组合之后能够带来比较高的收益。
+
+#### Analysis
+
+**1. Loss aggregation 改变了哪些回答？**
+
+原始 GRPO 先对每条回答中的 token 取平均，再对回答取平均。换成 token-mean 后，每个 token 等权。下面我们把正确回答和错误回答分开来看。
 
 <HtmlEmbed
-  src="embeds/rl4llm/e7-knob-forest.html"
-  wide
+  src="embeds/rl4llm/experiment-tables.html"
+  id="rl-mech-length"
+  title="回答长度与截断率"
+  caption="长度为 MATH-500 上的平均 token 数，两个长度列使用相同的刻度。截断率在全部 630 道终评题上统计。"
+  config={{ table: "length" }}
+  frameless
+/>
+
+两组正确回答的平均长度都在 542 个 token 左右，错误回答却从 1,309 缩短到 1,151 个 token。固定分母后，错误回答仍然较长，截断率却降至 3.01%。平均长度和达到长度上限的比例反映了回答长度分布的不同特征。
+
+**2. 更换 policy update 会带来多少增益？**
+
+回顾前面介绍的 [DPPO](#dppo)，它用分布散度决定哪些 token 的梯度会被 mask 掉。这里的 DPPO-TV 使用采样 token 的 binary approximation 来近似 TV divergence，并保留 importance weight 的上限。下面两组对照均采用 GRPO 的组内标准化。
+
+|         Baseline         |           改动后           |    MATH-500     |   增益    |
+| :----------------------: | :------------------------: | :-------------: | :-------: |
+|       Vanilla GRPO       | DPPO-TV（$\delta = 0.05$） | 66.74% → 68.46% | **+1.72** |
+| Clip-Higher + Token-mean |     CISPO + Token-mean     | 64.86% → 69.24% | **+4.38** |
+
+在相同的随机种子下，DPPO-TV 相对 Vanilla GRPO 提高了 **1.72 个百分点**。第二组固定 token-mean 和 $\epsilon_{\mathrm{high}}=0.28$，关闭 Dynamic Sampling，将 PPO Clipping 换成 CISPO 后，分数提高了 **4.38 个百分点**。
+
+| 训练步数 | 验证准确率（PPO Clipping） | 验证准确率（CISPO） | Policy entropy（PPO Clipping） | Policy entropy（CISPO） |
+| :------: | :------------------------: | :-----------------: | :----------------------------: | :---------------------: |
+|    80    |           42.29%           |       48.05%        |             0.219              |          0.120          |
+|   160    |           46.29%           |       53.03%        |             0.289              |          0.098          |
+|   200    |           46.00%           |       53.12%        |             0.427              |          0.090          |
+| **240**  |         **47.66%**         |     **52.73%**      |           **0.501**            |        **0.082**        |
+|   300    |           49.71%           |       54.98%        |             0.398              |          0.092          |
+
+第 240 步，PPO Clipping 的 policy entropy 为 0.501，CISPO 只有 0.082，后者的验证准确率却高出 5.07 个百分点。可见单看 policy entropy 很难判断哪种更新规则的效果更好。
+
+**3. 两项改动的收益可以相加吗？**
+
+回到本节开头的问题。先用三个随机种子都有记录的四组配置做交叉消融。横向比较每一行，就能看到改变 loss aggregation 的收益如何随 advantage normalization 变化。
+
+|   Advantage    |        逐条回答平均        |         Token-mean         |
+| :------------: | :------------------------: | :------------------------: |
+| 除以组内标准差 | **67.01%**（截断率 8.39%） | **68.41%**（截断率 4.25%） |
+|    w/o std     | **66.96%**（截断率 6.51%） | **67.13%**（截断率 1.41%） |
+
+保留组内标准差归一化时，改用 token-mean 提高了 **1.40 个百分点**。去掉标准差归一化后，相同的改动只提高了约 **0.17 个百分点**。
+
+再看 Dr.GRPO 使用的固定分母。在唯一一次配对实验中，仅用固定分母得到 68.26%，再去掉组内标准差归一化得到 67.36%。增加第二项改动后，分数反而回落了 0.90 个百分点。
+
+**4. 主要算法的训练动态对比**
+
+下图汇总了代表性算法在 1.7B（三组种子均值）与 4B（单次训练）上的验证集 `pass@1` 训练曲线：
+
+<HtmlEmbed
+  src="embeds/rl4llm/experiment-curves.html"
+  id="rl-plot-validation"
+  title="验证集 pass@1 随训练步数的变化"
+  caption="1.7B 取三次训练的均值，4B 每种配置各训练一次。点击图例可切换参与对比的方法。"
+  config={{ view: "validation" }}
   downloadable
-  title="E7: Single-Knob Causal Ablations & Combined Recipes (95% Paired Bootstrap CI vs. G0)"
-  caption="可按 Knob 维度筛选或按 ΔMATH / AIME 排序；星标 ★ 表示相对 G0 的 95% 配对 Bootstrap CI 严格不含 0；悬浮任意行查看完整基准与末端熵。"
 />
-
-<HtmlEmbed
-  src="embeds/rl4llm/e7-length-entropy.html"
-  downloadable
-  title="E7 Mechanism Diagnostics: Length Bias (Wrong-Answer Bloat & Truncation) and Entropy Goldilocks Zone"
-  caption="可交互切换“长度偏置验证（正解/错解长度与 3072 截断率）”与“不同 Trust Region 方案的策略熵演化（标出 0.08–0.13 甜点区）”。"
-/>
-
-这组严格的因果归因实验给出了四条极其清晰、且部分颠覆直觉的结论：
-
-1. **长度归一化（`N1` / `N2`）是最稳健、最直接的单因素赢家（`+1.4 ~ +1.5 pp`，95% CI 严格大于 0）**：
-   机制证据一目了然——原版 `G0`（`seq-mean-token-mean`）把错答长度拉膨到 **`1309 tokens`**（是正解 `542` 的 **2.41×**），3072 截断率高达 **`8.39%`**；换用 `N1 (token-mean)` 后截断率直接腰斩至 **`4.25%`**；换用 `N2 (÷ L_max)` 截断率降至 **`3.01%`**，并创下 **1.7B 全场最高 AIME 三年均值（`8.3%` vs `G0 5.3%`）**；叠加 `A1N1` 更将截断率压至惊人的 **`1.41%`**（降幅 **6×**）。
-2. **Advantage 归一化（`A1` / `A2` / `RFPP_G1`）：在干净混合池上几乎中性，并完美印证理论等价性**：
-   `A1 (67.0%)` 与 `A2 (RLOO, 66.9%)` 在数学上仅差常数系数 $\frac{G}{G-1}$，实测几乎完全重合；而 `RFPP_G1` 即使在 $G=1$（完全不做同题组采样）下仅靠全局 batch 归一也拿到了 `66.3%`，是极端显存受限场景下的高性价比基线。
-3. **Trust Region 存在明确的“熵控制甜点区（Goldilocks Zone: $H \approx 0.08\text{–}0.12$）”**：
-   - **单开 `C1 (clip-higher 0.28)` 在无 Dynamic Sampling 时反而负增益（`-1.2 pp`，与 `N1` 组合 `N1C1` 更跌 `-1.9 pp`）**：它把策略熵从 `0.044` 过度吹高到 **`0.363`（8.3× 膨胀且后期持续上扬）**，牺牲了 `avg@16` 的收敛锐度。
-   - **真正稳健的赢家是平滑保熵机制——`CISPO (C2 / C2u2)` 与 `DPPO-TV (C3_0.05)`**：两者把末端熵精准控制在 **`0.088–0.119`**（约为 `G0` 的 2–2.7×，既不塌缩也不发散），单因素即带来 **`+1.1 ~ +1.7 pp`** 显著增益，其中 **`C3_0.05` (DPPO-TV)** 在 E1 中同时实现了 MATH-500 与 AIME 的双基准 `pass@256` 净扩张！
-4. **最佳组合 Recipe 叠加有效**：把“去长度偏置（`N1`）+ 稳健保熵（`CISPO`）”叠加后，**`R_cispo (69.2%, +2.5 pp [+1.0, +4.0])`** 与 **`A1N1C2 (69.0%, +2.2 pp [+0.9, +3.5])`** 包揽 1.7B 全场冠亚军，`MATH-500 greedy` 突破 **72.0% / 72.4%**，`AMC23` 跃升至 **44.8% / 43.1%**。
-
-至此，从第 2 章的基础建模到第 7 章的前沿去偏，我们已经走完了整条技术演进长链。最后一章我们将所有算法浓缩进一个统一的四旋钮数学框架，汇总 Tier-M 4B 旗舰结果与全部 68 次 Tier-S 训练的算力–精度全景，并给出面向实际工程的选型指南。
 
 ---
 
 ### Takeaway
 
-- **基线无偏性真相**：RLOO 严格无偏，且与去 $\sigma_G$ 的组均值仅差常数因子 $\frac{G-1}{G}$（E7 中 `A1 67.0%` vs `A2 66.9%` 实证重合）；在分布干净的混合池上，去掉 $\sigma_G$ 本身对精度近乎中性，但能与长度归一化协同大幅压低截断率。
-- **消除长度偏置是最稳健的单因素收益**：原版 GRPO 逐序列除以 $|y_i|$ 会把错答拉膨至正解的 2.41×；改用词元级均值（**DAPO `N1`**）或固定常数分母（**Dr.GRPO `N2`**）可立竿见影地带来 `+1.4 ~ +1.5 pp` 显著提分并将截断率减半以上。
-- **守住熵的 Goldilocks 甜点区（0.08–0.12）**：无 Dynamic Sampling 时盲目调高 `Clip-Higher (0.28)` 容易导致熵过度膨胀（`0.363`）并掉分；采用 **CISPO** 或 **DPPO-TV** 将末端熵稳在 `0.09–0.12`，再与 `N1` 叠加，可稳定收获 `+2.2 ~ +2.5 pp` 的全场最高增益。
+- **长度归一化是最稳健的单因素改进**：在 GRPO 上改用 **token-mean**（或 Dr.GRPO 的固定分母 $L_{\max}$）能有效抑制错误回答的长度膨胀与截断率，并在三个随机种子下均带来稳定增益。
+- **更新规则与熵控制需要配合验证**：无 Dynamic Sampling 时单开 `Clip-Higher (0.28)` 容易引起熵过度膨胀并掉分；改用 **CISPO** 或 **DPPO-TV** 能更稳健地保留梯度并取得更高上限。
+- **改动并非线性可加**：叠加多项改动（例如同时去掉组内标准差与修改 loss aggregation）时，收益可能相互抵消，仍需通过交叉消融重新对照。
