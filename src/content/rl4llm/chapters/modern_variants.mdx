@@ -208,9 +208,11 @@ $$
 
 这样 Dr.GRPO 对应的目标函数为
 
+<Wide>
 $$
 \mathcal{J}_{\mathrm{Dr.GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{G \cdot L_{\max}}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|} \min\left(r_{i,t}(\theta)\tilde{A}_i,\mathrm{clip}\left(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\right)\tilde{A}_i\right)\right]
 $$
+</Wide>
 
 这里 $L_{\max}$ 是一个常数用于控制 token loss.
 
@@ -230,9 +232,11 @@ DAPO (Decoupled Clip and Dynamic sAmpling Policy Optimization, [@DAPO]) 从计�
 
 第二点改进是改变 loss aggregation 计算方式，原始 GRPO 在 sample level 来计算 loss, 这就到只不同长度的 sequence 的贡献程度不一样，long sequence 对整体的贡献更低, 为了解决这个问题， DAPO 提出在 prompt 层面进行归一化，保证同一个 group 内，不同 rollout 中的每个 token 对最终 loss 的贡献程度一致，这样，DAPO 的目标函数就变成了
 
+<Wide>
 $$
 \mathcal{J}_{\mathrm{DAPO}}(\theta) =\mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\left[\frac{1}{\sum_{i=1}^G|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\left(\min\left(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\left(r_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\right)\hat{A}_{i,t}\right)\right]\right]
 $$
+</Wide>
 
 第三点改进是 clip higher, DAPO 发现 GRPO 随着训练进行，entropy 下降很快，这限制了模型的探索能力，为了解决这个问题，DAPO 提出使用更大的 uppper clip bound, 作者认为更大的 upper clip bound 可以有效提高模型的探索能力。因此，DAPO 使用 $\epsilon_{\mathrm{low}}$ 和 $\epsilon_{\mathrm{high}}$ 来分别控制 clip lower/upper bound.
 
@@ -244,6 +248,7 @@ $$
 
 最终，DAPO 的优化目标如下所示
 
+<Wide>
 $$
 \htmlId{DAPO_objective}{\begin{equation}
 \begin{aligned}
@@ -252,6 +257,7 @@ $$
 \end{aligned}
 \end{equation}}
 $$
+</Wide>
 
 ---
 
