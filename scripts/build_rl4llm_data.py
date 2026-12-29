@@ -5,13 +5,11 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from pathlib import Path
 from typing import Any
 
 SRC_DIR = Path("/Users/maosong1/Downloads/rl4llm/blog_results")
 DATA_JSON = SRC_DIR / "data" / "blog_metrics.json"
-BLOG_MD = SRC_DIR / "BLOG_RESULTS.md"
 OUT_DIR = Path("/Users/maosong1/MaoSong2022.github.io/src/assets/data/rl4llm")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -110,42 +108,6 @@ def save_json(name: str, obj: Any) -> None:
     p = OUT_DIR / name
     p.write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False))
     print(f"Wrote {p.name} ({p.stat().st_size / 1024:.1f} KB)")
-
-
-def parse_e7_ci_from_md() -> dict[str, tuple[float, float, float]]:
-    """Parse exact paired bootstrap 95% CIs from BLOG_RESULTS.md."""
-    text = BLOG_MD.read_text()
-    ci_map: dict[str, tuple[float, float, float]] = {}
-    arm_alias = {
-        "A1": "E7_A1",
-        "A2": "E7_A2",
-        "RFPP_G1": "E7_RFPP_G1",
-        "N1": "E7_N1",
-        "N2": "E7_N2",
-        "C1": "E7_C1",
-        "C2": "E7_C2",
-        "C2u2": "E7_C2u2",
-        "C3_0.05": "E7_C3_0.05",
-        "A1N1": "E7_A1N1",
-        "N1C1": "E7_N1C1",
-        "R_dr": "E7_R_dr",
-        "A1N1C2": "E7_A1N1C2",
-        "R_cispo": "E7_R_cispo",
-    }
-    for line in text.splitlines():
-        if not line.startswith("|"):
-            continue
-        parts = [p.strip() for p in line.strip("|").split("|")]
-        if len(parts) < 6:
-            continue
-        raw_arm = parts[1].replace("**", "").strip("` ")
-        if raw_arm not in arm_alias:
-            continue
-        delta_cell = parts[5].replace("**", "").replace("\\*", "").replace("*", "").strip()
-        m = re.match(r"([+-]?\d+\.?\d*)\s*\[\s*([+-]?\d+\.?\d*)\s*,\s*([+-]?\d+\.?\d*)\s*\]", delta_cell)
-        if m:
-            ci_map[arm_alias[raw_arm]] = (float(m.group(1)), float(m.group(2)), float(m.group(3)))
-    return ci_map
 
 
 def build_e1(bundle: dict) -> None:
@@ -505,58 +467,6 @@ def build_e6(bundle: dict) -> None:
 def build_e7(bundle: dict) -> None:
     recs = bundle["run_records"]
     curves = bundle["curves"]
-    ci_map = parse_e7_ci_from_md()
-
-    g0_sub = [r for r in recs if r["tier"] == "S" and r["arm"] == "E6_G0"]
-    g0_base = {
-        "math500_avg16": r2(mean_vals([r["math500_avg16"] for r in g0_sub])),
-        "aime_avg": r2(mean_vals([(r["aime24_avg16"] + r["aime25_avg16"] + r["aime26_avg16"]) / 3.0 for r in g0_sub])),
-        "amc23": r2(mean_vals([r["amc23_avg16"] for r in g0_sub])),
-    }
-
-    items_spec = [
-        ("E7_A1", "A1: No Std Norm (3s)", "Advantage", "#2563eb", "去掉 σ_G (Dr.GRPO adv)"),
-        ("E7_A2", "A2: RLOO Adv", "Advantage", "#2563eb", "RLOO 留一基线 (G/(G-1) 缩放)"),
-        ("E7_RFPP_G1", "RFPP (G=1, global norm)", "Advantage", "#2563eb", "REINFORCE++ 全局归一，无需组采样"),
-        ("E7_N1", "N1: Token-Mean (3s)", "Length Norm", "#0d9488", "DAPO 词元级均值，消除长错答偏置"),
-        ("E7_N2", "N2: Fixed L_max (Dr.GRPO)", "Length Norm", "#0d9488", "固定分母 ÷ L_max，AIME 三年均值全场最高"),
-        ("E7_C1", "C1: Clip-Higher 0.28 (3s)", "Trust Region", "#ea580c", "单开 ε_high=0.28，无 Dynamic Sampling 致熵膨胀"),
-        ("E7_C2", "C2: CISPO ε=0.2 (3s)", "Trust Region", "#ea580c", "截断 IS 权重保留梯度，熵稳在 0.088"),
-        ("E7_C2u2", "C2u2: CISPO upper=2.0", "Trust Region", "#ea580c", "CISPO 放宽上界至 2.0，显著 +1.4 pp"),
-        ("E7_C3_0.05", "C3: DPPO-TV δ=0.05", "Trust Region", "#ea580c", "TV 散度信赖域，双基准 pass@256 净扩张"),
-        ("E7_A1N1", "A1+N1 (3s)", "Recipes", "#7c3aed", "去 σ_G + token-mean，截断率压至 1.41%"),
-        ("E7_N1C1", "N1+C1", "Recipes", "#7c3aed", "token-mean + Clip-Higher，熵膨胀至 0.398"),
-        ("E7_R_dr", "R_dr (A1+N2, Dr.GRPO)", "Recipes", "#7c3aed", "Dr.GRPO 完整配方"),
-        ("E7_A1N1C2", "A1+N1+C2 (CISPO recipe)", "Recipes", "#7c3aed", "A1 + N1 + CISPO，1.7B 亚军 (+2.2 pp)"),
-        ("E7_R_cispo", "R_cispo (C2+N1+0.28)", "Recipes", "#7c3aed", "CISPO + N1 + 0.28，1.7B 冠军 (+2.5 pp)"),
-    ]
-    forest_items = []
-    for arm, label, group, color, desc in items_spec:
-        sub = [r for r in recs if r["tier"] == "S" and r["arm"] == arm]
-        val, lo, hi = ci_map[arm]
-        forest_items.append({
-            "arm": arm,
-            "label": label,
-            "group": group,
-            "color": color,
-            "desc": desc,
-            "n_seeds": len(sub),
-            "delta": val,
-            "ci_lo": lo,
-            "ci_hi": hi,
-            "sig": bool(lo > 0 or hi < 0),
-            "math500_avg16": r2(mean_vals([r["math500_avg16"] for r in sub])),
-            "math500_greedy": r2(mean_vals([r["math500_greedy"] for r in sub])),
-            "aime24": r2(mean_vals([r["aime24_avg16"] for r in sub])),
-            "aime25": r2(mean_vals([r["aime25_avg16"] for r in sub])),
-            "aime26": r2(mean_vals([r["aime26_avg16"] for r in sub])),
-            "aime_avg": r2(mean_vals([(r["aime24_avg16"] + r["aime25_avg16"] + r["aime26_avg16"]) / 3.0 for r in sub])),
-            "amc23": r2(mean_vals([r["amc23_avg16"] for r in sub])),
-            "cap_hit": r2(mean_vals([r["cap_hit_rate"] for r in sub])),
-            "entropy_end": r3(mean_vals([r["sys"]["entropy_final"] for r in sub])),
-        })
-
-    save_json("e7_forest.json", {"baseline_g0": g0_base, "items": forest_items})
 
     # E7 mechanisms: length bias + entropy curves
     arms_l = [
