@@ -226,14 +226,14 @@
           .attr("x", iw / 2)
           .attr("y", ih + 38)
           .attr("text-anchor", "middle")
-          .text("采样次数 k（log₂ 刻度）");
+          .text("k");
         g.append("text")
           .attr("class", "axis-title")
           .attr("transform", "rotate(-90)")
           .attr("x", -ih / 2)
           .attr("y", -40)
           .attr("text-anchor", "middle")
-          .text("Unbiased pass@k (%)");
+          .text("pass@k (%)");
 
         const baseVals = specs[0].vals;
         const grpoVals = specs[1].vals;
