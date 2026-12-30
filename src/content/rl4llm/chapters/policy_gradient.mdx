@@ -95,7 +95,7 @@ $$
 
 首先我们介绍 baseline invariance, 一个用于 variance reduction 的关键性质：
 
-<Theorem variant="proposition" title="Baseline Invariance of Policy Gradient">
+<Theorem variant="proposition" title="Baseline Invariance Property" id="baseline-invariance">
 
 对任意仅依赖状态 $s_t$ 的函数 $b: \mathcal{S} \to \mathbb{R}$，恒有：
 
@@ -174,7 +174,7 @@ $$
 \end{equation}}
 $$
 
-advantage function 体现在能够评估当前 action 的好坏，由于 $V^{\pi_\theta}(s_t)$ 代表当前状态 $s_t$ 所能够获取的平均奖励，因此 advantage function 便说明了当前动作 $a_t$ 的相对好坏：
+advantage function 体现在能够评估当前 action 的好坏，由于 $V^{\pi_\theta}(s_t)$ 代表当前状态 $s_t$ 所能够获取的平均奖励，因此 advantage function 便说明了当前动作 $y_t$ 的相对好坏：
 
 - 若 $A^{\pi_\theta}(s_t, y_t) > 0$, 则说明当前动作能够获取平均水平以上的 reward, 应该提高其概率
 - 若 $A^{\pi_\theta}(s_t, y_t) < 0$, 则说明当前动作低于平均水平，应该降低其概率
@@ -185,7 +185,7 @@ advantage function 体现在能够评估当前 action 的好坏，由于 $V^{\pi
 
 1. REINFORCE: 直接使用轨迹奖励 $R_i$.
 2. EMA: 使用历史 batch 平均奖励的指数移动平均 $b_k = \alpha b_{k-1} + (1 - \alpha)\bar{R}_k$ 作为与状态无关的全局基线，即 $\hat{A}_i = R_i - b_k$.
-3. RLOO: 对同一道题采样 $G$ 条轨迹，用其余 $G-1$ 条轨迹的平均奖励作为当前轨迹的无偏留一基线，即 $\hat{A}_i = R_i - \frac{1}{G-1}\sum_{j \neq i} R_j$, 详情见 [RLOO](##rloo)
+3. RLOO: 对同一道题采样 $G$ 条轨迹，用其余 $G-1$ 条轨迹的平均奖励作为当前轨迹的无偏留一基线，即 $\hat{A}_i = R_i - \frac{1}{G-1}\sum_{j \neq i} R_j$, 详情见 [RLOO](#rloo)
 4. Value function: 训练一个价值网络 $V_\phi(s_t)$ 估计当前状态的期望回报，即 $\hat{A}_t = R - V_\phi(s_t)$.
 
 实验结果如下表所示：

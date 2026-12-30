@@ -56,7 +56,7 @@ $$
 <Wide>
 $$
 \htmlId{GRPO_objective}{\begin{equation}
-\mathcal{J}_{\mathrm{GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\!\left(\min\!\Big(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\big(r_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_{i,t}\Big) - \beta\, D_{\mathrm{KL}}\!\left(\pi_{\theta}\parallel \pi_{\mathrm{ref}}\right)\right]\right]
+\mathcal{J}_{\mathrm{GRPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x)}\!\left[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\!\left(\min\!\Big(r_{i,t}(\theta)\hat{A}_{i,t},\; \mathrm{clip}\big(r_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_{i,t}\Big) - \beta\, D_{\mathrm{KL}}\!\left(\pi_{\theta}\parallel \pi_{\mathrm{ref}}\right)\right)\right]
 \end{equation}}
 $$
 </Wide>

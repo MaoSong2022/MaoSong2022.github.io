@@ -74,7 +74,7 @@ $$
 虽然我们给出了 performance difference 的定义，但是我们无法直接基于 performance difference 来优化 $\pi_\theta$, 我们将 policy difference 展开得到
 
 $$
-\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim \textcolor{red}{d^{\pi_{\theta}}},a_t\sim\textcolor{red}{\pi_{\theta}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim \textcolor{red}{d^{\pi_{\theta}}},\, y_t\sim\textcolor{red}{\pi_{\theta}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
 可以看到 policy difference 仍然依赖当前策略的状态分布与动作采样。为了解决这个问题，TRPO 使用了 importance sampling 和 trust region 两个技巧。
@@ -86,7 +86,7 @@ $$
 第一个改进是通过 importance sampling 来转换采样分布从而解决动作采样需要依赖当前 target policy 的问题，TRPO 利用 importance sampling 将 action/token level 的 performance difference 改写成如下形式：
 
 $$
-\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim d^{\pi_{\theta}},a_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T}\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+\mathcal{J}(\pi_{\theta}) - \mathcal{J}(\pi_{\theta_{\mathrm{old}}}) = \mathbb{E}_{s_t\sim d^{\pi_{\theta}},\, y_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T}\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
 可以看到通过 importance sampling, 这里我们动作采样的分布基于 $\pi_{\theta_{\mathrm{old}}}$ 而不是 $\pi_{\theta}$. $\pi_{\theta}$ 只需要计算每个 action/token 的概率即可。
@@ -94,7 +94,7 @@ $$
 第二个改进是将 $\pi_{\theta}$ 的状态分布 $d^{\pi_{\theta}}$ 近似替换为 $\pi_{\theta_{\mathrm{old}}}$ 的状态分布 $d^{\pi_{\theta_{\mathrm{old}}}}$, 通过这个替换，我们得到了 TRPO 的 surrogate objective:
 
 $$
-\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{s_t\sim \textcolor{blue}{d^{\pi_{\theta_{\mathrm{old}}}}},a_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
+\mathcal{L}_{\mathrm{surr}}(\theta; \theta_{\mathrm{old}}) := \mathbb{E}_{s_t\sim \textcolor{blue}{d^{\pi_{\theta_{\mathrm{old}}}}},\, y_t\sim\textcolor{blue}{\pi_{\theta_{\mathrm{old}}}(\cdot\mid s_t)}}\left[\sum_{t=1}^{T} \frac{\pi_\theta(y_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(y_t \mid s_t)} A^{\pi_{\theta_{\mathrm{old}}}}(s_t, y_t)\right]
 $$
 
 容易验证，当 $\theta = \theta_{\mathrm{old}}$ 时, 我们有
@@ -115,7 +115,7 @@ $$
 
 <Theorem title="Monotonic Policy Improvement Bound" id="trpo_bound">
 
-在 finite horizon MDP（$\gamma \in (0, 1)$）设定下，令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
+在 infinite horizon discounted MDP（$\gamma \in (0, 1)$）设定下，令 $\xi = \max_{s, y}|A^{\pi_{\theta_{\mathrm{old}}}}(s, y)|$，新旧策略的 performance difference 满足如下全局下界 [@Kakade2002; @TRPO]：
 
 $$
 \begin{aligned}

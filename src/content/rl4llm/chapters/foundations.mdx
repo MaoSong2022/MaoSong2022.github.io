@@ -33,7 +33,7 @@ Finite horizon MDP 由四元组 $(\mathcal{S}, \mathcal{A}, p_1, p)$ 描述：
 3. Initial state：environment 初始状态 $s_1 \sim p_1(\cdot)$.
 4. Action：第 $t$ 步 agent 动作 $a_t \in \mathcal{A}$.
 5. Policy：agent 生成动作的策略 $\pi$, $a_t \sim \pi(\cdot \mid s_t)$, 一般我们用参数来表示，即 $\pi_\theta$.
-6. State Transition: environment 基于当前 action 和 state 的变化： $r_t,s_{t+1}\sim p(\cdot,\dot\mid s_t,a_t)$.
+6. State Transition: environment 基于当前 action 和 state 的变化： $r_t,s_{t+1}\sim p(\cdot,\cdot\mid s_t,a_t)$.
 7. Markov property：状态 $s_{t+1}$ 与奖励 $r_t \in \mathbb{R}$ 仅依赖当前 $(s_t, a_t)$，与历史条件独立：
    $$
    \htmlId{markov_property}{\begin{equation}
@@ -64,7 +64,7 @@ $$
 | Action           | $a_t \in \mathcal{A}$      | $y_t \in \mathcal{V}$                 |
 | Policy           | $\pi_\theta(a_t \mid s_t)$ | $\pi_\theta(y_t \mid x, y_{<t})$      |
 | State Transition | $p(s_{t+1} \mid s_t, a_t)$ | $s_{t+1} = \mathrm{concat}(s_t, y_t)$ |
-| Reward           | $r_t$                      | $r_t = \mathcal{1}[t=T]R(x, y)$       |
+| Reward           | $r_t$                      | $r_t = \mathbb{I}[t=T]R(x, y)$        |
 
 下图展示了 LLM 与环境的交互过程：
 
@@ -159,7 +159,7 @@ $$
 
 </Definition>
 
-value function 给出了基于当前策略 $\pi$, 当前状态 $s_t$ 的好坏，而 Q function 则给出了基于当前策略 $\pi$ 和当前状态 $s_t$， 执行某个动作 $a_t$ 的好坏。
+value function 给出了基于当前策略 $\pi$, 当前状态 $s_t$ 的好坏，而 Q function 则给出了基于当前策略 $\pi$ 和当前状态 $s_t$， 执行某个动作 $y_t$ 的好坏。
 
 基于 $V^\pi$ 和 $Q^\pi$，我们可以给出 [RL 优化目标](#rl_objective) 的等价表达式。我们代入 $V^\pi$ 的定义，有：
 
@@ -171,7 +171,7 @@ $$
 进一步由 [value function 和 Q function 之间的关系](#relation_V_and_Q), 并代入 $Q^\pi$ 的定义，有：
 
 $$
-\mathcal{J}(\pi)= \mathbb{E}_{\tau \sim \pi}\left[V^{\pi}(s_1)\right]=\mathbb{E}_{\tau \sim \pi}\left[\mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\left[Q^{\pi}(s_t, y_t)\right]\right]=\mathbb{E}_{\tau \sim \pi}\left[Q^{\pi}(s_1, y_1)\right]
+\mathcal{J}(\pi)= \mathbb{E}_{\tau \sim \pi}\left[V^{\pi}(s_1)\right]=\mathbb{E}_{\tau \sim \pi}\left[\mathbb{E}_{y_1 \sim \pi(\cdot \mid s_1)}\left[Q^{\pi}(s_1, y_1)\right]\right]=\mathbb{E}_{\tau \sim \pi}\left[Q^{\pi}(s_1, y_1)\right]
 $$
 
 因此，我们就得到了基于 $V^\pi$ 和 $Q^\pi$ 的 RL 优化目标：

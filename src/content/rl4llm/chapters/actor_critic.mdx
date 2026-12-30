@@ -29,7 +29,7 @@ $$
 由 value function 定义
 
 $$
-V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t(\tau) \mid s_t]
+V^{\pi_\theta}(s_t) = \mathbb{E}_{\tau \sim \pi_\theta}[G_t(\tau) \mid s_t]
 $$
 
 我们可以通过多次采样轨迹，然后使用 Monte Carlo 来估计梯度：
@@ -45,13 +45,13 @@ Monte Carlo 的好处是无偏估计，缺点是必须整条轨迹结束之后�
 第二种思路是基于 value function 的递推性质，由回报递推 $G_t = r_t + G_{t+1}$ 与 [Markov property](#markov_property)，我们对 value function 的定义
 
 $$
-V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]
+V^{\pi_\theta}(s_t) = \mathbb{E}_{\tau \sim \pi_\theta}[G_t \mid s_t]
 $$
 
 做单步条件期望展开，就有：
 
 $$
-V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + V^{\pi_\theta}(s_{t+1}) \mid s_t]
+V^{\pi_\theta}(s_t) = \mathbb{E}_{\tau \sim \pi_\theta}[r_t + V^{\pi_\theta}(s_{t+1}) \mid s_t]
 $$
 
 TD learning 的核心就是用当前网络对下一步的预测来更新对当前步的预测， 具体做法就是将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$, 然后构造 **TD Target** $\overline{V}_t$
