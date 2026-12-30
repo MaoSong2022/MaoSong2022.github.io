@@ -6,17 +6,13 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ## Actor-Critic Methods
 
-<span id="actor-critic-methods"></span>
+上一节中，我们介绍了使用 value function 作为 baseline 来降低 policy gradient 的 variance, 得到了基于 advantage 的 [优化目标](#rl_objective_advantage).本节我们将同时更新 policy model 和 value model 来达到共同进化的效果，即 actor critic methods.
 
-上一章末尾留下了一个核心问题：在仅有终端对错奖励 $R(x, y)$ 的长序列生成中，整句蒙特卡洛回报无法区分“前半程精彩推导”与“最后一步粗心算错”，且采样方差随剩余序列长度累积。要计算真正的逐词元优势函数 $A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)$，我们需要一个神经网络 $V_\phi(s_t)$ 来拟合当前策略在任意前缀 $s_t = (x, y_{<t})$ 处的状态价值 $V^{\pi_\theta}(s_t)$。
-
-本章首先按需解决**“固定当前策略 $\pi_\theta$，如何用函数逼近训练价值网络 $V_\phi(s_t)$”**（即策略评估，Policy Evaluation），随后将其与策略梯度无缝合流，导出支撑现代 RLHF PPO 的 **Advantage Actor-Critic (A2C)** 与 **广义优势估计（GAE）** [@GAE]。
-
----
+我们先介绍如何更新 value model (critic), 然后我们将 critic update 与 上一节的 policy model (actor) 结合起来得到 actor-critic (A2C) methods, 最后我们结合 GAE 得到 advantage Actor-Critic (A2C) methods.
 
 ### Value Function Estimation
 
-在 LLM 中，前缀状态空间 $|\mathcal{V}|^{t-1}$ 随长度指数爆炸，不可能像网格世界那样建表或求解线性方程组，必须使用参数化神经网络 $V_\phi: \mathcal{S} \to \mathbb{R}$ 在不同语义前缀之间共享表示。理想情况下，我们希望最小化策略诱导状态访问分布 $d^{\pi_\theta}$ 上的均方价值误差：
+我们考虑通过 value model $V_{\phi}$ 来近似一个 value function $V^{\pi_{\theta}}(s_t)$, 这里 $\pi$ 是一个固定的 policy, 这是一个 regression 问题，一般我们会使用 MSE 作为目标函数：
 
 $$
 \htmlId{value_estimation_objective}{\begin{equation}
@@ -24,32 +20,54 @@ $$
 \end{equation}}
 $$
 
-由于真实的 $V^{\pi_\theta}(s_t)$ 未知，根据用什么采样信号替代监督目标 $V^{\pi_\theta}(s_t)$，形成了**蒙特卡洛回归（Monte Carlo）**与**时序差分自举（Temporal-Difference, TD）**两条基本路径。
+这里 $d^{\pi_\theta}$ 是 $s_t$ 在 $\pi_{\thea}$ 下的概率分布，一般有 uniform 或者 stationary 两种形式，我们在本文不做过多介绍。
+
+为了解决这个优化问题，我们有 Monte Carlo 和 Temporal difference learning 两种方法。
 
 #### Monte Carlo Estimation
 
-由定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t(\tau) \mid s_t]$，整条轨迹跑完后的实测回报 $G_t(\tau)$ 是 $V^{\pi_\theta}(s_t)$ 的无偏样本。因此最直接的做法是用 $G_t(\tau)$ 作为回归标签：
+由 value function 定义
 
 $$
-\nabla_\phi \mathcal{L}_{\mathrm{MC}}(\phi) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\big(V_\phi(s_t) - G_t(\tau)\big)\nabla_\phi V_\phi(s_t)\right].
+V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t(\tau) \mid s_t]
 $$
 
-MC 回归的优点是监督目标**无自举偏差**（不依赖 $V_\phi$ 自身的当前预测）；缺点则是必须等整条序列生成结束，且 $G_t(\tau)$ 叠加了 $t$ 之后成百上千步续写的全部随机性，目标方差很大。
+我们可以通过多次采样轨迹，然后使用 Monte Carlo 来估计梯度：
+
+$$
+\nabla_\phi \mathcal{L}_{\mathrm{MC}}(\phi) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T}\big(V_\phi(s_t) - G_t(\tau)\big)\nabla_\phi V_\phi(s_t)\right]
+$$
+
+Monte Carlo 的好处是无偏估计，缺点是必须整条轨迹结束之后才能使用，并且方差很大
 
 #### Temporal-Difference Learning
 
-由回报递推 $G_t = r_t + G_{t+1}$ 与 [马尔可夫性](#markov_property)，对状态价值定义 $V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]$ 做单步条件期望展开，立刻得到相邻时间步之间的自洽递推关系（Bellman 期望递推）：$V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + V^{\pi_\theta}(s_{t+1}) \mid s_t]$。**时序差分学习（TD Learning）**的核心洞察是“用当前网络对下一步的预测来更新对当前步的预测”（Bootstrapping）——将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$，构造一步 **TD Target** $\overline{V}_t$ 与 **TD Residual（TD 残差）** $\delta_t$：
+第二种思路是基于 value function 的递推性质，由回报递推 $G_t = r_t + G_{t+1}$ 与 [Markov property](#markov_property)，我们对 value function 的定义
+
+$$
+V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t]
+$$
+
+做单步条件期望展开，就有：
+
+$$
+V^{\pi_\theta}(s_t) = \mathbb{E}^{\pi_\theta}[r_t + V^{\pi_\theta}(s_{t+1}) \mid s_t]
+$$
+
+TD learning 的核心就是用当前网络对下一步的预测来更新对当前步的预测， 具体做法就是将未知的 $V^{\pi_\theta}(s_{t+1})$ 替换为当前网络输出 $V_\phi(s_{t+1})$, 然后构造 **TD Target** $\overline{V}_t$
 
 $$
 \overline{V}_t := \begin{cases}
 r_t + V_\phi(s_{t+1}), & t < T, \\
-r_T, & t = T \text{ (terminal)},
+r_T, & t = T, & t=T
 \end{cases}
-\qquad
-\delta_t := \overline{V}_t - V_\phi(s_t) = r_t + V_\phi(s_{t+1}) - V_\phi(s_t),
 $$
 
-其中约定终止边界 $V_\phi(s_{T+1}) \equiv 0$。
+与 **TD Residual（TD 残差）** $\delta_t$
+
+$$
+\delta_t := \overline{V}_t - V_\phi(s_t) = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)
+$$
 
 在用深度学习框架实现 TD 回归时，有一个极其经典且致命的自动求导陷阱：如果我们把 $\frac{1}{2}(V_\phi(s_t) - (r_t + V_\phi(s_{t+1})))^2$ 直接交给 `loss.backward()`，反向传播会同时沿着 $V_\phi(s_t)$ **和**目标项 $V_\phi(s_{t+1})$ 求导：
 
@@ -100,10 +118,10 @@ $$
 
 <Wide>
 
-| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                          |                自举偏差（Bias）                |      采样方差（Variance）      |
-| :-------------------------------------------- | :---------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
-| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$                        |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
-| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t)$        |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
+| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                           |                自举偏差（Bias）                |      采样方差（Variance）      |
+| :-------------------------------------------- | :----------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
+| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$                         |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
+| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t)$         |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
 | **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t} r_{t+\ell} - V_\phi(s_t)$ | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
 
 </Wide>
@@ -227,13 +245,13 @@ def compute_masked_gae(
 
 固定每批更新 1 次（$K = 1$），分别改变 $\lambda$ 与加入 Critic Warmup 的配对消融结果如下（**†** 表示单随机种子，括号内为相同随机种子下相对基线的差值）：
 
-| Method | MATH-500 | AMC 2023 |
-| :---: | :---: | :---: |
-| **PPO（GAE $\lambda = 0.95$，$K = 1$）** | **45.77%** | **21.30%** |
-| + TD(0)（$\lambda = 0$） | 0.02% (−45.74) | 0.00% (−21.30) |
-| + GAE $\lambda = 0.90$<sup>†</sup> | 15.90% (−44.86) | 13.91% (−16.40) |
-| + Monte Carlo（$\lambda = 1$）<sup>†</sup> | 64.76% (+4.00) | 35.94% (+5.63) |
-| + Critic Warmup（20 步）<sup>†</sup> | 54.34% (−6.42) | 26.41% (−3.90) |
+|                   Method                   |    MATH-500     |    AMC 2023     |
+| :----------------------------------------: | :-------------: | :-------------: |
+|  **PPO（GAE $\lambda = 0.95$，$K = 1$）**  |   **45.77%**    |   **21.30%**    |
+|          + TD(0)（$\lambda = 0$）          | 0.02% (−45.74)  | 0.00% (−21.30)  |
+|     + GAE $\lambda = 0.90$<sup>†</sup>     | 15.90% (−44.86) | 13.91% (−16.40) |
+| + Monte Carlo（$\lambda = 1$）<sup>†</sup> | 64.76% (+4.00)  | 35.94% (+5.63)  |
+|    + Critic Warmup（20 步）<sup>†</sup>    | 54.34% (−6.42)  | 26.41% (−3.90)  |
 
 注意在相同随机种子下，单独把 $\lambda$ 改为 1 使分数从 60.76% 升至 64.76%，而单独加入 Critic Warmup 反而降至 54.34%（若直接拿三组种子的基线均值 45.77% 对比，会得出相反的结论）。
 
