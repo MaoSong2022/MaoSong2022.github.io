@@ -11,14 +11,18 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ### Markov Decision Process
 
-RL 通过 MDP (Markov Decision Process) 来描述 agent 与 environment 之间的交互：在时刻 $t$, agent 基于 environment 的 state/observation 和策略来执行 action, 环境基于 action 反馈 reward 并转移到下一状态。下图展示了这种交互：
+RL 通过 MDP (Markov Decision Process) 来描述 agent 与 environment 之间的交互：
+
+> 在时刻 $t$, agent 基于 environment 的 state/observation 和策略来执行 action, 环境基于 action 反馈 reward 并转移 (transit) 到下一时刻的 state.
+
+下图展示了这种交互：
 
 <HtmlEmbed
   src="embeds/rl-framework.html"
   title="Interaction Between Agent and Environment"
 />
 
-由于本文主要关注 LLM 场景下的 RL, 因此我们仅考虑 finite horizon MDP, 并且我们将 discount factor $\gamma$ 定义为 $1$, finite horizon MDP 定义如下所示
+由于本文主要关注 LLM 场景下的 RL, 因此**我们仅考虑 finite horizon MDP, 并且我们将 discount factor $\gamma$ 定义为 $1$**, finite horizon MDP 定义如下所示
 
 <Definition term="Finite Horizon MDP">
 
@@ -39,7 +43,7 @@ Finite horizon MDP 由四元组 $(\mathcal{S}, \mathcal{A}, p_1, p)$ 描述：
 
 </Definition>
 
-Finite horizon MDP 描述了通用 RL 的 components, 下一节我们将要基于这个定义来描述 LLM.
+Finite horizon MDP 描述了通用 RL 的组成内容，下一节我们将要基于这个定义来描述 LLM.
 
 ### Connection with LLM
 
@@ -69,11 +73,11 @@ $$
   title="Illustration of LLM as a Token-level MDP"
 />
 
-可以看到，LLM 主要特点有以下两点：
+可以看到，LLM 主要有以下三个特点：
 
-1.  state transition 是固定的（通过 concatenation 给出新的状态），这导致 LLM 的状态空间非常大，另一方面，也说明环境非常简单，甚至可以说没有环境。
-2.  reward 比较稀疏，中间的 token/action reward 为 0, 仅在完成输出之后才获得 reward.
-3.  action space 非常大，通常 LLM 的 action space/vocabulary size 很大 (100k-200k), 这导致 tabular based methods 计算复杂度过高，并且相应的 state space 大小也指数级增长。
+1.  state transition 固定（通过 concatenation 给出新的状态），另一方面，也说明 LLM 场景下的环境非常简单，甚至可以说没有环境。
+2.  reward 比较稀疏，中间的 token reward 为 0, 仅在完成输出之后才获得 reward.
+3.  action space 非常大，通常 LLM 的 action space/vocabulary size 很大 (100k-200k), 并且相应的 state space 大小也指数级增长，因此 tabular based methods 已经不再适用。
 
 ### RL Optimization Objective
 
@@ -81,7 +85,7 @@ $$
 
 <Definition term="Trajectory and Return" id="trajectory_def">
 
-一条长度为 $T$ 的轨迹定义为
+一条长度为 $T$ 的 **轨迹 (trajectory/rollout)** 定义为
 
 $$
 \tau = (s_1, y_1, r_1, s_2, y_2, r_2, \dots, s_T, y_T, r_T, s_{T+1})
@@ -93,21 +97,21 @@ $$
 p(\tau) = p_1(s_1) \prod_{t=1}^{T} \pi(y_t \mid s_t)\, p(r_t, s_{t+1} \mid s_t, y_t).
 $$
 
-可以看到 $\tau$ 与初始分布 $s_1$, policy $\pi$ 和状态转移函数 $p(\cdot,\cdot\mid s_t, y_t)$ 相关，因此我们可以将轨迹表示为 $\tau\sim(p_1,\pi, p)$.
+可以看到 $\tau$ 与初始分布 $s_1$, policy $\pi$ 和状态转移函数 $p(\cdot,\cdot\mid s_t, y_t)$ 相关，因此我们可以将轨迹表示为 $\tau\sim(p_1,\pi, p)$, 在不影响理解的情况下，我们可以进一步简化为 $\tau\sim\pi$.
 
-我们从第 $t$ 步起的 return to go 定义为：
+我们从第 $t$ 步起的 **return to go** 定义为：
 
 $$
 G_t(\tau) := \sum_{k=t}^{T} r_k, \quad t = 1, \dots, T.
 $$
 
-特别地，整条轨迹 $\tau$ 的 return 为
+特别地，整条轨迹 $\tau$ 的 **return** 为
 
 $$
 R(\tau) := G_1(\tau) = \sum_{t=1}^{T} r_t
 $$
 
-已知，相邻两步的 return to go 满足如下线性递推关系：
+易知，相邻两步的 return to go 满足如下线性递推关系：
 
 $$
 G_t(\tau) = r_t + G_{t+1}(\tau),\quad t=1,\dots,T-1
@@ -119,7 +123,7 @@ $$
 
 $$
 \htmlId{rl_objective}{\begin{equation}
-\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim (p_1, \pi, p)}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} r_t\right].
+\max_{\pi}\ \mathcal{J}(\pi) := \mathbb{E}_{\tau \sim \pi}\big[G_1(\tau)\big] = \mathbb{E}_{\tau \sim \pi}\!\left[\sum_{t=1}^{T} r_t\right].
 \end{equation}}
 $$
 
@@ -127,17 +131,17 @@ $$
 
 ### Value Function and Q-Function
 
-上一节我们介绍了 RL 的优化目标，但是直接用 $G_1(\tau)$ 评估策略存在较大方差。为了提供更好的指导，我们想要策略 $\pi$ 在第 $t$ 步状态 $s_t$ 或者具体动作 $y_t$ 的好坏，我们引入 value function (state value function) 与 Q function (action value function, 动作价值函数) 来进行描述
+上一节我们介绍了 RL 的优化目标，尽管我们可以直接用 $G_1(\tau)$ 评估策略好坏，并进行改进，但是这种 Monte Carlo 的方式存在较大方差。为了提供更好的指导，我们想要策略 $\pi$ 在第 $t$ 步状态 $s_t$ 或者具体动作 $y_t$ 的好坏，我们引入 value function (state value function) 与 Q function (action value function, 动作价值函数) 来进行描述
 
 <Definition term="Value Function and Q Function" id="value_q_def">
 
-固定策略 $\pi$，我们定义状态 $s_t$ 的 value function $V^\pi(s_t)$ 为
+固定策略 $\pi$，我们定义状态 $s_t$ 的 **value function $V^\pi(s_t)$** 为
 
 $$
 V^{\pi}(s_t) := \mathbb{E}_{\tau \sim \pi}\left[G_t(\tau) \mid S_t = s_t\right]
 $$
 
-定义状态 $s_t$ 和动作 $y_t$ 的 Q function $Q^\pi(s_t, y_t)$ 为：
+定义状态 $s_t$ 和动作 $y_t$ 的 **Q function $Q^\pi(s_t, y_t)$** 为：
 
 $$
 Q^{\pi}(s_t, y_t) := \mathbb{E}_{\tau \sim \pi}\left[G_t(\tau) \mid S_t = s_t, Y_t = y_t\right],
@@ -146,30 +150,28 @@ $$
 我们记终止状态处 $V^\pi(s_{T+1}) = 0$. 由全期望公式，二者满足如下关系：
 
 $$
-V^{\pi}(s_t) = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\left[Q^{\pi}(s_t, y_t)\right].
+\htmlId{relation_V_and_Q}{
+  \begin{equation}
+    V^{\pi}(s_t) = \mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\left[Q^{\pi}(s_t, y_t)\right].
+  \end{equation}
+}
 $$
 
 </Definition>
 
-value function 给出了基于当前策略 $\pi$, 当前状态的好坏，而 Q function 则给出了基于当前策略 $\pi$ 和当前状态， 执行某个动作的好坏。
+value function 给出了基于当前策略 $\pi$, 当前状态 $s_t$ 的好坏，而 Q function 则给出了基于当前策略 $\pi$ 和当前状态 $s_t$， 执行某个动作 $a_t$ 的好坏。
 
-基于 $V^\pi$ 和 $Q^\pi$，我们可以给出 [RL 优化目标](#rl_objective) 的等价表达式。由全期望公式，我们对初始状态 $s_1 \sim p_1$ 展开条件期望并代入 $V^\pi$ 的定义，有：
-
-$$
-\mathcal{J}(\pi)= \mathbb{E}_{s_1 \sim p_1}\left[\mathbb{E}_{\tau \sim \pi}\left[G_1(\tau) \mid S_1 = s_1\right]\right]
-= \mathbb{E}_{s_1 \sim p_1}\left[V^{\pi}(s_1)\right].
-$$
-
-进一步对初始状态 $s_1 \sim p_1$ 和首步动作 $y_1 \sim \pi(\cdot \mid s_1)$ 展开条件期望并代入 $Q^\pi$ 的定义，有：
+基于 $V^\pi$ 和 $Q^\pi$，我们可以给出 [RL 优化目标](#rl_objective) 的等价表达式。我们代入 $V^\pi$ 的定义，有：
 
 $$
-\begin{aligned}
-  \mathcal{J}(\pi)
-&= \mathbb{E}_{s_1 \sim p_1}\!\left[\mathbb{E}_{y_1 \sim \pi(\cdot \mid s_1)}\left[\mathbb{E}_{\tau \sim \pi}\left[G_1(\tau) \mid S_1 = s_1, Y_1 = y_1\right]\right]\right]\\
-&= \mathbb{E}_{s_1 \sim p_1,\, y_1 \sim \pi(\cdot \mid s_1)}\left[Q^{\pi}(s_1, y_1)\right].
-\end{aligned}
+\mathcal{J}(\pi)= \mathbb{E}_{\tau \sim \pi}\left[\mathbb{E}_{\tau \sim \pi}\left[G_1(\tau) \mid S_1 = s_1\right]\right]
+= \mathbb{E}_{\tau \sim \pi}\left[V^{\pi}(s_1)\right].
+$$
 
+进一步由 [value function 和 Q function 之间的关系](#relation_V_and_Q), 并代入 $Q^\pi$ 的定义，有：
 
+$$
+\mathcal{J}(\pi)= \mathbb{E}_{\tau \sim \pi}\left[V^{\pi}(s_1)\right]=\mathbb{E}_{\tau \sim \pi}\left[\mathbb{E}_{y_t \sim \pi(\cdot \mid s_t)}\left[Q^{\pi}(s_t, y_t)\right]\right]=\mathbb{E}_{\tau \sim \pi}\left[Q^{\pi}(s_1, y_1)\right]
 $$
 
 因此，我们就得到了基于 $V^\pi$ 和 $Q^\pi$ 的 RL 优化目标：
@@ -178,8 +180,8 @@ $$
 \htmlId{rl_objective_vq}{\begin{equation}
 \mathcal{J}(\pi)
 = \mathbb{E}_{\tau \sim \pi}\big[G_1(\tau)\big]
-= \mathbb{E}_{s_1 \sim p_1}\big[V^{\pi}(s_1)\big]
-= \mathbb{E}_{s_1 \sim p_1,\, y_1 \sim \pi(\cdot \mid s_1)}\big[Q^{\pi}(s_1, y_1)\big].
+= \mathbb{E}_{\tau \sim \pi}\left[V^{\pi}(s_1)\right]
+= \mathbb{E}_{\tau \sim \pi}\left[Q^{\pi}(s_1, y_1)\right].
 \end{equation}}
 $$
 
@@ -194,19 +196,15 @@ $$
 
 为了验证这两个猜想，我们分别评估 `Qwen3-4B-Base`、`Qwen3-1.7B-Base` RL 训练前后在 `MATH-500`（500 题）与 `AIME 24/25/26`（90 题）两个 benchmark 上的 `pass@k` 表现，结果如下图所示：
 
-<Note>
-  实验细节与完整数据见配套仓库 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)，后续不再重复说明。
-</Note>
-
 <HtmlEmbed
   src="embeds/rl4llm/e1-passk-sharpening.html"
   caption="RL 训练前后模型 pass@k 变化情况"
 />
 
-从实验结果来说，我们的结论如下：
+实验结果说明
 
 1. RL 可以有效激发模型已有的 reasoning 能力，即带来 `pass@1` 的提升
-2. 是否能够扩展模型能力取决于多个方面，比如对于 1.7B, RL 训练之后 `pass@k` 提升明显，这说明 RL 也可以让模型学习新的能力。逐题比较 1.7B 在 `MATH-500` 上的结果可以发现：GRPO 将 `pass@1` 提高了 **40.26 个百分点**，但每题采样 256 次后与基座同为 479 题（新解出 9 题、同时丢失 9 题）；而采用保熵信赖域的 DPPO-TV 新解出 13 题、仅丢失 7 题，净多解出 **6 道题**。
+2. 是否能够扩展模型能力取决于多个方面，比如对于 1.7B, RL 训练之后 `pass@k` 提升明显，这说明 RL 也可以让模型学习新的能力。对于 4B 来说，RL 对 `pass@k` 的提升有限
 
 ### Takeaway
 
