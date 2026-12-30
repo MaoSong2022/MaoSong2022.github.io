@@ -20,7 +20,7 @@ $$
 \end{equation}}
 $$
 
-这里 $d^{\pi_\theta}$ 是 $s_t$ 在 $\pi_{\thea}$ 下的概率分布，一般有 uniform 或者 stationary 两种形式，我们在本文不做过多介绍。
+这里 $d^{\pi_\theta}$ 是 $s_t$ 在 $\pi_{\theta}$ 下的概率分布，一般有 uniform 或者 stationary 两种形式，我们在本文不做过多介绍。
 
 为了解决这个优化问题，我们有 Monte Carlo 和 Temporal difference learning 两种方法。
 
@@ -59,37 +59,47 @@ TD learning 的核心就是用当前网络对下一步的预测来更新对当�
 $$
 \overline{V}_t := \begin{cases}
 r_t + V_\phi(s_{t+1}), & t < T, \\
-r_T, & t = T, & t=T
+r_T, & t = T.
 \end{cases}
 $$
 
-同时我们定义 TD error 为
+同时我们定义 1-step TD error 为
 
 $$
-\delta_t = V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))
+\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)
 $$
 
-然后我们使用 TD target 来替换 目标函数中的 $V^{\pi_\theta}(s_{t+1})$:
+然后我们使用 TD target $\overline{V}_t$ 来替换目标函数中的真实值 $V^{\pi_\theta}(s_t)$:
 
 $$
-\mathcal{L}_{\mathrm{TD,wrong}}(\theta)=\frac{1}{2}\left[V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))\right]^2
+\mathcal{L}_{\mathrm{TD,wrong}}(\phi)=\frac{1}{2}\left[V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))\right]^2
 $$
 
 在实现的时候，我们通常会加上 stop gradient operator 来保证 TD target 不会进行反向传播，因此真正的目标函数是：
 
 $$
-\mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\left[V_\phi(s_t) - \mathrm{sg}\left[r_t + V_\phi(s_{t+1})\right]\right]^2
+\htmlId{value_estimation_td}{
+  \begin{equation}
+    \mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\left[V_\phi(s_t) - \mathrm{sg}\left[r_t + V_\phi(s_{t+1})\right]\right]^2
+  \end{equation}
+}
 $$
 
 对应的梯度为
 
 $$
-\nabla_{\phi} \mathcal{L}_{\mathrm{TD}}(\phi) = \delta_t \nabla_{\phi}V_\phi(s_t)
+\nabla_{\phi} \mathcal{L}_{\mathrm{TD}}(\phi) = -\delta_t \nabla_{\phi}V_\phi(s_t)
 $$
 
-我们还可以对 value function 进行多步展开 TODO
+我们还可以对 value function 进行多步展开，得到 **$k$-step TD target**：
 
-TD learning 的优势在于，问题在于 TODO
+$$
+\overline{V}_t^{(k)} = \sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k})
+$$
+
+当 $k = 1$ 时退化为 1-step TD: 当 $k \ge T - t + 1$ 时退化为 Monte Carlo 回报 $G_t(\tau)$, 因此 $k$-step TD 是 1-step TD 与 Monte Carlo 之间的折中。
+
+TD learning 的优势在于无需等待整条轨迹结束即可在线更新，且用 $V_\phi(s_{t+1})$ 截断了后续随机轨迹，**方差显著低于 Monte Carlo**; 问题在于用尚未准确的 $V_\phi(s_{t+1})$ 做 bootstrapping 会引入 bias, 且在稀疏终端奖励下，1-step TD 很难将末尾奖励快速传回早期状态。
 
 ### Advantage Actor-Critic Methods
 
@@ -107,25 +117,23 @@ $$
 
 可以看到，当 $V_\phi = V^{\pi_\theta}$ 时, $r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$ 是 advantage 的一个无偏估计，此时我们就得到了 Advantage Actor-Critic (A2C) methods.
 
-但是上一节我们已经提到，1-step TD learning 存在 TODO 问题
+但是上一节我们已经提到，1-step TD learning 存在估计偏差较大、稀疏奖励下远期信号传递慢的问题。
 
 #### Generalized Advantage Estimation (GAE)
 
-为了解决 1-step TD learning 的 TODO 问题，我们可以使用 k-step TD estimate, 即 TODO,
-
-这样我们就得到了一个估计
+为了解决 1-step TD learning 的高偏差问题，我们可以使用 $k$-step TD estimate，即用 $k$ 步真实奖励与第 $t+k$ 步的价值预测构造 $k$-step advantage：
 
 $$
-\hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1} \delta_{t+\ell}.
+\hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t) = \sum_{\ell=0}^{k-1} \delta_{t+\ell}.
 $$
 
 但是上式假设了不同 step 的 TD erorr 对估计贡献是相等的，这对于短期贡献的更新我们应该基于更高的权重，为了解决这个问题，GAE [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的 advantage estimation:
 
 $$
 \htmlId{GAE_def}{
-\boxed{
-\hat{A}_t^{\mathrm{GAE}(\lambda)} = \sum_{\ell=0}^{T - t}\lambda^{\ell}\,\delta_{t+\ell}, \qquad \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t).
-}
+  \begin{equation}
+    \boxed{\hat{A}_t^{\mathrm{GAE}(\lambda)} = \sum_{\ell=0}^{T - t}\lambda^{\ell}\,\delta_{t+\ell}, \qquad \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)}
+  \end{equation}
 }
 $$
 
@@ -159,7 +167,7 @@ GAE 的计算方式如下所示，计算采取了 backtracking 的方式：
 </Fragment>
 </Algorithm>
 
-将 GAE 算法， policy gradient methods, value estimation 结合起来，我们旧的到了 A2C method:
+将 GAE, policy gradient methods, value estimation 结合起来，我们就得到了 A2C method：
 
 <Algorithm title="Advantage Actor-Critic (A2C with GAE)" id="alg_a2c_with_gae">
   <Fragment slot="input">
@@ -173,9 +181,9 @@ GAE 的计算方式如下所示，计算采取了 backtracking 的方式：
       $$
           \theta \gets \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
       $$
-    - Update critic $V_\phi$ by gradient descent:
+    - Update critic $V_\phi$ by gradient descent on [value estimation objective](#value_estimation_td):
       $$
-        \phi \gets \phi - \eta_{\phi} \delta_t \nabla_{\phi}V_\phi(s_t)
+        \phi \gets \phi - \eta_{\phi} \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \big(V_\phi(s_t) - \hat{R}_t\big) \nabla_{\phi}V_\phi(s_t)
       $$
     - Discard $\mathcal{D}_b$
 
