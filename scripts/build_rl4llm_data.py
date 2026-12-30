@@ -259,87 +259,6 @@ def build_e4(bundle: dict) -> None:
     })
 
 
-def build_e5(bundle: dict) -> None:
-    recs = bundle["run_records"]
-    e5b = bundle["probes"]["e5b_gae95_step300/e5b_surrogate_vs_true"]
-
-    def arm_stat(tier: str, arm: str):
-        sub = [r for r in recs if r["tier"] == tier and r["arm"] == arm]
-        vals = [r["math500_avg16"] for r in sub]
-        lens = [r["avg_len"] for r in sub]
-        return (
-            r2(mean_vals(vals)),
-            r2(std_vals(vals, ddof=1)) if len(vals) > 1 else 0.0,
-            int(round(mean_vals(lens))),
-            len(sub),
-        )
-
-    ks = [1, 4, 8, 16]
-    is_arms = ["E4_GAE95", "E5_IS4", "E5_IS8", "E5_IS16"]
-    ppo_arms = ["E4_GAE95", "E5_PPO4", "E5_PPO8", "E5_PPO16"]
-    is_notes = [
-        "On-policy GAE95 基线",
-        "1 seed 归零，1 seed 跌至 15.9%",
-        "熵爆 (1.71) + 长度打满 3045 崩溃",
-        "1-token 空输出彻底塌缩",
-    ]
-    ppo_notes = [
-        "On-policy GAE95 基线",
-        "PPO Clip 稳住训练（受限于 λ=0.95）",
-        "K=8 时 PPO Clip 仍扛住不崩",
-        "K=16 超过信赖域极限，长度打满 3071 塌缩",
-    ]
-
-    k_sweep = {
-        "ks": ks,
-        "unclipped_is": [
-            {"k": k, "mean": m, "sd": sd, "avg_len": l, "n": n, "note": note}
-            for k, (m, sd, l, n), note in zip(ks, [arm_stat("S", a) for a in is_arms], is_notes)
-        ],
-        "ppo_clip": [
-            {"k": k, "mean": m, "sd": sd, "avg_len": l, "n": n, "note": note}
-            for k, (m, sd, l, n), note in zip(ks, [arm_stat("S", a) for a in ppo_arms], ppo_notes)
-        ],
-        "ppo_mc_w20": dict(zip(["mean", "sd", "avg_len", "n"], arm_stat("S", "E5_PPO4_MC_W20"))) | {"k": 4, "note": "λ=1.0 + Warmup20 完全释放 PPO 潜力"},
-    }
-
-    surrogate = {
-        "unclipped_is": [
-            {
-                "step": int(r["step"]),
-                "delta_J": r2(r["delta_J"] * 100),
-                "delta_L": r2(r["delta_L_seq_sum"] * 100),
-                "kl_1e3": r3(r["approx_kl_k3"] * 1e3),
-            }
-            for r in e5b["unclipped_is"]
-        ],
-        "ppo_clip": [
-            {
-                "step": int(r["step"]),
-                "delta_J": r2(r["delta_J"] * 100),
-                "delta_L": r2(r["delta_L_seq_sum"] * 100),
-                "kl_1e3": r3(r["approx_kl_k3"] * 1e3),
-            }
-            for r in e5b["ppo_clip_0.2"]
-        ],
-    }
-
-    kl_specs = [
-        ("PPO β=0", "PPO", "E5_PPO4", "#2563eb", "基线"),
-        ("PPO Loss .01", "PPO", "E5_P_loss_0.01", "#d97706", "略伤精度、压缩长度"),
-        ("PPO Rew .01", "PPO", "E5_P_reward_0.01", "#dc2626", "立刻崩成 1-token 空输出"),
-        ("GRPO β=0", "GRPO", "E6_G0", "#0d9488", "可验证数学任务最优"),
-        ("GRPO Loss .001", "GRPO", "E6_G_loss_0.001", "#16a34a", "与 β=0 统计无差异"),
-        ("GRPO Loss .04", "GRPO", "E6_G_loss_0.04", "#7c3aed", "DeepSeekMath 原值，显著拖垮 7.3 pp"),
-    ]
-    kl_placement = []
-    for label, algo, arm, color, note in kl_specs:
-        m, sd, l, n = arm_stat("S", arm)
-        kl_placement.append({"label": label, "algo": algo, "arm": arm, "color": color, "mean": m, "sd": sd, "avg_len": l, "note": note})
-
-    save_json("e5.json", {"k_sweep": k_sweep, "surrogate": surrogate, "kl_placement": kl_placement})
-
-
 def build_e6(bundle: dict) -> None:
     curves = bundle["curves"]
     recs = bundle["run_records"]
@@ -542,7 +461,6 @@ def main() -> None:
     build_e1(bundle)
     build_e2(bundle)
     build_e4(bundle)
-    build_e5(bundle)
     build_e6(bundle)
     build_e7(bundle)
     build_e8(bundle)

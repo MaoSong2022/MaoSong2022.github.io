@@ -467,43 +467,38 @@ def compute_ppo_loss(
 
 ### Experiments
 
-回到我们的统一控制变量实验链。在 **E5 实验**中，我们围绕 TRPO/PPO 的三大理论核心展开实证检验：① **E5a 样本复用 $K \in \{1, 4, 8, 16\}$ × Clipping**；② **E5b Surrogate 收益 $\Delta L_j$ vs 真实新采样收益 $\Delta J_j$ 与 KL 偏离诊断**（固定同一批 rollout 连续更新 $j=0..16$）；③ **E5c / E6c KL 正则化位置与系数 $\beta$**（完整明细表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）：
+在 `Qwen3-1.7B-Base`（每步 512 条轨迹、300 steps）上，我们围绕 PPO 的两项核心设计展开消融：① 样本复用次数 $K$ 与 PPO Clipping 的稳定性边界；② $K = 4$ 下 KL 正则化位置、采样分组与 $\lambda = 1$ + Critic Warmup 的影响（完整明细见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）。
 
-<HtmlEmbed
-  src="embeds/rl4llm/e5-reuse-clip-kl.html"
-  downloadable
-  title="E5: Off-Policy Sample Reuse (K×Clip), Surrogate Validity Probe, and KL Placement"
-  caption="可交互切换 E5a（K=1..16 复用稳定性）、E5b（固定 rollout 连续更新 j=0..16 的 ΔJ/ΔL/KL 偏离诊断）与 E5c/E6c（KL 位置与 β 消融）。"
-/>
+#### 1. 样本复用 $K$ 与 PPO Clipping 的作用
 
-下表汇总 $K = 4$ 下的 PPO 核心消融以及改变每批更新次数 $K \in \{1, 4, 8, 16\}$ 的对照结果（**†** 表示单随机种子，括号内为同种子配对差值）：
+固定 $\lambda = 0.95$，对比每批 rollout 连续更新 $K \in \{1, 4, 8, 16\}$ 次时，关闭 Clipping（纯重要性采样）与开启 PPO Clipping（$\epsilon = 0.2$）在 `MATH-500`（`avg@16`）上的表现（**†** 表示单随机种子）：
+
+| 每批更新次数 $K$ | 关闭 Clipping（纯 IS） | 开启 PPO Clipping（$\epsilon = 0.2$） |
+| :---: | :---: | :---: |
+| $K = 1$（On-Policy） | 45.77% | 45.77% |
+| $K = 4$ | 18.44% | 41.79% |
+| $K = 8$<sup>†</sup> | 0.00% | 45.77% |
+| $K = 16$<sup>†</sup> | 0.00% | 0.00% |
+
+- 关闭 Clipping 时，$K = 4$ 即出现部分种子崩溃（均值降至 `18.44%`），$K = 8, 16$ 完全归零。
+- 开启 PPO Clipping（$\epsilon = 0.2$）后，$K = 4$ 与 $K = 8$ 均能稳定完成训练；但当 $K = 16$ 时，单批复用次数过多仍然导致训练崩溃。
+
+#### 2. PPO（$K = 4$）关键设置消融
+
+固定 $K = 4$ 与 $\epsilon = 0.2$，分别对比 KL 正则化的放置位置、每题采样次数以及将 $\lambda$ 改为 1 并加入 20 步 Critic Warmup 的效果（括号内为同随机种子配对的差值）：
 
 | Method | MATH-500 | AMC 2023 |
 | :---: | :---: | :---: |
-| **PPO（$K = 4$）** | **41.79%** | **21.67%** |
-| + 关闭 PPO Clipping | 18.44% (−23.35) | 8.75% (−12.92) |
+| **PPO（$K = 4, \lambda = 0.95$）** | **41.79%** | **21.67%** |
 | + 每题采样 8 次 | 43.42% (+1.63) | 22.71% (+1.04) |
 | + KL Loss（$\beta = 0.01$）<sup>†</sup> | 39.98% (+5.24) | 15.78% (−0.47) |
 | + KL Reward Penalty（$\beta = 0.01$）<sup>†</sup> | 0.00% (−34.74) | 0.00% (−16.25) |
 | + $\lambda = 1$，Critic Warmup | 66.52% (+24.73) | 42.13% (+20.47) |
 
-| Method | MATH-500 | AMC 2023 |
-| :---: | :---: | :---: |
-| **PPO（$K = 4$）** | **41.79%** | **21.67%** |
-| + 每批更新 1 次 | 45.77% (+3.98) | 21.30% (−0.36) |
-| + 每批更新 8 次<sup>†</sup> | 45.77% (+11.03) | 23.75% (+7.50) |
-| + 每批更新 16 次<sup>†</sup> | 0.00% (−34.74) | 0.00% (−16.25) |
+- 在当前的稀疏 0/1 终端奖励设置下，将 KL 惩罚写入每步 reward（`KL Reward Penalty, β = 0.01`）会导致模型退化为空输出（`0.00%`），而将其放在 loss 中（`KL Loss`）仍可正常训练。
+- 与上一章的观测一致，在 $K = 4$ 下将 $\lambda$ 调整为 `1` 并加入 20 步 Critic Warmup 后，PPO 的 `MATH-500` 成绩提升至 **66.52%**、`AMC 2023` 提升至 **42.13%**。
 
-这三组实验完整闭环了 TRPO/PPO 的理论预期：
-
-- **E5a 样本复用与裁剪边界**：无裁剪纯 IS 在 $K=4$ 即半数种子崩溃（`18.4 ± 19.8%`），$K=8/16$ 彻底归零；开启 PPO Clip ($\epsilon=0.2$) 后可稳住 $K=4/8$，叠加 `MC+W20` 后跃升至 **`66.5 ± 0.3%`**，但在 $K=16$ 时仍会突破信赖域极限并发生长度打满（3071 tokens）塌缩。
-- **E5b 探针精准还原了 TRPO 信赖域失效**：在固定 rollout 上连续更新时，`ppo_clip_0.2` 全程把 KL 锁死在极小邻域（$k_3 \le 0.00117$），真实新采样收益 $\Delta J_j$ 保持稳健正增益（`+0.6 ~ +2.2 pp`）；而 `unclipped_is` 在 $j=12$ 步 KL 突然**暴涨 7.1 倍至 `0.00832`**，随后 $j=16$ 步真实收益从 `+4.1 pp` 剧烈回撤至 `+0.4 pp`，surrogate $\Delta L_j$ 同步跌为负值。
-- **E5c / E6c KL 放置位置至关重要**：稀疏终端奖励下把 KL 塞进每步 reward（`KL in reward, β=0.01`）会直接诱导模型秒吐 EOS，塌缩成 **1-token 空输出（`0.0%`）**；在可验证数学任务上 GRPO 取 **$\beta = 0$ 最优**（`67.0%`），强 KL（DeepSeekMath 原值 $\beta=0.04$）会显著拖垮 **7.3 pp**（`59.4%`）。
-
-从实验结果可以看到，配好 $\lambda=1.0$ + Warmup 的 PPO 已经能稳定达到极高的推理精度（1.7B `66.5%`、4B `78.4%`）。但是，当模型规模进一步放大、面对 RLVR 等大规模长思维链训练时，维护并同步训练一个与 Actor 同规模的 Critic 网络依然带来两项切实的工程负担：
-
-1. **显著的额外显存与系统开销**：正如我们在下一章 E6 的系统实测中所展示的，引入 Critic 会使单卡峰值分配显存增加 **+40%–44%**，整体算力（GPU·h）增加 **+15%–31%**（尽管并非坊间常说的“显存减半、速度翻倍”，但在超大参数模型上仍是沉重的显存墙）；
-2. **调参敏感度高**：正如 E4 所示，Critic 对 GAE $\lambda$ 与 Warmup 极其敏感，在稀疏 0/1 奖励下稍有不慎便会退化塌缩，且即便调优后也仅能提供轨迹级漂移感知。
+可以看到，经过调优的 PPO 已经能够达到较高的推理准确率；但在大语言模型训练中，PPO 仍需维护并同步更新一个与 Actor 同等规模的 Critic 网络，带来了额外的显存、计算开销与调参敏感度。下一章的 **GRPO** 将展示如何在不使用 Critic 网络的情况下完成策略优化。
 
 ---
 
