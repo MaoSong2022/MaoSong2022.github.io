@@ -3,7 +3,6 @@ import Theorem from "../../../components/Theorem.astro";
 import Note from "../../../components/Note.astro";
 import Accordion from "../../../components/Accordion.astro";
 import Wide from "../../../components/Wide.astro";
-import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ## Policy Gradient Methods
 
@@ -92,38 +91,9 @@ $$
 
 ### Variance Reduction
 
-基于 Monte Carlo 的 gradient estimation 尽管是无偏估计，但是其 variance 非常高，因此本节的目标就是降低 variance, 提高训练稳定性。 首先我们介绍 baseline invariance, 一个用于 variance reduction 的关键性质：
+尽管基于 Monte Carlo 的 gradient estimation 是无偏估计，但是其 variance 非常高，因此本节的目标就是降低 variance, 提高训练稳定性。
 
-$$
-\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\big]
-= \sum_{y \in \mathcal{V}} \pi_\theta(y \mid s_t)\frac{\nabla_\theta \pi_\theta(y \mid s_t)}{\pi_\theta(y \mid s_t)}
-= \nabla_\theta \sum_{y \in \mathcal{V}} \pi_\theta(y \mid s_t) = \nabla_\theta 1 = \mathbf{0}.
-$$
-
-#### Reward-to-Go (Temporal Causality)
-
-将整条轨迹的总回报按当前步 $t$ 拆分为“已发生的历史部分”与“从 $t$ 起算的未来部分”：
-
-$$
-G_1(\tau) = \sum_{k=1}^{t-1} r_k + G_t(\tau), \qquad G_t(\tau) = \sum_{k=t}^{T} r_k.
-$$
-
-对任意历史时刻 $k < t$，$r_k$ 在采样当前动作 $y_t$ 之前就已完全确定（包含在历史信息集 $\mathcal{H}_t = (s_1, y_1, r_1, \dots, s_t)$ 中）。先固定 $\mathcal{H}_t$ 对 $y_t \sim \pi_\theta(\cdot \mid s_t)$ 求条件期望，历史奖励项精准消失：
-
-$$
-\mathbb{E}_{\tau \sim \pi_\theta}\!\big[r_k\, \nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]
-= \mathbb{E}_{\mathcal{H}_t}\!\Big[r_k \underbrace{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\big]}_{= \mathbf{0}}\Big] = \mathbf{0}.
-$$
-
-剔除全部 $k < t$ 的无关历史项后，策略梯度等价化简为 **Reward-to-Go** 形式：
-
-$$
-\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=1}^{T} G_t(\tau)\,\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right].
-$$
-
-#### Baseline Invariance
-
-使用完全相同的条件零期望性质可以证明：从未来回报 $G_t(\tau)$ 中减去任意**只依赖当前前缀状态 $s_t$（而不依赖当前采样动作 $y_t$）**的标量函数 $b(s_t)$，梯度的数学期望严格保持不变。
+首先我们介绍 baseline invariance, 一个用于 variance reduction 的关键性质：
 
 <Theorem variant="proposition" title="Baseline Invariance of Policy Gradient">
 
@@ -136,47 +106,49 @@ $$
 
 </Theorem>
 
-<Theorem variant="proof" title="Factoring state-dependent baseline out of action expectation">
+<Theorem variant="proof">
 
-对任意步 $t$，由于 $b(s_t)$ 在给定状态 $s_t$ 时为确定常数，可提到关于 $y_t \sim \pi_\theta(\cdot \mid s_t)$ 的条件期望之外：
+对任意步 $t$，由于 $b(s_t)$ 在给定状态 $s_t$ 时为确定常数，我们有：
 
 $$
-\mathbb{E}_{\tau \sim \pi_\theta}\!\big[b(s_t)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]
-= \mathbb{E}_{s_t}\!\Big[b(s_t)\underbrace{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\big[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\big]}_{= \mathbf{0}}\Big] = \mathbf{0}.
+\mathbb{E}_{\tau \sim \pi_\theta}\left[b(s_t)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\right]
+= \mathbb{E}_{s_t}\!\left[b(s_t)\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\left[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\right]\right] = 0.
 $$
 
-按时间步线性相加即证。注意：**若 $b$ 依赖当前动作 $y_t$（写成 $b(s_t, y_t)$），则无法提出关于 $y_t$ 的求和号，梯度将立即产生偏差！** 这一边界条件将在第 7 章分析 GRPO 与 RLOO 的无偏性时再次发挥关键作用。
+这里我们使用了如下性质
+
+$$
+\begin{aligned}
+  \mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\left[\nabla_\theta \log \pi_\theta(y_t \mid s_t) \mid s_t\right] &= \sum_{y \in \mathcal{V}} \pi_\theta(y \mid s_t)\frac{\nabla_\theta \pi_\theta(y \mid s_t)}{\pi_\theta(y \mid s_t)}\\
+  &= \nabla_\theta \sum_{y \in \mathcal{V}} \pi_\theta(y \mid s_t) = \nabla_\theta 1 = 0
+\end{aligned}
+$$
+
+再由期望的线性性质可以得到 baseline invariance 性质。
 
 </Theorem>
 
-与此同时，数理统计中的 **Rao–Blackwell 定理**从另一条路径指出：将包含第 $t$ 步之后整条随机续写噪声的实测回报 $G_t(\tau)$ 替换为其关于 $(s_t, y_t)$ 的条件期望 $Q^{\pi_\theta}(s_t, y_t) = \mathbb{E}^{\pi_\theta}[G_t \mid s_t, y_t]$，同样保持无偏，且能消除后续采样随机性带来的方差。
+#### Advantage
 
-<Accordion title="补充定理与证明：Rao–Blackwell 定理与理论最小方差最优基线">
-
-**1. Rao–Blackwell 方差单调缩减**：
-设 $\hat{I}_1(X, Y)$ 是目标量 $I$ 的无偏估计。定义条件期望估计量 $\hat{I}_2(Y) := \mathbb{E}_{X \mid Y}[\hat{I}_1(X, Y) \mid Y]$，由全期望公式知 $\mathbb{E}[\hat{I}_2(Y)] = I$（保持无偏），且由条件期望的 Jensen 不等式 $(\mathbb{E}[Z \mid Y])^2 \le \mathbb{E}[Z^2 \mid Y]$ 有：
+基于 baseline invariance, 我们可以构造各种 baseline 用于提高训练稳定性，实际上，我们可以通过最小化方差来得到 optimal baseline, 即
 
 $$
-\mathrm{Var}[\hat{I}_2(Y)] = \mathbb{E}_Y\!\Big[\big(\mathbb{E}_{X\mid Y}[\hat{I}_1 - I \mid Y]\big)^2\Big]
-\leq \mathbb{E}_{X, Y}\!\big[(\hat{I}_1 - I)^2\big] = \mathrm{Var}[\hat{I}_1(X, Y)].
+b^*(s_t) = \arg\min_{b(s_t)} \mathbb{E}\left[\|\nabla_\theta \log \pi_\theta(y_t \mid s_t)\|_2^2 (Q^{\pi_\theta}(s_t, y_t) - b(s_t))^2\right]
 $$
 
-令 $Y = (s_t, y_t)$、$X$ 为 $t$ 之后的后续随机轨迹，即将单次采样权重 $G_t(\tau)$ 无偏压缩为 $Q^{\pi_\theta}(s_t, y_t)$。
-
-**2. 理论最小方差状态基线 $b^*(s_t)$**：
-无偏估计量的期望固定，因此最小化单步梯度向量的总方差 $\mathbb{E}[\|g_t - \mathbb{E}[g_t]\|_2^2]$ 等价于最小化二阶矩 $\mathbb{E}\big[\|\nabla_\theta \log \pi_\theta(y_t \mid s_t)\|_2^2 (Q^{\pi_\theta}(s_t, y_t) - b(s_t))^2\big]$。对 $b(s_t)$ 求导令其为零，可得按梯度范数平方加权的理论最优基线：
+对这个目标函数求导，可以得到 optimal baseline 为：
 
 $$
 b^*(s_t) = \frac{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\left[\|\nabla_\theta \log \pi_\theta(y_t \mid s_t)\|_2^2\, Q^{\pi_\theta}(s_t, y_t) \mid s_t\right]}{\mathbb{E}_{y_t \sim \pi_\theta(\cdot \mid s_t)}\!\left[\|\nabla_\theta \log \pi_\theta(y_t \mid s_t)\|_2^2 \mid s_t\right]}.
 $$
 
-在大模型上逐样本逐时间步计算全参数梯度范数的开销过高；工程实践中去掉范数权重，直接取等权条件期望 $b(s_t) = \mathbb{E}_{y_t \sim \pi_\theta}[Q^{\pi_\theta}(s_t, y_t)] = V^{\pi_\theta}(s_t)$，即可达到极佳的方差缩减效果。
+尽管我们求出了这个 optimal baseline, 但是实际问题中，这个 optimal baseline 计算非常复杂，因此我们一般移除 $\nabla_\theta \log \pi_\theta(y_t \mid s_t)$ 这一项，这样，baseline 就变成了 value function, 即
 
-</Accordion>
+$$
+b(s_t)=\mathbb{E}_{y_t \sim \pi_\theta}[Q^{\pi_\theta}(s_t, y_t)] = V^{\pi_\theta}(s_t)
+$$
 
-#### Advantage Function
-
-用动作价值 $Q^{\pi_\theta}(s_t, y_t)$ 减去自然状态基线 $V^{\pi_\theta}(s_t)$，便导出了现代强化学习中最核心的桥梁概念——**优势函数（Advantage Function）**：
+当使用 value function 作为 baseline, 使用 Q function 作为目标函数时，我们将后者减去前者的差定义为 advantage function:
 
 $$
 \boxed{
@@ -184,7 +156,15 @@ A^{\pi_\theta}(s_t, y_t) := Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)
 }
 $$
 
-对应的策略梯度化为最紧凑的标准形式：
+这样目标函数就是
+
+$$
+\htmlId{rl_objective_advantage}{\begin{equation}
+  \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\left[\sum_{t=1}^{T} A^{\pi_\theta}(s_t, y_t) \log \pi_\theta(y_t \mid s_t)\right]
+\end{equation}}
+$$
+
+对应的 policy gradient 就变成了如下形式
 
 $$
 \htmlId{REINFORCE_gradient}{\begin{equation}
@@ -192,72 +172,48 @@ $$
 \end{equation}}
 $$
 
-优势函数彻底解决了二元奖励下的符号偏移问题——因为 $V^{\pi_\theta}(s_t)$ 恰好代表当前模型从前缀 $s_t$ 续写的**平均期望得分**，$A^{\pi_\theta}(s_t, y_t)$ 衡量的正是**词元 $y_t$ 相比当前模型平均水平的超额贡献**（且满足 $\mathbb{E}_{y_t \sim \pi_\theta}[A^{\pi_\theta}(s_t, y_t)] = 0$）：
+advantage function 体现在能够评估当前 action 的好坏，由于 $V^{\pi_\theta}(s_t)$ 代表当前状态 $s_t$ 所能够获取的平均奖励，因此 advantage function 便说明了当前动作 $a_t$ 的相对好坏：
 
-- 若 $A^{\pi_\theta}(s_t, y_t) > 0$：写出该词元后的期望正确率高于当前平均水平，梯度明确**上调** $\pi_\theta(y_t \mid s_t)$；
-- 若 $A^{\pi_\theta}(s_t, y_t) < 0$：写出该词元拉低了期望正确率，梯度明确**压低** $\pi_\theta(y_t \mid s_t)$。
-
-至此，所有策略梯度变体都可以统一表示为通式 $\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\big[\sum_{t=1}^{T}\Psi_t(\tau)\nabla_\theta \log \pi_\theta(y_t \mid s_t)\big]$ [@GAE]，不同权重项 $\Psi_t(\tau)$ 构成的降方差阶梯汇总如下：
-
-<Wide>
-
-| 梯度权重形式          | $\Psi_t(\tau)$ 表达式                                                       | 期望无偏性（理想精确价值下） | 方差与归因特征                                              |
-| :-------------------- | :-------------------------------------------------------------------------- | :--------------------------: | :---------------------------------------------------------- |
-| **Trajectory Return** | $G_1(\tau) = \sum_{k=1}^{T} r_k$                                            |             无偏             | **极高**（混入 $k < t$ 的历史无关噪声与奖励偏移）           |
-| **Reward-to-Go**      | $G_t(\tau) = \sum_{k=t}^{T} r_k$                                            |             无偏             | **高**（消除历史噪声；但结果奖励下退化为全序列常数）        |
-| **Prompt Baseline**   | $G_t(\tau) - b(x)$                                                          |             无偏             | **中高**（中心化整题正负符号，但单条序列内各 token 同权）   |
-| **Prefix Baseline**   | $G_t(\tau) - V^{\pi_\theta}(s_t)$                                           |             无偏             | **中**（随前缀动态中心化，仍含 $t$ 之后续写采样的随机方差） |
-| **Exact Advantage**   | $A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)$ |             无偏             | **低**（Rao–Blackwell 理想下界，衡量单步精确超额收益）      |
-
-</Wide>
+- 若 $A^{\pi_\theta}(s_t, y_t) > 0$, 则说明当前动作能够获取平均水平以上的 reward, 应该提高其概率
+- 若 $A^{\pi_\theta}(s_t, y_t) < 0$, 则说明当前动作低于平均水平，应该降低其概率
 
 ### Experiments
 
-为了把“算法改动”与“基座特性、数据污染、算力预算不公平”解耦，从本章起至第 8 章，我们沿着**同一套控制变量基准**逐级验证各项理论改进：**Tier-S (`Qwen3-1.7B-Base`)** 全量消融 + **Tier-M (`Qwen3-4B-Base`)** 旗舰对照，每步固定 **512 条轨迹**共 **300 steps**，在 `MATH-500`、`AIME 24/25/26` 与 `AMC23`（共 630 题）上统一离线终评，核心实验均跑 3 seeds（完整实验协议、E0 数据防污染审计与分项明细表见配套仓库 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）。
+我们使用 `Qwen3-1.7B-Base` 来对比不同 baseline 的表现（每步 512 条轨迹、严格 On-Policy $K=1$）。我们分别对比四种设置：
 
-在 **E3 实验**中，我们通过 **E3a 梯度方差探针**（在三个不同准确率检查点上直接测量各基线的 $\mathrm{tr}\,\mathrm{Cov}(\hat{g})$ 与 Batch Size 缩放）与 **E3b 正式训练**（$K=1, G=4$, 3 seeds 对比 `Raw4` / `EMA4` / `LOO4`）直接检验 Baseline 降方差理论：
+1. REINFORCE: 直接使用轨迹奖励 $R_i$.
+2. EMA: 使用历史 batch 平均奖励的指数移动平均 $b_k = \alpha b_{k-1} + (1 - \alpha)\bar{R}_k$ 作为与状态无关的全局基线，即 $\hat{A}_i = R_i - b_k$.
+3. RLOO: 对同一道题采样 $G$ 条轨迹，用其余 $G-1$ 条轨迹的平均奖励作为当前轨迹的无偏留一基线，即 $\hat{A}_i = R_i - \frac{1}{G-1}\sum_{j \neq i} R_j$, 详情见 [RLOO](##rloo)
+4. Value function: 训练一个价值网络 $V_\phi(s_t)$ 估计当前状态的期望回报，即 $\hat{A}_t = R - V_\phi(s_t)$.
 
-<HtmlEmbed
-  src="embeds/rl4llm/e3-pg-variance.html"
-  downloadable
-  title="E3: Gradient Variance Probes Across Accuracy Regimes & 3-Seed Baseline Training Curves"
-  caption="可交互切换 E3a 不同准确率阶段的梯度方差比（注意 Step 0 的反直觉反转）、log-log Batch Size 缩放，以及 E3b 三组基线的 3-seed 学习曲线。"
-/>
+实验结果如下表所示：
 
-|     Method     |    MATH-500    |    AMC 2023    |
-| :------------: | :------------: | :------------: |
-| **REINFORCE**  |   **63.24%**   |   **37.29%**   |
-| + EMA baseline | 65.45% (+2.21) | 38.13% (+0.83) |
-|     + RLOO     | 66.07% (+2.83) | 39.06% (+1.77) |
+|      Method      |    MATH-500    |    AMC 2023    |
+| :--------------: | :------------: | :------------: |
+|  **REINFORCE**   |   **63.24%**   |   **37.29%**   |
+|  + EMA baseline  | 65.45% (+2.21) | 38.13% (+0.83) |
+|      + RLOO      | 66.07% (+2.83) | 39.06% (+1.77) |
+| + Value function | 64.76% (+0.56) | 35.94% (−0.78) |
 
-在三个不同准确率阶段的 checkpoint（batch size = 256）上，以同 checkpoint 下 raw reward 的梯度方差为 1，各基线的相对梯度方差如下：
+可以看到，加入 baseline 之后，相比于 REINFORCE，模型在 `MATH-500` 上的表现均有所提升.
 
-|      Checkpoint      | Raw reward | EMA baseline |  RLOO  |
-| :------------------: | :--------: | :----------: | :----: |
-|       初始模型       |   1.000×   |    1.080×    | 1.282× |
-|   PPO · 第 300 步    |   1.000×   |    0.913×    | 0.581× |
-| 调优 PPO · 第 300 步 |   1.000×   |    0.517×    | 0.263× |
+接下来我们对比不同 baseline 降低梯度方差的效果。记单次 mini-batch（$B=256$）估计出的策略梯度向量为 $\hat{g} \in \mathbb{R}^d$，我们用梯度协方差矩阵的迹来衡量：
 
-这组实测带来了三个极具启发性的发现（包含一个教材里极少提及的**反直觉现象**）：
+$$
+\mathrm{tr}\,\mathrm{Cov}(\hat{g}) = \sum_{j=1}^{d} \mathrm{Var}(\hat{g}_j) = \mathbb{E}\!\left[\|\hat{g} - \mathbb{E}[\hat{g}]\|_2^2\right].
+$$
 
-1. **反直觉发现：在低准确率早期（$p \approx 0.20$），加 baseline 反而短暂增大了梯度方差！**
-   原因非常直观：在二值奖励 $R \in \{0, 1\}$ 下，原始 REINFORCE 仅在 $R=1$ 的 20% 轨迹上产生梯度；减去 $b \approx p$ 后，剩下 80% 的错误轨迹从权重 `0` 变成权重 `-0.2`。而在 LLM 推理中，**错误回答通常显著更长**、梯度范数 $\|\nabla_\theta \log \pi\|$ 远大于正确回答，因此在 $p$ 很小时给大量长错答赋予负权重反而会拉高 $\mathrm{tr}\,\mathrm{Cov}(\hat{g})$（Step 0 处 `EMA=1.08×, LOO=1.28×`）。
-2. **一旦跨过中等准确率（$p \ge 50\%$），Baseline 威力全面释放**：在 58.8% 准确率处，`EMA` 将方差砍半（`0.52×`），而**同题 `LOO` 直接将方差压到原始 REINFORCE 的 `0.26×`（降幅 74%）**，甚至优于训好的 Critic 价值基线 `R - V`（`0.33×`）——这也为第 6 章用同题均值替代 Critic 埋下了伏笔。
-3. **训练结果严格印证梯度探针**：3-seed 终评严格单调递增 `Raw4 (63.2 ± 0.9%) < EMA4 (65.5 ± 0.5%) < LOO4 (66.1 ± 0.3%)`，且跨种子标准差同步缩小 **3 倍**（`0.9% → 0.3%`）。而 `GAE 0.95` 表观方差虽低至 `0.004×`，却因严重偏差与大 batch 参考梯度 $g^*$ 的余弦相似度几乎为 0（`-0.069 / +0.042`）。
+我们选取三个不同准确率阶段的模型检查点，下表展示了相对 REINFORCE 各 baseline 的 variance reduction 情况：
 
-然而，观察 `E3` 的结果与训练瓶颈，立刻会暴露出阻挡纯策略梯度走向大规模长链推理的**两道现实高墙**：
+|    Stage    | Accuracy | Raw reward |    EMA     |    RLOO    | Value function |
+| :---------: | :------: | :--------: | :--------: | :--------: | :------------: |
+|  base ckpt  |  19.70%  |   1.000×   | **1.080×** | **1.282×** |       —        |
+| medium ckpt |  51.09%  |   1.000×   |   0.913×   | **0.581×** |   **0.532×**   |
+| latest ckpt |  58.82%  |   1.000×   |   0.517×   | **0.263×** |   **0.328×**   |
 
-1. **序列内部的“大锅饭”信用分配（Coarse Credit Assignment）**：
-   在长达上千 token 的解题草稿中，模型可能前 $95\%$ 的方程列式完全正确，仅仅在倒数第二步算错一个数字导致最终 $R(x, y) = 0$。由于没有中间过程价值评估，$\Psi_t = R(x, y) - b(x) < 0$ 会对整条回答的所有 token 施加相同方向的打压。引入参数化状态价值函数 $V_\phi(s_t)$ 能否真正实现“逐 token 精准揪错”？
-2. **极度低下的样本利用率（Rollout Bottleneck）**：
-   在严格 On-Policy（$K=1$）模式下，推理引擎生成一批长序列后只做**一次**反向传播便丢弃整批数据。
-
-下一章我们将引入参数化 Critic 网络 $V_\phi(s_t)$ 与 GAE，并用 **E4 实测**直面这两个问题。
-
----
+k可以看到，加入 baseline 之后，随着训练进行，policy gradient 的 variance 越来越小，这说明了 baseline 的有效性。
 
 ### Takeaway
 
-- **策略梯度定理**借助 $\nabla_\theta p_\theta(\tau) = p_\theta(\tau)\nabla_\theta \log p_\theta(\tau)$ 消去了未知的环境转移导数，将 RL 策略优化转化为“按回报加权的自回归对数似然梯度”。
-- **因果裁剪（Reward-to-Go）**与**状态基线不变性（Baseline Invariance）**在不破坏无偏性的前提下大幅压低方差，并自然导出衡量单步超额收益的**优势函数 $A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)$**。
-- 在结果稀疏奖励的 LLM 任务中，纯蒙特卡洛回报对同一条序列的所有词元赋予同号信号；要想在单条长序列内部实现逐 token 精细归因，就必须训练一个能实时评估任意前缀价值的 **Critic 网络 $V_\phi(s_t)$**——这直接引出了下一章的 **Actor-Critic 与 GAE**。
+- policy gradient theorem 是 policy optimization 的核心，基于这个定理，我们可以使用类似 gradient descent 的算法来求解 RL objective
+- baseline invariance 为 policy gradient variance reduction 提供了理论基础，并且 value function 是一个优秀的 baseline

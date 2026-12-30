@@ -193,64 +193,6 @@ def build_e2(bundle: dict) -> None:
     })
 
 
-def build_e3(bundle: dict) -> None:
-    p_base = bundle["probes"]["e3a_step0_base/e3a_grad_variance"]
-    p_gae = bundle["probes"]["e3a_gae95_step300/e3a_grad_variance"]
-    p_mc = bundle["probes"]["e3a_ppo4_mc_w20_step300/e3a_grad_variance"]
-    curves = bundle["curves"]
-
-    def get_row(pd, B, est):
-        return pd["results"].get(str(B), {}).get(est)
-
-    ckpts = [
-        {"id": "step0", "label": "Step 0 Base", "acc": 19.70, "probe": p_base},
-        {"id": "gae95", "label": "GAE95 Step 300", "acc": 51.09, "probe": p_gae},
-        {"id": "ppomc", "label": "PPO-MC Step 300", "acc": 58.82, "probe": p_mc},
-    ]
-    ests = ["raw", "ema", "loo", "critic_v", "gae_0.95"]
-    regimes = []
-    for c in ckpts:
-        vals = {}
-        for e in ests:
-            r = get_row(c["probe"], 256, e)
-            if r:
-                vals[e] = {
-                    "var_ratio": r3(r["var_ratio_vs_raw"]),
-                    "tr_cov": r3(r["tr_cov"]),
-                    "cos": r3(r.get("cos_to_ref")),
-                }
-        regimes.append({"id": c["id"], "label": c["label"], "acc": c["acc"], "estimators": vals})
-
-    Bs = [8, 32, 128, 256]
-    scaling = {}
-    for e in ests:
-        pts = []
-        for B in Bs:
-            r = get_row(p_mc, B, e)
-            if r:
-                pts.append({"B": B, "tr_cov": r3(r["tr_cov"]), "var_ratio": r3(r["var_ratio_vs_raw"])})
-        scaling[e] = pts
-
-    train_curves = []
-    for arm, label, color, final_m, final_sd in [
-        ("E3_Raw4", "Raw R (no baseline)", "#64748b", 63.2, 0.9),
-        ("E3_EMA4", "EMA (global baseline)", "#2563eb", 65.5, 0.5),
-        ("E3_LOO4", "LOO (prompt baseline)", "#0d9488", 66.1, 0.3),
-    ]:
-        rns = [f"S_{arm}_s{s}_poolB" for s in [0, 1, 2]]
-        xs, mean, std = agg_curve(curves, rns, "dev_math")
-        train_curves.append({
-            "arm": arm,
-            "label": label,
-            "color": color,
-            "final_mean": final_m,
-            "final_sd": final_sd,
-            "points": [{"step": int(x), "mean": r2(m * 100), "std": r2(s * 100)} for x, m, s in zip(xs, mean, std)],
-        })
-
-    save_json("e3.json", {"regimes": regimes, "batch_scaling": scaling, "curves": train_curves})
-
-
 def build_e4(bundle: dict) -> None:
     curves = bundle["curves"]
     cal_gae = bundle["probes"]["e4_gae95_step300/e4a_calibration"]
@@ -599,7 +541,6 @@ def main() -> None:
     bundle = json.loads(DATA_JSON.read_text())
     build_e1(bundle)
     build_e2(bundle)
-    build_e3(bundle)
     build_e4(bundle)
     build_e5(bundle)
     build_e6(bundle)
