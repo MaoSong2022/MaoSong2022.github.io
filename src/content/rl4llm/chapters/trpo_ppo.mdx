@@ -463,44 +463,38 @@ def compute_ppo_loss(
 
 </Accordion>
 
----
-
 ### Experiments
 
-在 `Qwen3-1.7B-Base`（每步 512 条轨迹、300 steps）上，我们围绕 PPO 的两项核心设计展开消融：① 样本复用次数 $K$ 与 PPO Clipping 的稳定性边界；② $K = 4$ 下 KL 正则化位置、采样分组与 $\lambda = 1$ + Critic Warmup 的影响（完整明细见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）。
+与前面一样，我们以 `Qwen3-1.7B-Base` 作为 base model, $B=512$, 探究两点：
 
-#### 1. 样本复用 $K$ 与 PPO Clipping 的作用
+1. 样本复用次数 $K$ 对 PPO 训练稳定性的影响
+2. $K = 4$ 下 KL 正则化位置、采样分组与 $\lambda = 1$ + Critic Warmup 的影响
 
-固定 $\lambda = 0.95$，对比每批 rollout 连续更新 $K \in \{1, 4, 8, 16\}$ 次时，关闭 Clipping（纯重要性采样）与开启 PPO Clipping（$\epsilon = 0.2$）在 `MATH-500`（`avg@16`）上的表现（**†** 表示单随机种子）：
+我们固定 $\lambda = 0.95$，对比 $K \in \{1, 4, 8, 16\}$ 次时，关闭/开启 clipping 在 `MATH-500`（`avg@16`）上的表现：
 
-| 每批更新次数 $K$ | 关闭 Clipping（纯 IS） | 开启 PPO Clipping（$\epsilon = 0.2$） |
-| :---: | :---: | :---: |
-| $K = 1$（On-Policy） | 45.77% | 45.77% |
-| $K = 4$ | 18.44% | 41.79% |
-| $K = 8$<sup>†</sup> | 0.00% | 45.77% |
-| $K = 16$<sup>†</sup> | 0.00% | 0.00% |
+| $K$  | w/o Clipping | $\epsilon = 0.2$ |
+| :--: | :----------: | :--------------: |
+| $1$  |    45.77%    |      45.77%      |
+| $4$  |    18.44%    |      41.79%      |
+| $8$  |    0.00%     |      45.77%      |
+| $16$ |    0.00%     |      0.00%       |
 
-- 关闭 Clipping 时，$K = 4$ 即出现部分种子崩溃（均值降至 `18.44%`），$K = 8, 16$ 完全归零。
-- 开启 PPO Clipping（$\epsilon = 0.2$）后，$K = 4$ 与 $K = 8$ 均能稳定完成训练；但当 $K = 16$ 时，单批复用次数过多仍然导致训练崩溃。
+可以看到，关闭 clipping 时，$K=4$ 时模型表现就大幅度下降，$K = 8, 16$ 训练直接崩溃，加入 clipping 之后，模型能够维持到 $K=8$, 这说明 clipping 机制可以有效防止因 off-policy 导致的训练崩溃。
 
-#### 2. PPO（$K = 4$）关键设置消融
+接下来，我们固定 $K = 4$, $\epsilon = 0.2$, 分别对比 KL divergence, 每题采样次数以及将 $\lambda$ 改为 1 并加入 20 步 Critic Warmup 的效果：
 
-固定 $K = 4$ 与 $\epsilon = 0.2$，分别对比 KL 正则化的放置位置、每题采样次数以及将 $\lambda$ 改为 1 并加入 20 步 Critic Warmup 的效果（括号内为同随机种子配对的差值）：
+|             Method              |    MATH-500     |    AMC 2023     |
+| :-----------------------------: | :-------------: | :-------------: |
+|     PPO ($\lambda = 0.95$)      |     41.79%      |     21.67%      |
+|         + 每题采样 8 次         | 43.42% (+1.63)  | 22.71% (+1.04)  |
+|  + KL as Loss ($\beta = 0.01$)  | 39.98% (+5.24)  | 15.78% (−0.47)  |
+| + KL as Reward ($\beta = 0.01$) | 0.00% (−34.74)  | 0.00% (−16.25)  |
+| + $\lambda = 1$, Critic Warmup  | 66.52% (+24.73) | 42.13% (+20.47) |
 
-| Method | MATH-500 | AMC 2023 |
-| :---: | :---: | :---: |
-| **PPO（$K = 4, \lambda = 0.95$）** | **41.79%** | **21.67%** |
-| + 每题采样 8 次 | 43.42% (+1.63) | 22.71% (+1.04) |
-| + KL Loss（$\beta = 0.01$）<sup>†</sup> | 39.98% (+5.24) | 15.78% (−0.47) |
-| + KL Reward Penalty（$\beta = 0.01$）<sup>†</sup> | 0.00% (−34.74) | 0.00% (−16.25) |
-| + $\lambda = 1$，Critic Warmup | 66.52% (+24.73) | 42.13% (+20.47) |
+可以看到，
 
-- 在当前的稀疏 0/1 终端奖励设置下，将 KL 惩罚写入每步 reward（`KL Reward Penalty, β = 0.01`）会导致模型退化为空输出（`0.00%`），而将其放在 loss 中（`KL Loss`）仍可正常训练。
-- 与上一章的观测一致，在 $K = 4$ 下将 $\lambda$ 调整为 `1` 并加入 20 步 Critic Warmup 后，PPO 的 `MATH-500` 成绩提升至 **66.52%**、`AMC 2023` 提升至 **42.13%**。
-
-可以看到，经过调优的 PPO 已经能够达到较高的推理准确率；但在大语言模型训练中，PPO 仍需维护并同步更新一个与 Actor 同等规模的 Critic 网络，带来了额外的显存、计算开销与调参敏感度。下一章的 **GRPO** 将展示如何在不使用 Critic 网络的情况下完成策略优化。
-
----
+1. 在 sparse reward 的场景下， KL as reward 会导致训练崩溃，但是作为 loss item 时则无影响。
+2. $\lambda = 1$ 且 Critic Warmup 对模型的提升比较明显
 
 ### Takeaway
 
