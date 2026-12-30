@@ -1,22 +1,35 @@
-<div class="rl4llm-e4"></div>
+<div data-rl-e4></div>
 <style>
-  .rl4llm-e4 {
+  [data-rl-e4] {
     position: relative;
     width: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    font-family: var(
+      --default-font-family,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "PingFang SC",
+      sans-serif
+    );
     color: var(--text-color, #1e293b);
   }
-  .rl4llm-e4 .rl-bar {
+  [data-rl-e4] .rl-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: 8px 12px;
+    margin: 0 36px 10px 0;
   }
-  .rl4llm-e4 .rl-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-  .rl4llm-e4 .rl-btn {
-    padding: 5px 12px;
+  [data-rl-e4] .rl-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  [data-rl-e4] .rl-btn {
+    padding: 4px 11px;
+    font-family: inherit;
     font-size: 12.5px;
     font-weight: 600;
     border-radius: 7px;
@@ -26,37 +39,61 @@
     cursor: pointer;
     transition: all 0.15s ease;
   }
-  .rl4llm-e4 .rl-btn.active {
-    background: var(--primary-color, #2563eb);
-    color: #fff;
+  [data-rl-e4] .rl-btn:hover {
     border-color: var(--primary-color, #2563eb);
   }
-  .rl4llm-e4 .rl-legend {
-    display: flex;
+  [data-rl-e4] .rl-btn.active {
+    background: var(--primary-color, #2563eb);
+    color: var(--on-primary, #fff);
+    border-color: var(--primary-color, #2563eb);
+  }
+  [data-rl-e4] .rl-legend {
+    display: inline-flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    margin-bottom: 8px;
+    gap: 12px;
     font-size: 12px;
   }
-  .rl4llm-e4 .rl-leg {
+  [data-rl-e4] .rl-leg {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    cursor: pointer;
-    user-select: none;
+    gap: 6px;
   }
-  .rl4llm-e4 .rl-leg.dim { opacity: 0.35; }
-  .rl4llm-e4 .rl-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-  .rl4llm-e4 .rl-stage { position: relative; width: 100%; }
-  .rl4llm-e4 svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .rl4llm-e4 .grid line { stroke: var(--grid-color, rgba(148, 163, 184, 0.25)); stroke-dasharray: 3, 3; }
-  .rl4llm-e4 .axis path, .rl4llm-e4 .axis line { stroke: var(--axis-color, #94a3b8); }
-  .rl4llm-e4 .axis text { fill: var(--tick-color, var(--muted-color, #64748b)); font-size: 11.5px; }
-  .rl4llm-e4 .axis-title { fill: var(--text-color, #334155); font-size: 12px; font-weight: 600; }
-  .rl4llm-e4 .rl-tooltip {
+  [data-rl-e4] .rl-line-sw {
+    width: 16px;
+    border-top: 2.5px solid var(--c);
+    display: inline-block;
+  }
+  [data-rl-e4] .rl-line-sw.dashed {
+    border-top-style: dashed;
+  }
+  [data-rl-e4] .rl-stage {
+    position: relative;
+    width: 100%;
+  }
+  [data-rl-e4] svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  [data-rl-e4] .grid line {
+    stroke: var(--grid-color, rgba(148, 163, 184, 0.25));
+    stroke-dasharray: 3, 3;
+  }
+  [data-rl-e4] .axis path,
+  [data-rl-e4] .axis line {
+    stroke: var(--axis-color, #94a3b8);
+  }
+  [data-rl-e4] .axis text {
+    fill: var(--tick-color, var(--muted-color, #64748b));
+    font-size: 11.5px;
+  }
+  [data-rl-e4] .axis-title {
+    fill: var(--text-color, #334155);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  [data-rl-e4] .rl-tooltip {
     position: absolute;
     pointer-events: none;
     background: var(--surface-bg, #fff);
@@ -71,247 +108,214 @@
     transition: opacity 0.12s ease;
     z-index: 30;
   }
-  .rl4llm-e4 .rl-note { margin-top: 8px; font-size: 12px; color: var(--muted-color, #64748b); line-height: 1.5; }
 </style>
 <script>
-(() => {
-  const ensureD3 = (cb) => {
-    if (window.d3 && typeof window.d3.select === 'function') return cb();
-    let s = document.getElementById('d3-cdn-script');
-    if (!s) {
-      s = document.createElement('script');
-      s.id = 'd3-cdn-script';
-      s.src = 'https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js';
-      document.head.appendChild(s);
-    }
-    const poll = () => {
-      if (window.d3 && typeof window.d3.select === 'function') cb();
-      else setTimeout(poll, 40);
+  (() => {
+    const cache = (window.__rl4llmCache = window.__rl4llmCache || {});
+    const fetchJson = (url) =>
+      (cache[url] = cache[url] || fetch(url).then((r) => r.json()));
+
+    const ensureD3 = (cb) => {
+      if (window.d3 && typeof window.d3.select === "function") return cb();
+      let s = document.getElementById("d3-cdn-script");
+      if (!s) {
+        s = document.createElement("script");
+        s.id = "d3-cdn-script";
+        s.src = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+        document.head.appendChild(s);
+      }
+      const poll = () => {
+        if (window.d3 && typeof window.d3.select === "function") cb();
+        else setTimeout(poll, 40);
+      };
+      s.addEventListener("load", cb, { once: true });
+      poll();
     };
-    s.addEventListener('load', cb, { once: true });
-    poll();
-  };
 
-  const init = () => {
-    const candidates = Array.from(document.querySelectorAll('.rl4llm-e4'))
-      .filter(el => el.dataset.mounted !== 'true');
-    const root = candidates[0];
-    if (!root) return;
-    root.dataset.mounted = 'true';
-
-    root.innerHTML = `
-      <div class="rl-bar">
-        <div class="rl-tabs">
-          <button class="rl-btn active" data-tab="cal">E4a Critic 分位置校准 (EV)</button>
-          <button class="rl-btn" data-tab="lambda">E4b GAE λ 与 Warmup 曲线</button>
-          <button class="rl-btn" data-tab="credit">E4c 12 对正/错轨迹 V_φ 漂移</button>
+    const mountOne = async (root) => {
+      root.innerHTML = `
+      <div class='rl-bar'>
+        <div class='rl-pills'>
+          <button type='button' class='rl-btn active' data-mode='ppo_mc'>MC Critic (λ = 1)</button>
+          <button type='button' class='rl-btn' data-mode='gae95'>GAE Critic (λ = 0.95)</button>
+        </div>
+        <div class='rl-legend'>
+          <span class='rl-leg'><span class='rl-line-sw' style='--c:#0d9488'></span>正确轨迹</span>
+          <span class='rl-leg'><span class='rl-line-sw dashed' style='--c:#dc2626'></span>错误轨迹</span>
         </div>
       </div>
-      <div class="rl-legend"></div>
-      <div class="rl-stage"><div class="rl-tooltip"></div></div>
-      <div class="rl-note"></div>
+      <div class='rl-stage'><div class='rl-tooltip'></div></div>
     `;
 
-    const legEl = root.querySelector('.rl-legend');
-    const stageEl = root.querySelector('.rl-stage');
-    const tipEl = root.querySelector('.rl-tooltip');
-    const noteEl = root.querySelector('.rl-note');
-    const state = { tab: 'cal', hidden: new Set(), data: null };
+      const stageEl = root.querySelector(".rl-stage");
+      const tipEl = root.querySelector(".rl-tooltip");
+      let mode = "ppo_mc";
 
-    const dashOf = (st) => st === 'dashed' ? '6,4' : (st === 'dashdot' ? '6,3,2,3' : null);
-    const showTip = (html, evt) => {
-      const rect = stageEl.getBoundingClientRect();
-      tipEl.innerHTML = html;
-      tipEl.style.opacity = '1';
-      let x = evt.clientX - rect.left + 14;
-      let y = evt.clientY - rect.top - 12;
-      const tw = tipEl.offsetWidth || 230;
-      const th = tipEl.offsetHeight || 90;
-      if (x + tw > rect.width - 8) x = Math.max(8, evt.clientX - rect.left - tw - 14);
-      if (y + th > rect.height - 8) y = Math.max(8, rect.height - th - 8);
-      tipEl.style.left = x + 'px';
-      tipEl.style.top = Math.max(4, y) + 'px';
-    };
-    const hideTip = () => { tipEl.style.opacity = '0'; };
+      const showTip = (html, evt) => {
+        const rect = stageEl.getBoundingClientRect();
+        tipEl.innerHTML = html;
+        tipEl.style.opacity = "1";
+        let x = evt.clientX - rect.left + 14;
+        let y = evt.clientY - rect.top - 12;
+        const tw = tipEl.offsetWidth || 210;
+        const th = tipEl.offsetHeight || 76;
+        if (x + tw > rect.width - 8)
+          x = Math.max(8, evt.clientX - rect.left - tw - 14);
+        if (y + th > rect.height - 8) y = Math.max(8, rect.height - th - 8);
+        tipEl.style.left = x + "px";
+        tipEl.style.top = Math.max(4, y) + "px";
+      };
+      const hideTip = () => {
+        tipEl.style.opacity = "0";
+      };
 
-    const render = () => {
-      const d = state.data;
-      if (!d) return;
-      d3.select(stageEl).selectAll('svg').remove();
-      legEl.innerHTML = '';
-      hideTip();
+      const d = await fetchJson("/data/rl4llm/e4.json");
+      const cr = d.credit;
 
-      const W = 880, H = 370;
-      const m = { top: 20, right: 28, bottom: 52, left: 60 };
-      const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
-      const svg = d3.select(stageEl).insert('svg', '.rl-tooltip').attr('viewBox', `0 0 ${W} ${H}`);
-      const g = svg.append('g').attr('transform', `translate(${m.left},${m.top})`);
+      const render = () => {
+        d3.select(stageEl).selectAll("svg").remove();
+        hideTip();
 
-      if (state.tab === 'lambda') {
-        d.lambda_curves.forEach(c => {
-          const item = document.createElement('span');
-          item.className = 'rl-leg' + (state.hidden.has(c.arm) ? ' dim' : '');
-          item.innerHTML = `<span class="rl-swatch" style="background:${c.color}"></span>${c.label}`;
-          item.onclick = () => {
-            if (state.hidden.has(c.arm)) state.hidden.delete(c.arm);
-            else state.hidden.add(c.arm);
-            render();
-          };
-          legEl.appendChild(item);
-        });
+        const cur = cr[mode];
+        const W = 820,
+          H = 310;
+        const m = { top: 18, right: 32, bottom: 48, left: 58 };
+        const iw = W - m.left - m.right,
+          ih = H - m.top - m.bottom;
+        const svg = d3
+          .select(stageEl)
+          .insert("svg", ".rl-tooltip")
+          .attr("viewBox", `0 0 ${W} ${H}`);
+        const g = svg
+          .append("g")
+          .attr("transform", `translate(${m.left},${m.top})`);
 
-        const visible = d.lambda_curves.filter(c => !state.hidden.has(c.arm));
-        const x = d3.scaleLinear().domain([0, 300]).range([0, iw]);
-        const y = d3.scaleLinear().domain([-2, 74]).range([ih, 0]);
-        g.append('g').attr('class', 'grid').call(d3.axisLeft(y).ticks(6).tickSize(-iw).tickFormat(''));
-        g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x).ticks(6));
-        g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(6).tickFormat(v => v + '%'));
-        g.append('text').attr('class', 'axis-title').attr('x', iw / 2).attr('y', ih + 40).attr('text-anchor', 'middle').text('训练步数 Training Step (Tier-S 1.7B)');
-        g.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -ih / 2).attr('y', -44).attr('text-anchor', 'middle').text('Dev MATH 准确率 (%)');
-
-        const area = d3.area().x(p => x(p.step)).y0(p => y(Math.max(0, p.mean - p.std))).y1(p => y(p.mean + p.std));
-        const line = d3.line().x(p => x(p.step)).y(p => y(p.mean));
-
-        visible.forEach(c => {
-          if (c.n_seeds > 1) {
-            g.append('path').datum(c.points).attr('fill', c.color).attr('opacity', 0.14).attr('d', area);
-          }
-          g.append('path').datum(c.points).attr('fill', 'none').attr('stroke', c.color)
-            .attr('stroke-width', 2.4).attr('stroke-dasharray', dashOf(c.style)).attr('d', line);
-        });
-
-        const vline = g.append('line').attr('y1', 0).attr('y2', ih).attr('stroke', 'var(--muted-color, #94a3b8)').attr('stroke-dasharray', '3,3').attr('opacity', 0);
-        g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent')
-          .on('mousemove', (evt) => {
-            const [mx] = d3.pointer(evt);
-            const steps = d.lambda_curves[0].points.map(p => p.step);
-            let bi = 0, bd = Infinity;
-            steps.forEach((s, i) => { const dist = Math.abs(x(s) - mx); if (dist < bd) { bd = dist; bi = i; } });
-            const st = steps[bi];
-            vline.attr('x1', x(st)).attr('x2', x(st)).attr('opacity', 0.85);
-            const rows = visible.map(c => {
-              const p = c.points[bi];
-              const sdTxt = c.n_seeds > 1 ? ` ± ${p.std.toFixed(1)}%` : '';
-              return `<div style="display:flex;justify-content:space-between;gap:12px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c.color};margin-right:5px"></span>${c.arm}</span><b>${p.mean.toFixed(1)}%${sdTxt}</b></div>`;
-            }).join('');
-            showTip(`<div style="font-weight:700;margin-bottom:4px">Step ${st}</div>${rows}`, evt);
-          })
-          .on('mouseleave', () => { vline.attr('opacity', 0); hideTip(); });
-
-        noteEl.textContent = '长 CoT 稀疏奖励下 λ=0.95 的有效视野仅 20 tokens，导致 TD0/GAE90/GAE95 严重退化；改用 λ=1.0 (MC) + 20 步 Critic Warmup 后，PPO 跃升至 66.5 ± 0.3%。';
-      } else if (state.tab === 'cal') {
-        const cal = d.calibration;
-        const fmt = (v) => (typeof v === 'number' ? v.toFixed(3) : '—');
-        legEl.innerHTML = `
-          <span class="rl-leg"><span class="rl-swatch" style="background:#0d9488"></span>PPO4+MC+W20 (总体 EV=${fmt(cal.mc_overall_ev)}${cal.mc_r != null ? `, r=${fmt(cal.mc_r)}` : ''})</span>
-          <span class="rl-leg"><span class="rl-swatch" style="background:#ea580c"></span>GAE95 (总体 EV=${fmt(cal.gae95_overall_ev)}${cal.gae95_r != null ? `, r=${fmt(cal.gae95_r)}` : ''})</span>
-        `;
-        const bks = cal.buckets;
-        const x = d3.scalePoint().domain(bks.map(b => b.bucket)).range([0, iw]).padding(0.3);
-        const y = d3.scaleLinear().domain([0, 0.82]).range([ih, 0]);
-
-        g.append('g').attr('class', 'grid').call(d3.axisLeft(y).ticks(6).tickSize(-iw).tickFormat(''));
-        // Highlight late-chain collapse zone (70-90%)
-        const x70 = x(bks[7].bucket) - (x(bks[8].bucket) - x(bks[7].bucket)) * 0.45;
-        const x80 = x(bks[8].bucket) + (x(bks[8].bucket) - x(bks[7].bucket)) * 0.45;
-        g.append('rect').attr('x', x70).attr('y', 0).attr('width', x80 - x70).attr('height', ih)
-          .attr('fill', '#dc2626').attr('opacity', 0.09);
-        g.append('text').attr('x', (x70 + x80) / 2).attr('y', 16).attr('text-anchor', 'middle')
-          .attr('font-size', 11).attr('font-weight', 700).attr('fill', '#dc2626').text('GAE95 后段塌缩');
-
-        g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x));
-        g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(6));
-        g.append('text').attr('class', 'axis-title').attr('x', iw / 2).attr('y', ih + 40).attr('text-anchor', 'middle').text('轨迹相对位置分桶 (256 个 held-out 前缀 × 16 MC rollout 估真值)');
-        g.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -ih / 2).attr('y', -44).attr('text-anchor', 'middle').text('Explained Variance (EV)');
-
-        const lGae = d3.line().x(b => x(b.bucket)).y(b => y(b.gae95_ev));
-        const lMc = d3.line().x(b => x(b.bucket)).y(b => y(b.mc_ev));
-        g.append('path').datum(bks).attr('fill', 'none').attr('stroke', '#ea580c').attr('stroke-width', 2.4).attr('d', lGae);
-        g.append('path').datum(bks).attr('fill', 'none').attr('stroke', '#0d9488').attr('stroke-width', 2.6).attr('d', lMc);
-
-        bks.forEach(b => {
-          g.append('circle').attr('cx', x(b.bucket)).attr('cy', y(b.gae95_ev)).attr('r', 4).attr('fill', '#ea580c')
-            .on('mousemove', (evt) => showTip(`<b>位置 ${b.bucket}</b><br/>PPO4+MC+W20: EV=<b>${b.mc_ev.toFixed(3)}</b> (MSE=${b.mc_mse.toFixed(3)})<br/>GAE95: EV=<b>${b.gae95_ev.toFixed(3)}</b> (MSE=${b.gae95_mse.toFixed(3)})`, evt))
-            .on('mouseleave', hideTip);
-          g.append('circle').attr('cx', x(b.bucket)).attr('cy', y(b.mc_ev)).attr('r', 4.2).attr('fill', '#0d9488')
-            .on('mousemove', (evt) => showTip(`<b>位置 ${b.bucket}</b><br/>PPO4+MC+W20: EV=<b>${b.mc_ev.toFixed(3)}</b> (MSE=${b.mc_mse.toFixed(3)})<br/>GAE95: EV=<b>${b.gae95_ev.toFixed(3)}</b> (MSE=${b.gae95_mse.toFixed(3)})`, evt))
-            .on('mouseleave', hideTip);
-        });
-
-        noteEl.textContent = 'GAE95 的 Critic 在序列后段 70–90% 出现严重校准塌缩（EV 跌至 0.154）；而 MC+W20 Critic 在 40–90% 全程保持 0.473–0.681 的高解释方差。';
-      } else {
-        const cr = d.credit;
-        legEl.innerHTML = `
-          <span class="rl-leg"><span class="rl-swatch" style="background:#0d9488"></span>PPO-MC: 正解轨迹 V_φ</span>
-          <span class="rl-leg"><span class="rl-swatch" style="background:#dc2626"></span>PPO-MC: 错解轨迹 V_φ (虚线)</span>
-          <span class="rl-leg"><span class="rl-swatch" style="background:#2563eb"></span>GAE95: 正解轨迹 V_φ</span>
-          <span class="rl-leg"><span class="rl-swatch" style="background:#ea580c"></span>GAE95: 错解轨迹 V_φ (虚线)</span>
-        `;
         const x = d3.scaleLinear().domain([0, 100]).range([0, iw]);
         const y = d3.scaleLinear().domain([0.22, 0.48]).range([ih, 0]);
-        g.append('g').attr('class', 'grid').call(d3.axisLeft(y).ticks(6).tickSize(-iw).tickFormat(''));
-        g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x).ticks(10).tickFormat(v => v + '%'));
-        g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(6));
-        g.append('text').attr('class', 'axis-title').attr('x', iw / 2).attr('y', ih + 40).attr('text-anchor', 'middle').text('轨迹进度十分位 (%) · 同题 12 对正解 vs 错解轨迹');
-        g.append('text').attr('class', 'axis-title').attr('transform', 'rotate(-90)').attr('x', -ih / 2).attr('y', -46).attr('text-anchor', 'middle').text('平均预测价值 V_φ(s_t)');
 
-        const areaGap = d3.area()
+        g.append("g")
+          .attr("class", "grid")
+          .call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(""));
+        g.append("g")
+          .attr("class", "axis")
+          .attr("transform", `translate(0,${ih})`)
+          .call(
+            d3
+              .axisBottom(x)
+              .ticks(5)
+              .tickFormat((v) => v + "%"),
+          );
+        g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(5));
+        g.append("text")
+          .attr("class", "axis-title")
+          .attr("x", iw / 2)
+          .attr("y", ih + 38)
+          .attr("text-anchor", "middle")
+          .text("回答生成进度 (%)");
+        g.append("text")
+          .attr("class", "axis-title")
+          .attr("transform", "rotate(-90)")
+          .attr("x", -ih / 2)
+          .attr("y", -42)
+          .attr("text-anchor", "middle")
+          .text("平均预测价值 V_φ(s_t)");
+
+        const area = d3
+          .area()
           .x((_, i) => x(cr.deciles[i]))
-          .y0((_, i) => y(cr.ppo_mc.wrong_v[i]))
-          .y1((_, i) => y(cr.ppo_mc.right_v[i]));
-        g.append('path').datum(cr.deciles).attr('fill', '#0d9488').attr('opacity', 0.12).attr('d', areaGap);
+          .y0((_, i) => y(cur.wrong_v[i]))
+          .y1((_, i) => y(cur.right_v[i]));
+        g.append("path")
+          .datum(cr.deciles)
+          .attr("fill", "#0d9488")
+          .attr("opacity", 0.12)
+          .attr("d", area);
 
-        const series = [
-          { vals: cr.ppo_mc.right_v, color: '#0d9488', dash: null, label: 'PPO-MC 正解' },
-          { vals: cr.ppo_mc.wrong_v, color: '#dc2626', dash: '6,4', label: 'PPO-MC 错解' },
-          { vals: cr.gae95.right_v, color: '#2563eb', dash: null, label: 'GAE95 正解', op: 0.65 },
-          { vals: cr.gae95.wrong_v, color: '#ea580c', dash: '6,4', label: 'GAE95 错解', op: 0.65 },
-        ];
-        const line = d3.line().x((_, i) => x(cr.deciles[i])).y(v => y(v));
-        series.forEach(s => {
-          g.append('path').datum(s.vals).attr('fill', 'none').attr('stroke', s.color)
-            .attr('stroke-width', s.op ? 1.8 : 2.5).attr('stroke-dasharray', s.dash).attr('opacity', s.op || 1).attr('d', line);
-          g.selectAll(null).data(s.vals).enter().append('circle')
-            .attr('cx', (_, i) => x(cr.deciles[i])).attr('cy', v => y(v)).attr('r', 3.5)
-            .attr('fill', s.color).attr('opacity', s.op || 1);
+        const line = d3
+          .line()
+          .x((_, i) => x(cr.deciles[i]))
+          .y((v) => y(v));
+        [
+          { vals: cur.right_v, color: "#0d9488", dash: null },
+          { vals: cur.wrong_v, color: "#dc2626", dash: "6,4" },
+        ].forEach((s) => {
+          g.append("path")
+            .datum(s.vals)
+            .attr("fill", "none")
+            .attr("stroke", s.color)
+            .attr("stroke-width", 2.5)
+            .attr("stroke-dasharray", s.dash)
+            .attr("d", line);
+          g.selectAll(null)
+            .data(s.vals)
+            .enter()
+            .append("circle")
+            .attr("cx", (_, i) => x(cr.deciles[i]))
+            .attr("cy", (v) => y(v))
+            .attr("r", 3.8)
+            .attr("fill", s.color);
         });
 
-        const vline = g.append('line').attr('y1', 0).attr('y2', ih).attr('stroke', 'var(--muted-color, #94a3b8)').attr('stroke-dasharray', '3,3').attr('opacity', 0);
-        g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent')
-          .on('mousemove', (evt) => {
-            const [mx] = d3.pointer(evt);
-            let bi = 0, bd = Infinity;
-            cr.deciles.forEach((dc, i) => { const dist = Math.abs(x(dc) - mx); if (dist < bd) { bd = dist; bi = i; } });
-            const dc = cr.deciles[bi];
-            vline.attr('x1', x(dc)).attr('x2', x(dc)).attr('opacity', 0.85);
-            const html = `
-              <div style="font-weight:700;margin-bottom:4px">进度区间 ${dc - 5}%–${dc + 5}%</div>
-              <div>PPO-MC 正/错 V_φ：<b>${cr.ppo_mc.right_v[bi].toFixed(3)}</b> vs <b>${cr.ppo_mc.wrong_v[bi].toFixed(3)}</b> (差 ${(cr.ppo_mc.right_v[bi] - cr.ppo_mc.wrong_v[bi]).toFixed(3)})</div>
-              <div>PPO-MC 正/错 TD δ_t：${cr.ppo_mc.right_td[bi].toFixed(4)} vs ${cr.ppo_mc.wrong_td[bi].toFixed(4)}</div>
-              <div style="margin-top:3px;opacity:0.75">GAE95 正/错 V_φ：${cr.gae95.right_v[bi].toFixed(3)} vs ${cr.gae95.wrong_v[bi].toFixed(3)}</div>
-            `;
-            showTip(html, evt);
-          })
-          .on('mouseleave', () => { vline.attr('opacity', 0); hideTip(); });
+        const last = cr.deciles.length - 1;
+        const gap = cur.right_v[last] - cur.wrong_v[last];
 
-        noteEl.textContent = '诚实的 E4c 发现：PPO-MC 的 Critic 能感知整条错解链从 0.37 滑落至 0.26（拉开 ~0.09 趋势差），但前 90% token 的单步 δ_t 均值仅 0.000 ~ -0.001，仍做不到“单 token 精准揪错”。';
-      }
+        const vline = g
+          .append("line")
+          .attr("y1", 0)
+          .attr("y2", ih)
+          .attr("stroke", "var(--muted-color, #94a3b8)")
+          .attr("stroke-dasharray", "3,3")
+          .attr("opacity", 0);
+        g.append("rect")
+          .attr("width", iw)
+          .attr("height", ih)
+          .attr("fill", "transparent")
+          .on("mousemove", (evt) => {
+            const [mx] = d3.pointer(evt);
+            let bi = 0,
+              bd = Infinity;
+            cr.deciles.forEach((dc, i) => {
+              const dist = Math.abs(x(dc) - mx);
+              if (dist < bd) {
+                bd = dist;
+                bi = i;
+              }
+            });
+            const dc = cr.deciles[bi];
+            vline.attr("x1", x(dc)).attr("x2", x(dc)).attr("opacity", 0.85);
+            showTip(
+              `<div style='font-weight:700;margin-bottom:4px'>进度 ${dc - 5}%–${dc + 5}%</div>` +
+                `<div style='color:#0d9488'>正解 V_φ：<b>${cur.right_v[bi].toFixed(3)}</b> (δ_t = ${cur.right_td[bi].toFixed(4)})</div>` +
+                `<div style='color:#dc2626'>错解 V_φ：<b>${cur.wrong_v[bi].toFixed(3)}</b> (δ_t = ${cur.wrong_td[bi].toFixed(4)})</div>`,
+              evt,
+            );
+          })
+          .on("mouseleave", () => {
+            vline.attr("opacity", 0);
+            hideTip();
+          });
+      };
+
+      root.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-mode]");
+        if (!btn || btn.dataset.mode === mode) return;
+        mode = btn.dataset.mode;
+        root
+          .querySelectorAll("[data-mode]")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        render();
+      });
+
+      render();
     };
 
-    root.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-tab]');
-      if (!btn) return;
-      state.tab = btn.dataset.tab;
-      root.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === btn));
-      render();
+    ensureD3(() => {
+      document
+        .querySelectorAll("[data-rl-e4]:not([data-init])")
+        .forEach((root) => {
+          root.dataset.init = "1";
+          mountOne(root);
+        });
     });
-
-    fetch('/data/rl4llm/e4.json').then(r => r.json()).then(data => {
-      state.data = data;
-      render();
-    });
-  };
-
-  ensureD3(init);
-})();
+  })();
 </script>

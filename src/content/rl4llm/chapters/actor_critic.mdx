@@ -63,96 +63,87 @@ r_T, & t = T, & t=T
 \end{cases}
 $$
 
-与 **TD Residual（TD 残差）** $\delta_t$
+同时我们定义 TD error 为
 
 $$
-\delta_t := \overline{V}_t - V_\phi(s_t) = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)
+\delta_t = V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))
 $$
 
-在用深度学习框架实现 TD 回归时，有一个极其经典且致命的自动求导陷阱：如果我们把 $\frac{1}{2}(V_\phi(s_t) - (r_t + V_\phi(s_{t+1})))^2$ 直接交给 `loss.backward()`，反向传播会同时沿着 $V_\phi(s_t)$ **和**目标项 $V_\phi(s_{t+1})$ 求导：
+然后我们使用 TD target 来替换 目标函数中的 $V^{\pi_\theta}(s_{t+1})$:
 
 $$
-\nabla_\phi \left[\frac{1}{2}\big(V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))\big)^2\right]
-= -\delta_t \big(\nabla_\phi V_\phi(s_t) - \textcolor{red}{\nabla_\phi V_\phi(s_{t+1})}\big).
+\mathcal{L}_{\mathrm{TD,wrong}}(\theta)=\frac{1}{2}\left[V_\phi(s_t) - (r_t + V_\phi(s_{t+1}))\right]^2
 $$
 
-多出来的红色梯度项意味着“为了缩小预测差距，模型不仅在把当前预测 $V_\phi(s_t)$ 往目标拉，还在反过来把下一步的价值预测 $V_\phi(s_{t+1})$ 往错误的当前预测拽”！正确的 **Semi-gradient TD(0)** 更新必须将自举目标视为冻结常数，用 **stop-gradient 算子** $\mathrm{sg}[\cdot]$（PyTorch 中的 `.detach()` 或 `torch.no_grad()`）显式截断目标分支的梯度：
+在实现的时候，我们通常会加上 stop gradient operator 来保证 TD target 不会进行反向传播，因此真正的目标函数是：
 
 $$
-\mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\Big(V_\phi(s_t) - \mathrm{sg}\big[r_t + V_\phi(s_{t+1})\big]\Big)^2, \qquad
-\nabla_\phi \mathcal{L}_{\mathrm{TD}}(\phi) = -\delta_t\,\nabla_\phi V_\phi(s_t).
+\mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2}\left[V_\phi(s_t) - \mathrm{sg}\left[r_t + V_\phi(s_{t+1})\right]\right]^2
 $$
 
-```python
-# Correct semi-gradient 1-step TD regression in PyTorch
-pred = V_phi(s_t)
-with torch.no_grad():
-    target = r_t if is_terminal else r_t + V_phi(s_next)
-vf_loss = 0.5 * (pred - target).square()
-vf_loss.backward()
-```
+对应的梯度为
 
-更一般地，向前展开 $k$ 步真实奖励后再用 $V_\phi(s_{t+k})$ 自举，即可在低方差的 1-step TD（$k=1$）与无自举偏差的 MC（$k \ge T - t + 1$）之间平滑插值，得到 **$k$-step TD Target**：$\overline{V}_t^{(k)} = \sum_{\ell=0}^{k-1} r_{t+\ell} + \mathrm{sg}[V_\phi(s_{t+k})]$。
+$$
+\nabla_{\phi} \mathcal{L}_{\mathrm{TD}}(\phi) = \delta_t \nabla_{\phi}V_\phi(s_t)
+$$
 
----
+我们还可以对 value function 进行多步展开 TODO
+
+TD learning 的优势在于，问题在于 TODO
 
 ### Advantage Actor-Critic Methods
 
-现在将学习到的价值网络与第 3 章的策略梯度正式组装起来，便构成了双角色协同的 **Actor-Critic** 架构：
+现在，我们可以将 actor (policy model) update 与 critic (value model) update 结合起来，得到 actor-critic methods:
 
-- **Actor（策略网络 $\pi_\theta$）**：负责逐词元采样生成文本 $y_t \sim \pi_\theta(\cdot \mid s_t)$，并依据 Critic 给出的优势信号更新参数 $\theta$；
-- **Critic（价值网络 $V_\phi$）**：负责评估每个上下文前缀 $s_t = (x, y_{<t})$ 的预期未来得分，将稀疏的终端成败信号转化为低方差的逐步优势估计。
+- Actor, 即 policy model $\pi_\theta$ 负责采样生成轨迹，并基于 critic 给出的 advantage 来更新参数 $\theta$
+- Critic, 即 value model $V_\phi$ 负责基于 reward 和当前预测信息来提供更好的 advantage
 
-#### From 1-Step TD Residual to Multi-Step Advantage
-
-为什么只需要训练一个**状态价值网络 $V_\phi(s_t)$**（输出标量），而不需要训练参数量更大、更难拟合的动作价值网络 $Q_\phi(s_t, y_t)$？由 $G_t = r_t + G_{t+1}$ 与马尔可夫性展开 $Q^{\pi_\theta}(s_t, y_t)$：
+基于 [advantage 定义](#advantage_def), 我们可以改写为
 
 $$
 A^{\pi_\theta}(s_t, y_t) = Q^{\pi_\theta}(s_t, y_t) - V^{\pi_\theta}(s_t)
-= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\!\big[r_t + V^{\pi_\theta}(s_{t+1}) - V^{\pi_\theta}(s_t)\big].
+= \mathbb{E}_{(r_t, s_{t+1}) \sim p(\cdot \mid s_t, y_t)}\left[r_t + V^{\pi_\theta}(s_{t+1}) - V^{\pi_\theta}(s_t)\right].
 $$
 
-这说明：**当 $V_\phi = V^{\pi_\theta}$ 完全准确时，一步 TD 残差 $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$ 本身就是真实优势函数 $A^{\pi_\theta}(s_t, y_t)$ 的无偏单样本估计！** 直接令 $\hat{A}_t = \delta_t$ 更新策略，即为经典的 **Advantage Actor-Critic (A2C)**。
+可以看到，当 $V_\phi = V^{\pi_\theta}$ 时, $r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$ 是 advantage 的一个无偏估计，此时我们就得到了 Advantage Actor-Critic (A2C) methods.
 
-然而在真实 LLM 训练中，Critic 网络 $V_\phi$ 永远不可能绝对准确（尤其在训练初期）。此时不同步数的优势估计器落在偏差-方差谱系的不同位置：
+但是上一节我们已经提到，1-step TD learning 存在 TODO 问题
 
-<Wide>
+#### Generalized Advantage Estimation (GAE)
 
-| 优势估计阶数                                  | 表达式（长度 $T$，约定 $V_\phi(s_{T+1}) = 0$）                           |                自举偏差（Bias）                |      采样方差（Variance）      |
-| :-------------------------------------------- | :----------------------------------------------------------------------- | :--------------------------------------------: | :----------------------------: |
-| **1-step TD** ($\hat{A}_t^{(1)}$)             | $\delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$                         |  **高**（完全受制于 $V_\phi(s_{t+1})$ 误差）   | **最低**（仅含单步转移随机性） |
-| **$k$-step TD** ($\hat{A}_t^{(k)}$)           | $\sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t)$         |             随步数 $k$ 增大而递减              |     随步数 $k$ 增大而递增      |
-| **MC with Baseline** ($\hat{A}_t^{(\infty)}$) | $G_t(\tau) - V_\phi(s_t) = \sum_{\ell=0}^{T-t} r_{t+\ell} - V_\phi(s_t)$ | **零自举偏差**（$V_\phi(s_t)$ 仅充当无偏基线） | **高**（累加后续全部采样方差） |
+为了解决 1-step TD learning 的 TODO 问题，我们可以使用 k-step TD estimate, 即 TODO,
 
-</Wide>
-
-注意到一个极其优美的代数结构——利用相邻项 $\pm V_\phi(s_{t+\ell})$ 伸缩相消（Telescoping Sum），任意 $k$ 步优势估计恰好等于未来连续 $k$ 个一步 TD 残差之和：
+这样我们就得到了一个估计
 
 $$
 \hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1} \delta_{t+\ell}.
 $$
 
-#### Generalized Advantage Estimation (GAE)
-
-为了无需手工挑选离散步数 $k$ 即可平滑调节偏差与方差，Schulman 等人提出的 **GAE（广义优势估计）** [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的标准公式：
+但是上式假设了不同 step 的 TD erorr 对估计贡献是相等的，这对于短期贡献的更新我们应该基于更高的权重，为了解决这个问题，GAE [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的 advantage estimation:
 
 $$
+\htmlId{GAE_def}{
 \boxed{
 \hat{A}_t^{\mathrm{GAE}(\lambda)} = \sum_{\ell=0}^{T - t}\lambda^{\ell}\,\delta_{t+\ell}, \qquad \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t).
 }
+}
 $$
 
-检验两个极端边界即可透彻理解参数 $\lambda$ 的物理作用：
+这里 $\lambda\in[0,1]$ 是一个超参数
 
-- **当 $\lambda = 0$ 时**：$\hat{A}_t^{\mathrm{GAE}(0)} = \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$，退化为 **一步 TD 优势（A2C）**。即使整条推理链在最后一步算错（$R = 0$），只要前面第 $t$ 步写出了让预测胜率上升的好算式（$V_\phi(s_{t+1}) > V_\phi(s_t)$），该步依然能拿到正优势 $\delta_t > 0$！代价是当 Critic 尚未训准时梯度存在明显偏差。
-- **当 $\lambda = 1$ 时**：利用伸缩求和与终止边界 $V_\phi(s_{T+1}) = 0$，中间所有的价值自举项 $V_\phi(s_{t+1}), \dots, V_\phi(s_T)$ 严格两两抵消：
+$\lambda$ 控制了 bias 与 variance:
+
+- $\lambda = 0$ 时，$\hat{A}_t^{\mathrm{GAE}(0)} = \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$，GAE 退化为 one-step TD **一步 TD 优势（A2C）**
+- $\lambda = 1$ 时，我们有：
   $$
   \hat{A}_t^{\mathrm{GAE}(1)} = \sum_{\ell=0}^{T-t}\big(r_{t+\ell} + V_\phi(s_{t+\ell+1}) - V_\phi(s_{t+\ell})\big) = G_t(\tau) - V_\phi(s_t).
   $$
-  此时 GAE 严格退化为**零自举偏差的蒙特卡洛基线估计**！
-- **当 $0 < \lambda < 1$ 时**（传统 PPO 默认常取 $\lambda = 0.95$）：终端验证奖励以 $\lambda^{T-t}$ 的软衰减传回前序 token，同时由 Critic 价值差提供局部细粒度修正；且在计算上只需沿序列**从末尾 $t=T$ 向起点 $t=1$ 反向线性扫描一遍（$\mathcal{O}(T)$ 复杂度）**即可算出全部位置：
+  此时 GAE 严格退化 Monte Carlo 估计
+- $0 < \lambda < 1$ 时，GAE 是 1-step TD 和 Monte Carlo 的一个 trade-off, 在 bias 和 variance 之间取得了一个平衡
 
-<Algorithm title="Generalized Advantage Estimation (Backward Recursion)" id="alg_GAE">
+GAE 的计算方式如下所示，计算采取了 backtracking 的方式：
+
+<Algorithm title="Generalized Advantage Estimation" id="alg_GAE">
   <Fragment slot="input">
     response length $T$, step rewards $(r_1, \dots, r_T)$, critic predictions $(V_\phi(s_1), \dots, V_\phi(s_T))$ with $V_\phi(s_{T+1}) = 0$, GAE weight $\lambda$
   </Fragment>
@@ -168,7 +159,7 @@ $$
 </Fragment>
 </Algorithm>
 
-将上述 GAE 优势估计嵌入策略梯度与半梯度价值回归，即可得到完整的 **Advantage Actor-Critic (A2C)** 训练闭环：
+将 GAE 算法， policy gradient methods, value estimation 结合起来，我们旧的到了 A2C method:
 
 <Algorithm title="Advantage Actor-Critic (A2C with GAE)" id="alg_a2c_with_gae">
   <Fragment slot="input">
@@ -177,98 +168,49 @@ $$
 
 1.  **for** $\text{step} = 1, \dots, M$ **do**
     - Sample a batch of trajectories $\mathcal{D}_b = \{\tau_i\} \sim \pi_\theta$
-    - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via GAE
+    - Compute $\hat{A}_t^{\mathrm{GAE}}$ and detached value targets $\hat{R}_t = \mathrm{sg}\big[\hat{A}_t^{\mathrm{GAE}} + V_\phi(s_t)\big]$ via [GAE](#alg_GAE)
     - Update policy $\pi_\theta$ by one-step ascent:
       $$
-          \theta \leftarrow \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
+          \theta \gets \theta + \eta_\theta \frac{1}{|\mathcal{D}_b|} \sum_{\tau \in \mathcal{D}_b} \sum_{t=1}^{T} \hat{A}_t^{\mathrm{GAE}} \nabla_\theta \log \pi_\theta(y_t \mid s_t)
       $$
-    - Update critic $V_\phi$ by minimizing $\frac{1}{2}\big(V_\phi(s_t) - \hat{R}_t\big)^2$ on $\mathcal{D}_b$
+    - Update critic $V_\phi$ by gradient descent:
+      $$
+        \phi \gets \phi - \eta_{\phi} \delta_t \nabla_{\phi}V_\phi(s_t)
+      $$
     - Discard $\mathcal{D}_b$
 
-    <Fragment slot="output">trained policy $\pi_\theta$</Fragment>
+<Fragment slot="output">trained policy $\pi_\theta$</Fragment>
 
 </Algorithm>
 
----
-
 ### Experiments
 
-把 Actor-Critic 落地到大语言模型时，工程实现上有两个必须严格对齐的张量细节：
+我们仍然使用 `Qwen3-1.7B-Base` ($B=512$) 作为 base model 来评估 actor critic methods 的表现，policy model 和 value model 均基于 base model 初始化得到，我们主要探究两点：
 
-1. **Critic 的网络结构与热启动**：由于状态 $s_t = (x, y_{<t})$ 是变长文本前缀，Critic $V_\phi$ 通常是一个**与 Actor 同等参数规模的因果 Transformer**（常以 SFT 模型或 Reward Model 主干权重初始化），仅将顶层的词表投影头 `lm_head`（形状 $d_{\mathrm{model}} \times |\mathcal{V}|$）替换为一个标量线性头 `value_head = nn.Linear(d_model, 1)`。对整条序列做一次前向传播，即可并行输出所有生成位置的状态价值预测 `[B, T_pad]`。
-2. **即时 KL 奖励、终端奖励与 Padding Mask 对齐**：在一个批处理张量中，不同回答的实际结束位置 $T^{(i)}$ 各不相同。标准实现将每个有效生成步 $t$ 的近似 KL 惩罚写入即时奖励 $r_t = -\beta \log\frac{\pi_{\theta_{\mathrm{old}}}(y_t\mid s_t)}{\pi_{\mathrm{ref}}(y_t\mid s_t)}$，而将验证器或奖励模型给出的整句结果得分 $R(x, y)$ **仅叠加在最后一个有效生成词元 $t = T^{(i)}$ 上**。反向递推 GAE 时，必须用二值掩码 `response_mask` 严格屏蔽 Prompt 区域与右侧 Padding 区域，防止 Padding 处的垃圾预测值通过 $V_\phi(s_{t+1})$ 污染真实终止步。
+1. GAE 中 $\lambda$ 的取值如何影响训练效果
+2. 训好的 critic model 的预测表现
 
-<Accordion title="PyTorch Implementation: Masked GAE for Variable-Length LLM Batches">
+首先我们对比不同 $\lambda \in \{0, 0.90, 0.95, 1.0\}$ 的表现
 
-```python
-import torch
+|                Method                |    MATH-500     |    AMC 2023     |
+| :----------------------------------: | :-------------: | :-------------: |
+| Actor-Critic（GAE $\lambda = 0.95$） |   **45.77%**    |   **21.30%**    |
+|       + TD(0)（$\lambda = 0$）       | 0.02% (−45.74)  | 0.00% (−21.30)  |
+|        + GAE $\lambda = 0.90$        | 15.90% (−44.86) | 13.91% (−16.40) |
+|    + Monte Carlo（$\lambda = 1$）    | 64.76% (+4.00)  | 35.94% (+5.63)  |
 
-@torch.no_grad()
-def compute_masked_gae(
-    rewards: torch.Tensor,        # [B, L], per-token reward (terminal R(x,y) added at last valid token)
-    values: torch.Tensor,         # [B, L], critic predictions V_phi(s_t)
-    response_mask: torch.Tensor,  # [B, L], 1.0 on generated tokens t=1..T, 0.0 on prompt & right-padding
-    lam: float = 0.95,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Compute token-level GAE advantages and detached lambda-return targets."""
-    advantages = torch.zeros_like(rewards)
-    last_gae = torch.zeros(rewards.size(0), device=rewards.device, dtype=rewards.dtype)
-    seq_len = rewards.size(1)
+可以看到在 LLM 的 sparse reward 场景下，$\lambda = 0$ 与 $\lambda = 0.90$ 明显退化，而 $\lambda = 1$ 表现最好
 
-    # Zero out prompt/padding value predictions so they never leak into valid steps
-    masked_values = values * response_mask
-
-    for t in reversed(range(seq_len)):
-        next_val = masked_values[:, t + 1] if t + 1 < seq_len else 0.0
-        next_mask = response_mask[:, t + 1] if t + 1 < seq_len else 0.0
-
-        # At the final valid token (next_mask == 0), bootstrap value automatically becomes 0
-        delta = rewards[:, t] + next_val * next_mask - masked_values[:, t]
-        last_gae = (delta + lam * next_mask * last_gae) * response_mask[:, t]
-        advantages[:, t] = last_gae
-
-    # Lambda-returns serve as semi-gradient regression targets for updating V_phi
-    returns = (advantages + masked_values) * response_mask
-    return advantages, returns
-```
-
-</Accordion>
-
-沿用上一章确立的统一基准协议（Tier-S `Qwen3-1.7B-Base`，每步固定 512 条轨迹），我们在 **E4 实验**中加入与 Actor 同规模的可训练 Critic 网络，直接检验两个教科书级假设：① 在稀疏终端奖励的长 CoT 推理中，传统默认超参 GAE（$\lambda = 0.95$）真的比纯 MC（$\lambda = 1.0$）更好吗？② 训好的 Critic 到底能不能做到“逐 token 精准揪错”？（完整明细表见 [LLM-Systems-Tutorial/code/rl4llm](https://github.com/MaoSong2022/LLM-Systems-Tutorial/tree/main/code/rl4llm)）
+接下来我们选取 12 对同题的正确/错误轨迹，按轨迹进度十分位统计 critic model 的预测 $V_\phi(s_t)$ 情况，结果如下图所示
 
 <HtmlEmbed
   src="embeds/rl4llm/e4-critic-credit.html"
-  downloadable
-  title="E4: Critic Value Calibration (E4a), GAE λ Sweep (E4b), and Paired Credit Assignment (E4c)"
-  caption="可交互按序切换 E4a（Critic 分位置校准 EV）、E4b（λ 与 Warmup 训练曲线）以及 E4c（同题 12 对正/错轨迹的 V_φ 漂移与 TD 残差）。"
+  caption="Critic model 对正确/错误轨迹的预测情况"
 />
 
-固定每批更新 1 次（$K = 1$），分别改变 $\lambda$ 与加入 Critic Warmup 的配对消融结果如下（**†** 表示单随机种子，括号内为相同随机种子下相对基线的差值）：
-
-|                   Method                   |    MATH-500     |    AMC 2023     |
-| :----------------------------------------: | :-------------: | :-------------: |
-|  **PPO（GAE $\lambda = 0.95$，$K = 1$）**  |   **45.77%**    |   **21.30%**    |
-|          + TD(0)（$\lambda = 0$）          | 0.02% (−45.74)  | 0.00% (−21.30)  |
-|     + GAE $\lambda = 0.90$<sup>†</sup>     | 15.90% (−44.86) | 13.91% (−16.40) |
-| + Monte Carlo（$\lambda = 1$）<sup>†</sup> | 64.76% (+4.00)  | 35.94% (+5.63)  |
-|    + Critic Warmup（20 步）<sup>†</sup>    | 54.34% (−6.42)  | 26.41% (−3.90)  |
-
-注意在相同随机种子下，单独把 $\lambda$ 改为 1 使分数从 60.76% 升至 64.76%，而单独加入 Critic Warmup 反而降至 54.34%（若直接拿三组种子的基线均值 45.77% 对比，会得出相反的结论）。
-
-实测结果彻底推翻了传统短视野 RL 的直觉，并给出了极为诚实的机制诊断：
-
-1. **长 CoT 稀疏奖励下，$\lambda < 1$ 是“毒药”而非“良药”**：在 600–800 token 的推理链上，$\lambda = 0.95$ 意味着有效衰减视野仅有 $\frac{1}{1-\lambda} = 20$ 个 token——前 95% 的推导步骤几乎收不到终端奖励信号，只能依赖充满噪声的自举（bootstrap）传递。结果 `TD0 (0.0%)`、`GAE90 (15.9%)`、`GAE95 (45.8 ± 18.8%，种子方差极大)` 全部严重退化并把回答长度压崩至 `11–277 tokens`。
-2. **改用 $\lambda = 1.0$（MC 回报）+ 20 步 Critic Warmup，PPO 立即起死回生**：1.7B 上从 `41.8 ± 7.0%` 跃升至 **`66.5 ± 0.3%`**（+24.7 pp，跨种子 SD 暴降 23 倍），4B 上同样从 `66.7%` 跃升至 **`78.4%`**（+11.7 pp），**与 GRPO 完全打平**！这一发现与 VC-PPO / VAPO 的长 CoT 结论高度一致。
-3. **E4a 校准与 E4c 逐 Token 信用分配的诚实真相**：
-   - 在 256 个 held-out 前缀 × 16 次 MC rollout 估真值 $V^\pi(s_t)$ 上，`GAE95` 的 Critic 在后段 70–90% 出现严重校准塌缩（Explained Variance 跌至 `0.261 / 0.154`），而 `PPO4_MC_W20` 总体 EV 升至 `0.493`（$r = 0.703$），中后段稳定维持在 `0.473–0.681`。
-   - 但在同题 12 对“错解 vs 正解”轨迹的逐 token 分析（E4c）中，`PPO4_MC_W20` 的 Critic 确实能感知**整条链在走偏**（错解 $V_\phi$ 从 `0.37` 单调滑落至 `0.26`，与正解拉开 ~0.09 全局趋势差），**但前 90% token 的单步 TD 残差 $\delta_t$ 均值仍仅在 `0.000 ~ -0.001`**，绝大多数冲击仍集中在最后一个终端 token（`-0.005` vs `+0.009`）。也就是说，纯终端 0/1 奖励下的 Critic 只能提供**轨迹级的全局漂移感知**，并不能像理想教材那样精准揪出算错的那一个数字 token——这也从根本上解释了为什么第 6 章去掉 Critic 改用同题组基线的 GRPO 并未损失上限。
-
-解决了 Critic 训练本身后，另一个现实瓶颈依然存在：On-Policy（$K=1$）每批轨迹只更新一次就丢弃，算力浪费严重；可一旦我们试图把同一批采样轨迹复用更新多步（$K=4, 8, 16$），离策略概率比失控会瞬间引爆策略崩塌。**如何从数学上框定一个安全的更新半径，让旧样本可以放心复用多步？** 下一章的 **TRPO 与 PPO** 给出了决定性的答案。
-
----
+可以看到，使用 $\lambda = 1$ 训练的 critic model 比 $\lambda = 0.95$ 的区分度更强，这说明训练好的 critic model 确实能够提高 policy model 的学习能力。
 
 ### Takeaway
 
-- **按需策略评估**：为估计前缀状态价值 $V^{\pi_\theta}(s_t)$，TD 自举通过局部 Bellman 残差降低了回归方差，但实现时必须对目标分支施加 **`stop-gradient`**（半梯度更新）。
-- **长 CoT 下的 GAE 真相（E4 实证）**：在仅有终端 0/1 奖励的长链推理中，传统的 $\lambda = 0.95$ 会把有效视野锁死在 ~20 tokens 并导致 Critic 后段校准塌缩与严重退化；务必改用 **$\lambda = 1.0$（MC 回报）+ Critic Warmup**，才能让 Actor-Critic / PPO 释放全部潜力。
-- **信用分配边界**：即便校准良好的 MC Critic，在纯终端稀疏奖励下也主要提供轨迹级全局趋势感知，难以实现单 token 精准归因；而要安全复用旧采样轨迹执行 $K > 1$ 步更新，则必须引入下一章的 **TRPO / PPO 信赖域机制**。
+- value function estimation 有 MC 和 TD learning 两种估计方式，k-step TD 是两者的一个 trade-off
+- A2C methods 结合了 policy gradient methods, value function estimation, GAE 等方法，是后续 TRPO 算法的基础
