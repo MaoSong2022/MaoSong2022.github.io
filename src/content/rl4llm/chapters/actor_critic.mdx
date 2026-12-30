@@ -127,7 +127,7 @@ $$
 \hat{A}_t^{(k)} = \sum_{\ell=0}^{k-1} r_{t+\ell} + V_\phi(s_{t+k}) - V_\phi(s_t) = \sum_{\ell=0}^{k-1} \delta_{t+\ell}.
 $$
 
-但是上式假设了不同 step 的 TD erorr 对估计贡献是相等的，这对于短期贡献的更新我们应该基于更高的权重，为了解决这个问题，GAE [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的 advantage estimation:
+但是上式假设了不同 step 的 TD error 对估计贡献是相等的，对于短期贡献的更新我们应该赋予更高的权重，为了解决这个问题，GAE [@GAE] 对所有步数的优势估计 $\hat{A}_t^{(k)}$ 按几何权重 $(1-\lambda)\lambda^{k-1}$（$\lambda \in [0, 1]$）做指数加权平均，化简后得到有限长无折扣序列 $t \in \{1, \dots, T\}$ 上的 advantage estimation:
 
 $$
 \htmlId{GAE_def}{
@@ -141,7 +141,7 @@ $$
 
 $\lambda$ 控制了 bias 与 variance:
 
-- $\lambda = 0$ 时，$\hat{A}_t^{\mathrm{GAE}(0)} = \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$，GAE 退化为 one-step TD **一步 TD 优势（A2C）**
+- $\lambda = 0$ 时，$\hat{A}_t^{\mathrm{GAE}(0)} = \delta_t = r_t + V_\phi(s_{t+1}) - V_\phi(s_t)$，GAE 退化为**一步 TD 优势（A2C）**
 - $\lambda = 1$ 时，我们有：
   $$
   \hat{A}_t^{\mathrm{GAE}(1)} = \sum_{\ell=0}^{T-t}\big(r_{t+\ell} + V_\phi(s_{t+\ell+1}) - V_\phi(s_{t+\ell})\big) = G_t(\tau) - V_\phi(s_t).

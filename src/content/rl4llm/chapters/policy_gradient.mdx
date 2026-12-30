@@ -66,7 +66,7 @@ $$
 
 </Theorem>
 
-基于 [policy gradient theorem](#policy_gradient_theorem), 我们采样 $M$ 条 $i.i.d.$ 轨迹，然后就可以通过 Monte Carlo 拉估计 policy gradient, 这就是经典的 **REINFORCE** 算法 [@Williams1992]：
+基于 [policy gradient theorem](#policy_gradient_theorem), 我们采样 $M$ 条 $i.i.d.$ 轨迹，然后就可以通过 Monte Carlo 来估计 policy gradient, 这就是经典的 **REINFORCE** 算法 [@Williams1992]：
 
 <Algorithm title="Vanilla Policy Gradient (REINFORCE)">
   <Fragment slot="input">
@@ -213,7 +213,7 @@ $$
 | medium ckpt |  51.09%  |   1.000×   |   0.913×   | **0.581×** |   **0.532×**   |
 | latest ckpt |  58.82%  |   1.000×   |   0.517×   | **0.263×** |   **0.328×**   |
 
-k可以看到，加入 baseline 之后，随着训练进行，policy gradient 的 variance 越来越小，这说明了 baseline 的有效性。
+可以看到，加入 baseline 之后，随着训练进行，policy gradient 的 variance 越来越小，这说明了 baseline 的有效性。
 
 ### Takeaway
 

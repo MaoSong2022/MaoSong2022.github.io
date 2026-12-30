@@ -181,7 +181,7 @@ $$
 
 相比于 [A2C algorithm](#alg_a2c_with_gae)，TRPO 保持了“采样 $\to$ GAE 优势估计 $\to$ Actor/Critic 更新”这个 pipeline, 但做出了两处关键改进：
 
-1. 冻结旧策略 $\pi_{\theta_{\mathrm{old}}}$ 作为 behavior policy 以来采样多个 mini-batch 的轨迹来支持 off-policy 训练
+1. 冻结旧策略 $\pi_{\theta_{\mathrm{old}}}$ 作为 behavior policy 来采样多个 mini-batch 的轨迹来支持 off-policy 训练
 2. 在每个 mini-batch 上用带 KL 约束的二阶自然梯度与回溯线搜索替代一阶策略梯度更新
 
 TRPO 算法如下所示
@@ -284,7 +284,7 @@ $$
 |    $< 0$    | $\geq 1 - \epsilon$ |  $r_t(\theta)\hat{A}_t$   | $\hat{A}_t \nabla_\theta r_t$ | 促进 action 概率降低 |
 |    $< 0$    |  $< 1 - \epsilon$   | $(1 - \epsilon)\hat{A}_t$ |              $0$              | 截断，无效数据       |
 
-下面的交互式沙盒直观展示了标准 PPO 在不同优势值 $\hat{A}_t$、重要性采样比率 $r_t(\theta)$ 与 clip ratio $\epsilon$ 下的目标函数曲线与梯度变化的变化情况：
+下面的交互式沙盒直观展示了标准 PPO 在不同优势值 $\hat{A}_t$、重要性采样比率 $r_t(\theta)$ 与 clip ratio $\epsilon$ 下的目标函数曲线与梯度变化情况：
 
 <HtmlEmbed
   src="embeds/ppo-clipping-sandbox.html"

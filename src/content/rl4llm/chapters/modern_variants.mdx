@@ -11,7 +11,7 @@ import HtmlEmbed from "../../../components/HtmlEmbed.astro";
 
 ### Optimizations on REINFORCE
 
-回顾第 3 章的 [baseline invriance](#baseline-invariance)：baseline $b$ 保持策略梯度严格无偏的充要条件是 **$b$ 与当前被求导的采样轨迹条件独立**。围绕“如何在不引入 Critic 的前提下构造无偏或极轻量基线”，形成了三项代表性工作：
+回顾第 3 章的 [baseline invariance](#baseline-invariance)：baseline $b$ 保持策略梯度严格无偏的充要条件是 **$b$ 与当前被求导的采样轨迹条件独立**。围绕“如何在不引入 Critic 的前提下构造无偏或极轻量基线”，形成了三项代表性工作：
 
 #### ReMax
 
@@ -21,7 +21,7 @@ $$
 y^{\mathrm{greedy}}=(y^{\mathrm{greedy}}_1,\dots,y^{\mathrm{greedy}}_T), \quad y^{\mathrm{greedy}}_i =\arg\max\pi_{\theta}(\cdot\mid x, y^{\mathrm{greedy}}_{<i})
 $$
 
-然后对于采样得到的回答 $y \sim \pi_\theta(\cdot \mid x)$, 其 advdantage 定义为
+然后对于采样得到的回答 $y \sim \pi_\theta(\cdot \mid x)$, 其 advantage 定义为
 
 $$
 \hat{A}^{\mathrm{ReMax}}(x, y) = R(x, y) - R(x, y^{\mathrm{greedy}})
@@ -31,7 +31,7 @@ ReMax 首次尝试了在 RLHF 中去掉 value model 来降低计算开销，但�
 
 #### REINFORCE++
 
-**REINFORCE++** [@REINFORCE_pp] 使用了另一种 advdantage estimation 来实现 critic-free policy optimization, 其关键做法是使用 global advantage normalization, 定义如下
+**REINFORCE++** [@REINFORCE_pp] 使用了另一种 advantage estimation 来实现 critic-free policy optimization, 其关键做法是使用 global advantage normalization, 定义如下
 
 $$
 \hat{A}^{\mathrm{norm}}_i= \frac{\hat{A}_i-\mathrm{mean}(\{\hat{A}_1,\dots,\hat{A}_{B}\})}{\mathrm{std}(\{\hat{A}_1,\dots,\hat{A}_{B}\})+\epsilon}
@@ -97,7 +97,7 @@ $$
 \hat{g} = \frac1k\sum_{j=1}^k\left(\nabla_{\theta} \log\pi_{\theta}(y_i\mid x)\left(R(x,y_i) - \bar{r}\right) - \frac{\beta}{2}\nabla_{\theta}\left(\log r_i(\theta)\right)^2\right)
 $$
 
-Kimi K2.5 [@Kimi_K_2_5] 随后加入了 clipping 来解决 training-inferene mismatch 的问题，在 Kimi K1.5 的目标函数的基础上，我们已经知道目标函数等价于
+Kimi K2.5 [@Kimi_K_2_5] 随后加入了 clipping 来解决 training-inference mismatch 的问题，在 Kimi K1.5 的目标函数的基础上，我们已经知道目标函数等价于
 
 $$
 \min_{\theta} \mathcal{L}(\theta) = \mathbb{E}_{x\sim\mathcal{D}, y\sim \pi_{\theta}(\cdot\mid x)}\left[- r(\theta)\left(R(x,y) - \beta\log Z\right) + \beta\left(\log r(\theta)\right)^2\right]
@@ -146,7 +146,7 @@ $$
 接下来， 为了弥补状态分布近似带来的误差，与 PPO 一样，我们对 importance sampling ratio 进行 clip 就得到了 CISPO 的目标函数
 
 $$
-\mathcal{J}_{\mathrm{CISPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D}\{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}}\left[\frac{1}{\sum_{j=1}^G |y_j|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|} \mathrm{sg}\left[\hat{r}_{i,t}(\theta)\right]\hat{A}_{i,t}\,\log \pi_\theta\!\left(y_{i,t} \mid x,y_{i,<t}\right)\right].
+\mathcal{J}_{\mathrm{CISPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}}\left[\frac{1}{\sum_{j=1}^G |y_j|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|} \mathrm{sg}\left[\hat{r}_{i,t}(\theta)\right]\hat{A}_{i,t}\,\log \pi_\theta\!\left(y_{i,t} \mid x,y_{i,<t}\right)\right].
 $$
 
 其中
@@ -185,14 +185,14 @@ $$
 \hat{A}_i^{\mathrm{RLOO}} = \frac{G}{G - 1}(\sigma+\epsilon)\hat{A}_{i}^{\mathrm{GRPO}}
 $$
 
-可以看到，RLOO 与 GRPO 之间存在一个 scaling factor, 随着 group size $G$ 增大，factor 第一项趋近于 1, 而第二项则导致 GRPO 的 advdantage estimator 并不是无偏估计。
+可以看到，RLOO 与 GRPO 之间存在一个 scaling factor, 随着 group size $G$ 增大，factor 第一项趋近于 1, 而第二项则导致 GRPO 的 advantage estimator 并不是无偏估计。
 
 #### Dr.GRPO
 
 Dr.GRPO [@DrGRPO] 认为 GRPO 的目标函数是有偏的 (biased), 具体体现在两个方面：
 
 1. Response level length bias, 原始 GRPO 在 sequence level 做 loss aggregation, 每条回答的 token loss 都会除以回答自身长度 $|y_i|$, 这导致模型回答正确时，算法倾向于压缩回答长度；模型回答错误时，回答越长，token loss 越小, 因此模型会堆砌冗长无效思考。
-2. Question level difficulty bias, 对于 binary reward, 若某个 sample 的 group 内答对率为 $p \in (0, 1)$，则标准差 $\sigma_G \approx \sqrt{p(1-p)}$. 在接近全对（$p \to 1$）或接近全错（$p \to 0$）的极端场景下，$\sigma_G \to 0$，除以 $\sigma_G$ 会给这这个 sample 更高的权重。
+2. Question level difficulty bias, 对于 binary reward, 若某个 sample 的 group 内答对率为 $p \in (0, 1)$，则标准差 $\sigma_G \approx \sqrt{p(1-p)}$. 在接近全对（$p \to 1$）或接近全错（$p \to 0$）的极端场景下，$\sigma_G \to 0$，除以 $\sigma_G$ 会给这个 sample 更高的权重。
 
 为了解决这个问题，Dr.GRPO 从 policy gradient 的[标准定义](#REINFORCE_gradient)开始，这里作者使用的是 group mean reward 作为 baseline, 最终的梯度近似就是
 
@@ -216,7 +216,7 @@ $$
 
 这里 $L_{\max}$ 是一个常数用于控制 token loss.
 
-通过上一节 RLOO 的分析我们知道，Dr.GRPO 的 advanatge $\hat{A}_{i,t}^{\mathrm{Dr.GRPO}}$ 与 RLOO, GRPO 的 advanatge 之间存在如下关系
+通过上一节 RLOO 的分析我们知道，Dr.GRPO 的 advantage $\hat{A}_{i,t}^{\mathrm{Dr.GRPO}}$ 与 RLOO, GRPO 的 advantage 之间存在如下关系
 
 $$
 \hat{A}_{i,t}^{\mathrm{Dr.GRPO}} = \frac{G-1}{G}\hat{A}_{i,t}^{\mathrm{RLOO}}=(\sigma+\epsilon)\hat{A}_{i}^{\mathrm{GRPO}}
@@ -230,7 +230,7 @@ DAPO (Decoupled Clip and Dynamic sAmpling Policy Optimization, [@DAPO]) 从计�
 
 第一点改进是去掉对 reference model 的依赖，DAPO 认为 KL penalty 主要是防止 policy model 相对 reference model 产生 distribution shift, 但是在 RLVR 场景下，我们应该鼓励模型探索产生新的能力，因此 DAPO 将 GRPO 中的 KL penalty ratio $\beta$ 设置为 $0$.
 
-第二点改进是改变 loss aggregation 计算方式，原始 GRPO 在 sample level 来计算 loss, 这就到只不同长度的 sequence 的贡献程度不一样，long sequence 对整体的贡献更低, 为了解决这个问题， DAPO 提出在 prompt 层面进行归一化，保证同一个 group 内，不同 rollout 中的每个 token 对最终 loss 的贡献程度一致，这样，DAPO 的目标函数就变成了
+第二点改进是改变 loss aggregation 计算方式，原始 GRPO 在 sample level 来计算 loss, 这就导致不同长度的 sequence 的贡献程度不一样，long sequence 对整体的贡献更低, 为了解决这个问题， DAPO 提出在 prompt 层面进行归一化，保证同一个 group 内，不同 rollout 中的每个 token 对最终 loss 的贡献程度一致，这样，DAPO 的目标函数就变成了
 
 <Wide>
 $$
@@ -238,7 +238,7 @@ $$
 $$
 </Wide>
 
-第三点改进是 clip higher, DAPO 发现 GRPO 随着训练进行，entropy 下降很快，这限制了模型的探索能力，为了解决这个问题，DAPO 提出使用更大的 uppper clip bound, 作者认为更大的 upper clip bound 可以有效提高模型的探索能力。因此，DAPO 使用 $\epsilon_{\mathrm{low}}$ 和 $\epsilon_{\mathrm{high}}$ 来分别控制 clip lower/upper bound.
+第三点改进是 clip higher, DAPO 发现 GRPO 随着训练进行，entropy 下降很快，这限制了模型的探索能力，为了解决这个问题，DAPO 提出使用更大的 upper clip bound, 作者认为更大的 upper clip bound 可以有效提高模型的探索能力。因此，DAPO 使用 $\epsilon_{\mathrm{low}}$ 和 $\epsilon_{\mathrm{high}}$ 来分别控制 clip lower/upper bound.
 
 第四点改进是 dynamic sampling, 当模型能力逐渐变强时，一些题目对模型可能会变得很简单，而有一些题目则可能对模型来说过于难，这就导致一个 group 里的 reward 可能都是 0 或者 1, 这就导致了这个 group 损耗了训练的算力，为了解决这个问题，DAPO 在 reward 计算完成之后，对 group 进行过滤，来保证 group 内部存在 diversity, 即
 
@@ -267,13 +267,13 @@ TODO
 
 #### VAPO
 
-为了解决 PPO 在 long CoT 场景下表现不佳的问题，VAPO (Value-model-based Augmented Proximal Policy Optimization, [@VAPO]) 通过 lengt-adaptive GAE 以及 value pre-training 来提高 PPO 在 RLVR 场景下的表现。
+为了解决 PPO 在 long CoT 场景下表现不佳的问题，VAPO (Value-model-based Augmented Proximal Policy Optimization, [@VAPO]) 通过 length-adaptive GAE 以及 value pre-training 来提高 PPO 在 RLVR 场景下的表现。
 
 首先是 value pre-training, 作者认为 PPO 之所以在 long CoT 场景下表现不好，是因为 critic model 从 reward model 初始化而来，而 reward model 与 critic model 的优化目标并不一致，这就导致 PPO 训练容易导致训练崩溃。为了解决这个问题，作者固定当前 policy model,通过多次采样来 warm up critic model 再进行 PPO 的训练。
 
-其次是 decoupled GAE, 作者认为 critic model 和 policy model 对于 GAE 的 $\lambda$ 需要使用不用的值，前者应该使用 $\lambda=1.0$ 来保证 gradient estimation 的无偏性质，后者应该使用 $\lambda=0.95$ 来加速收敛。
+其次是 decoupled GAE, 作者认为 critic model 和 policy model 对于 GAE 的 $\lambda$ 需要使用不同的值，前者应该使用 $\lambda=1.0$ 来保证 gradient estimation 的无偏性质，后者应该使用 $\lambda=0.95$ 来加速收敛。
 
-最后是 length-adaptive GAE, 作者认为 policy model 固定 GAE 的 $\lambda$ 会导致算法对短文本和长文本的的处理不一致，为了解决这个问题，VAPO 使用了与长度相关的 $\lambda$, 定义为
+最后是 length-adaptive GAE, 作者认为 policy model 固定 GAE 的 $\lambda$ 会导致算法对短文本和长文本的处理不一致，为了解决这个问题，VAPO 使用了与长度相关的 $\lambda$, 定义为
 
 $$
 \lambda =1-\frac{1}{\alpha \ell}
