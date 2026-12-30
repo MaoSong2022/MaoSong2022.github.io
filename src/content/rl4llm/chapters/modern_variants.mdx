@@ -137,7 +137,7 @@ $$
 \mathcal{J}_{\mathrm{PPO-raw}}(\theta) = \mathbb{E}_{x \sim \mathcal{D}, y\sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=1}^{|y|} r_t(\theta)A((x,y_{<t}), y_t)\right]
 $$
 
-第二种方法则是基于 [Value Based Learning](##value-based-methods) 中的方法，我们通过一个 stop gradient operator 来构造目标函数，即
+第二种方法则是通过一个 stop-gradient operator（$\mathrm{sg}[\cdot]$）来构造目标函数，即
 
 $$
 \mathcal{J}_{\mathrm{REINFORCE-off}}(\theta) = \mathbb{E}_{x \sim \mathcal{D}, y\sim \pi_{\theta_{\mathrm{old}}}}\left[\sum_{t=1}^{|y|} \mathrm{sg}\left[r_t(\theta)\right]A((x,y_{<t}), y_t)\log \pi_\theta(y_t \mid x,y_{<t})\right]
